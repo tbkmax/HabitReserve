@@ -1,18 +1,17 @@
 # Makefile
-.PHONY: test run build exe
+.PHONY: test run build exe setup
 
 run:
-	clear
 	go run ./cmd/server
 
 test:
-	clear
 	go test -v ./... 
 
 build:
-	clear
 	go build -o bin/server ./cmd/server
 
 exe:
-	clear
 	./bin/server
+
+setup:
+	[ ! -f .env ] && cp .env.example .env

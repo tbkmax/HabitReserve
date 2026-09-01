@@ -3,7 +3,7 @@ Here’s a practical **todo list** for turning your current basic server into a 
 ### 1. Project basics (do these first)
 - [x] Make sure you have a proper `go.mod` (`go mod init app` or your module name)
 - [x] Put the port in a variable / environment variable instead of hard-coding `:8080`
-- [ ] Add a simple `README.md` that explains how to run the project
+- [x] Add a simple `README.md` that explains how to run the project
 
 ### 2. Make the server more robust
 - [x] Add **graceful shutdown** (so the server stops cleanly when you press Ctrl+C)
@@ -82,7 +82,7 @@ Here’s a clear **todo list** for the **Database + User / Register** part:
 - [ ] Add proper **error responses** (JSON error messages instead of plain text)
 - [ ] Decide how you want to return data (plain text → JSON is the next step)
 - [ ] Write a few more tests (happy path + error path)
-- [ ] Add a `Makefile` or simple scripts (`make run`, `make test`)
+- [x] Add a `Makefile` or simple scripts (`make run`, `make test`)
 
 ### 5. Deployment (when you want to put it online)
 - [ ] Create a `Dockerfile`
