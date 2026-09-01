@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Charts · Time Bank</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/navigation.css">
+    <link rel="stylesheet" href="/charts.css">
+    <script src="/charts.js" defer></script>
+</head>
+<body class="app-with-sidebar">
+    <aside class="app-sidebar" aria-label="Primary navigation">
+        <a class="sidebar-brand" href="/" aria-label="Time Bank home">Time Bank</a>
+        <nav class="sidebar-nav">
+            <a class="sidebar-link" href="/">Home</a>
+            <a class="sidebar-link active" href="/charts" aria-current="page">Charts</a>
+        </nav>
+    </aside>
+
+    <main class="charts-page">
+        <header class="charts-header">
+            <p class="eyebrow">Analytics</p>
+            <h1>Time activity</h1>
+            <p class="charts-intro">A stock-style history of how your time balance changes while you work and play.</p>
+        </header>
+
+        <section class="chart-card" aria-labelledby="balance-history-title">
+            <div class="chart-card-header">
+                <div>
+                    <p class="chart-kicker">Time Bank</p>
+                    <h2 id="balance-history-title">Balance history</h2>
+                </div>
+                <div class="live-summary">
+                    <span class="current-balance" id="currentBalance">00:00:00</span>
+                    <span class="status-pill idle" id="chartStatus">
+                        <span class="status-dot" aria-hidden="true"></span>
+                        <span id="chartStatusLabel">Ready</span>
+                    </span>
+                </div>
+            </div>
+
+            <div class="chart-stage">
+                <canvas id="balanceChart" role="img" aria-label="Time Bank balance history in hours over time">
+                    Your browser does not support the Time Bank history chart.
+                </canvas>
+                <div class="chart-tooltip" id="chartTooltip" role="tooltip" hidden></div>
+                <div class="selection-change" id="selectionChange" aria-live="polite" hidden></div>
+            </div>
+
+            <div class="chart-footer">
+                <div class="chart-legend" aria-label="Chart activity colors">
+                    <span><i class="legend-line working" aria-hidden="true"></i>Working</span>
+                    <span><i class="legend-line playing" aria-hidden="true"></i>Playing</span>
+                    <span><i class="legend-line idle" aria-hidden="true"></i>Ready</span>
+                    <span><i class="legend-line baseline" aria-hidden="true"></i>Today start</span>
+                </div>
+                <div class="range-row" aria-label="Chart time range">
+                    <button type="button" data-range="day" aria-pressed="true">1D</button>
+                    <button type="button" data-range="week" aria-pressed="false">1W</button>
+                    <button type="button" data-range="month" aria-pressed="false">1M</button>
+                    <button type="button" data-range="all" aria-pressed="false">ALL</button>
+                </div>
+            </div>
+        </section>
+    </main>
+</body>
+</html>

@@ -1,0 +1,575 @@
+(function() {
+    const STORAGE_KEY = 'timeBankData_v3';
+    const HISTORY_KEY = 'timeBankHistory_v1';
+    const HISTORY_LIMIT = 2000;
+    const RANGE_MS = {
+        day: 24 * 60 * 60 * 1000,
+        week: 7 * 24 * 60 * 60 * 1000,
+        month: 30 * 24 * 60 * 60 * 1000,
+    };
+
+    const canvas = document.getElementById('balanceChart');
+    const ctx = canvas.getContext('2d');
+    const tooltip = document.getElementById('chartTooltip');
+    const selectionChange = document.getElementById('selectionChange');
+    const currentBalance = document.getElementById('currentBalance');
+    const status = document.getElementById('chartStatus');
+    const statusLabel = document.getElementById('chartStatusLabel');
+    const rangeButtons = Array.from(document.querySelectorAll('[data-range]'));
+
+    let baseState = readState();
+    let history = readHistory();
+    let selectedRange = 'day';
+    let hoverIndex = -1;
+    let selectionStart = null;
+    let selectionEnd = null;
+    let isSelecting = false;
+    let lastPlot = null;
+    let liveInterval = null;
+
+    function readState() {
+        const fallback = {
+            timeBank: 0,
+            mode: 'idle',
+            activityMode: null,
+            activityElapsed: 0,
+            lastTickTimestamp: Date.now(),
+        };
+        try {
+            const parsed = JSON.parse(localStorage.getItem(STORAGE_KEY));
+            if (!parsed || !Number.isFinite(parsed.timeBank)) return fallback;
+            return {
+                timeBank: Math.floor(parsed.timeBank),
+                mode: parsed.mode === 'working' || parsed.mode === 'playing' ? parsed.mode : 'idle',
+                activityMode: parsed.activityMode === 'working' || parsed.activityMode === 'playing'
+                    ? parsed.activityMode
+                    : null,
+                activityElapsed: Number.isFinite(parsed.activityElapsed)
+                    ? Math.max(0, Math.floor(parsed.activityElapsed))
+                    : 0,
+                lastTickTimestamp: Number.isFinite(parsed.lastTickTimestamp)
+                    ? parsed.lastTickTimestamp
+                    : Date.now(),
+            };
+        } catch (e) {
+            return fallback;
+        }
+    }
+
+    function readHistory() {
+        try {
+            const parsed = JSON.parse(localStorage.getItem(HISTORY_KEY));
+            if (!Array.isArray(parsed)) return [];
+            return parsed.filter(point =>
+                point && Number.isFinite(point.t) && Number.isFinite(point.b) &&
+                (point.m === 'idle' || point.m === 'working' || point.m === 'playing')
+            ).map(point => ({
+                t: Math.floor(point.t),
+                b: Math.floor(point.b),
+                m: point.m,
+            })).sort((a, b) => a.t - b.t).slice(-HISTORY_LIMIT);
+        } catch (e) {
+            return [];
+        }
+    }
+
+    function getCurrentState(now = Date.now()) {
+        const current = { ...baseState };
+        if (current.mode === 'working' || current.mode === 'playing') {
+            const elapsed = Math.max(0, Math.floor((now - current.lastTickTimestamp) / 1000));
+            current.timeBank += current.mode === 'working' ? elapsed : -elapsed;
+            current.activityElapsed += elapsed;
+        }
+        current.timeBank = Math.floor(current.timeBank);
+        return current;
+    }
+
+    function appendHistoryPoint(point, persist = false) {
+        const last = history[history.length - 1];
+        if (last && last.t === point.t) {
+            history[history.length - 1] = point;
+        } else if (!last || last.b !== point.b || last.m !== point.m) {
+            history.push(point);
+        }
+        history = history.slice(-HISTORY_LIMIT);
+        if (persist) {
+            try {
+                localStorage.setItem(HISTORY_KEY, JSON.stringify(history));
+            } catch (e) {
+                // The live chart can continue without saving another checkpoint
+            }
+        }
+    }
+
+    function formatClock(totalSeconds) {
+        const negative = totalSeconds < 0;
+        const seconds = Math.abs(Math.floor(totalSeconds));
+        const hours = Math.floor(seconds / 3600);
+        const minutes = Math.floor((seconds % 3600) / 60);
+        const remainder = seconds % 60;
+        return `${negative ? '-' : ''}${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}:${String(remainder).padStart(2, '0')}`;
+    }
+
+    function formatAxisValue(seconds) {
+        if (Math.abs(seconds) < 0.5) return '0h';
+        const negative = seconds < 0 ? '-' : '';
+        const absolute = Math.abs(seconds);
+        if (absolute >= 3600) {
+            const hours = absolute / 3600;
+            const digits = hours >= 100 ? 0 : hours >= 10 ? 1 : 2;
+            return `${negative}${hours.toLocaleString(undefined, { maximumFractionDigits: digits })}h`;
+        }
+        if (absolute >= 60) return `${negative}${(absolute / 60).toFixed(1)}m`;
+        return `${negative}${Math.round(absolute)}s`;
+    }
+
+    function formatTimeTick(timestamp, span) {
+        const options = span > 3 * 24 * 60 * 60 * 1000
+            ? { month: 'short', day: 'numeric' }
+            : { hour: 'numeric', minute: '2-digit' };
+        return new Intl.DateTimeFormat(undefined, options).format(new Date(timestamp));
+    }
+
+    function calculatePercentage(startBalance, endBalance) {
+        if (Math.abs(startBalance) < 1) return null;
+        return ((endBalance - startBalance) / Math.abs(startBalance)) * 100;
+    }
+
+    function formatPercentage(value) {
+        if (value === null || !Number.isFinite(value)) return '—%';
+        const absolute = Math.abs(value);
+        const digits = absolute >= 100 ? 1 : 2;
+        const formatted = absolute.toLocaleString(undefined, {
+            minimumFractionDigits: digits,
+            maximumFractionDigits: digits,
+        });
+        return `${value > 0 ? '+' : value < 0 ? '-' : ''}${formatted}%`;
+    }
+
+    function updateStatus(current) {
+        currentBalance.textContent = formatClock(current.timeBank);
+        currentBalance.style.color = current.timeBank < 0 ? '#f43f5e' : '';
+        status.classList.remove('idle', 'working', 'playing');
+        status.classList.add(current.mode);
+        statusLabel.textContent = current.mode === 'working'
+            ? 'Working'
+            : current.mode === 'playing' ? 'Playing' : 'Ready';
+    }
+
+    function prepareSeries(current, now) {
+        const currentPoint = { t: now, b: current.timeBank, m: current.mode };
+        let points = history.slice();
+        const last = points[points.length - 1];
+        if (last && last.t === currentPoint.t) {
+            points[points.length - 1] = currentPoint;
+        } else {
+            points.push(currentPoint);
+        }
+        points.sort((a, b) => a.t - b.t);
+
+        if (selectedRange !== 'all') {
+            const cutoff = now - RANGE_MS[selectedRange];
+            const firstInRange = points.findIndex(point => point.t >= cutoff);
+            if (firstInRange > 0) {
+                const before = points[firstInRange - 1];
+                const after = points[firstInRange];
+                const duration = after.t - before.t;
+                const progress = duration > 0 ? (cutoff - before.t) / duration : 1;
+                const openingPoint = {
+                    t: cutoff,
+                    b: before.b + (after.b - before.b) * progress,
+                    m: before.m,
+                };
+                points = [openingPoint, ...points.slice(firstInRange)];
+            }
+            else if (firstInRange === 0) points = points.slice(0);
+            else points = [currentPoint];
+        }
+        return points;
+    }
+
+    function getColors() {
+        const styles = getComputedStyle(document.documentElement);
+        return {
+            ink: styles.getPropertyValue('--ink').trim(),
+            body: styles.getPropertyValue('--body').trim(),
+            mute: styles.getPropertyValue('--mute').trim(),
+            hairline: styles.getPropertyValue('--hairline').trim(),
+            working: styles.getPropertyValue('--accent-breeze').trim(),
+            playing: styles.getPropertyValue('--accent-sunset').trim(),
+            baseline: styles.getPropertyValue('--accent-dusk').trim(),
+        };
+    }
+
+    function getTodayBaseline(points, now) {
+        const dayStart = new Date(now);
+        dayStart.setHours(0, 0, 0, 0);
+        const target = dayStart.getTime();
+        const afterIndex = points.findIndex(point => point.t >= target);
+
+        if (afterIndex === -1) return points[points.length - 1].b;
+        if (afterIndex === 0) return points[0].b;
+
+        const before = points[afterIndex - 1];
+        const after = points[afterIndex];
+        if (after.t === before.t) return after.b;
+        const progress = (target - before.t) / (after.t - before.t);
+        return before.b + (after.b - before.b) * progress;
+    }
+
+    function getValueAtTime(points, timestamp) {
+        const afterIndex = points.findIndex(point => point.t >= timestamp);
+        if (afterIndex === -1) return { ...points[points.length - 1], t: timestamp };
+        if (afterIndex === 0) return { ...points[0], t: timestamp };
+
+        const before = points[afterIndex - 1];
+        const after = points[afterIndex];
+        const duration = after.t - before.t;
+        const progress = duration > 0 ? (timestamp - before.t) / duration : 1;
+        return {
+            t: timestamp,
+            b: before.b + (after.b - before.b) * progress,
+            m: before.m,
+        };
+    }
+
+    function drawChart() {
+        const now = Date.now();
+        const current = getCurrentState(now);
+        const points = prepareSeries(current, now);
+        const rect = canvas.getBoundingClientRect();
+        if (!rect.width || !rect.height) return;
+
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        canvas.width = Math.round(rect.width * dpr);
+        canvas.height = Math.round(rect.height * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.clearRect(0, 0, rect.width, rect.height);
+
+        const colors = getColors();
+        const margin = {
+            top: 24,
+            right: 18,
+            bottom: 48,
+            left: rect.width < 520 ? 74 : 92,
+        };
+        const plot = {
+            x: margin.left,
+            y: margin.top,
+            width: Math.max(10, rect.width - margin.left - margin.right),
+            height: Math.max(10, rect.height - margin.top - margin.bottom),
+        };
+
+        let xStart = selectedRange === 'all'
+            ? points[0].t
+            : now - RANGE_MS[selectedRange];
+        let xEnd = now;
+        if (xEnd - xStart < 15 * 60 * 1000) xStart = xEnd - 15 * 60 * 1000;
+
+        const balances = points.map(point => point.b);
+        let yMin = Math.min(...balances);
+        let yMax = Math.max(...balances);
+        if (yMin === yMax) {
+            const focusPadding = Math.max(60, Math.abs(yMin) * 0.005);
+            yMin -= focusPadding;
+            yMax += focusPadding;
+        } else {
+            const padding = Math.max(1, (yMax - yMin) * 0.1);
+            yMin -= padding;
+            yMax += padding;
+        }
+
+        const xScale = value => plot.x + ((value - xStart) / (xEnd - xStart)) * plot.width;
+        const yScale = value => plot.y + plot.height - ((value - yMin) / (yMax - yMin)) * plot.height;
+
+        ctx.font = "11px 'JetBrains Mono', monospace";
+        ctx.textBaseline = 'middle';
+        ctx.lineWidth = 1;
+
+        const yTicks = [];
+        for (let index = 0; index <= 4; index++) yTicks.push(yMin + ((yMax - yMin) * index) / 4);
+        const uniqueYTicks = yTicks.sort((a, b) => a - b).filter((value, index, values) =>
+            index === 0 || Math.abs(value - values[index - 1]) > (yMax - yMin) * 0.025
+        );
+
+        uniqueYTicks.forEach(value => {
+            const y = yScale(value);
+            ctx.strokeStyle = colors.hairline;
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.moveTo(plot.x, y);
+            ctx.lineTo(plot.x + plot.width, y);
+            ctx.stroke();
+            ctx.fillStyle = colors.mute;
+            ctx.textAlign = 'right';
+            ctx.fillText(formatAxisValue(value), plot.x - 10, y);
+        });
+
+        const todayBaseline = getTodayBaseline(points, now);
+        const baselineY = yScale(todayBaseline);
+        if (baselineY >= plot.y && baselineY <= plot.y + plot.height) {
+            ctx.strokeStyle = colors.baseline;
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(plot.x, baselineY);
+            ctx.lineTo(plot.x + plot.width, baselineY);
+            ctx.stroke();
+            ctx.fillStyle = colors.baseline;
+            ctx.textAlign = 'left';
+            const labelY = baselineY < plot.y + 20 ? baselineY + 12 : baselineY - 10;
+            ctx.fillText(`TODAY START  ${formatAxisValue(todayBaseline)}`, plot.x + 8, labelY);
+        }
+
+        const xTickCount = rect.width < 520 ? 3 : 4;
+        const span = xEnd - xStart;
+        for (let index = 0; index < xTickCount; index++) {
+            const value = xStart + (span * index) / (xTickCount - 1);
+            const x = xScale(value);
+            ctx.fillStyle = colors.mute;
+            ctx.textAlign = index === 0 ? 'left' : index === xTickCount - 1 ? 'right' : 'center';
+            ctx.fillText(formatTimeTick(value, span), x, plot.y + plot.height + 24);
+        }
+
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(plot.x, plot.y, plot.width, plot.height);
+        ctx.clip();
+        ctx.lineWidth = 2;
+        ctx.lineJoin = 'round';
+        ctx.lineCap = 'round';
+
+        for (let index = 1; index < points.length; index++) {
+            const previous = points[index - 1];
+            const point = points[index];
+            ctx.strokeStyle = previous.m === 'working'
+                ? colors.working
+                : previous.m === 'playing' ? colors.playing : colors.mute;
+            ctx.beginPath();
+            ctx.moveTo(xScale(previous.t), yScale(previous.b));
+            ctx.lineTo(xScale(point.t), yScale(point.b));
+            ctx.stroke();
+        }
+
+        const finalPoint = points[points.length - 1];
+        const finalColor = finalPoint.m === 'working'
+            ? colors.working
+            : finalPoint.m === 'playing' ? colors.playing : colors.ink;
+        ctx.fillStyle = finalColor;
+        ctx.beginPath();
+        ctx.arc(xScale(finalPoint.t), yScale(finalPoint.b), 4, 0, Math.PI * 2);
+        ctx.fill();
+
+        if (selectionStart && selectionEnd) {
+            const startX = xScale(selectionStart.t);
+            const endX = xScale(selectionEnd.t);
+            const left = Math.min(startX, endX);
+            const width = Math.abs(endX - startX);
+
+            ctx.globalAlpha = 0.1;
+            ctx.fillStyle = colors.baseline;
+            ctx.fillRect(left, plot.y, width, plot.height);
+            ctx.globalAlpha = 1;
+            ctx.strokeStyle = colors.baseline;
+            ctx.lineWidth = 1;
+            [startX, endX].forEach(x => {
+                ctx.beginPath();
+                ctx.moveTo(x, plot.y);
+                ctx.lineTo(x, plot.y + plot.height);
+                ctx.stroke();
+            });
+            ctx.fillStyle = colors.baseline;
+            [selectionStart, selectionEnd].forEach(point => {
+                ctx.beginPath();
+                ctx.arc(xScale(point.t), yScale(point.b), 4, 0, Math.PI * 2);
+                ctx.fill();
+            });
+        }
+
+        if (!selectionStart && hoverIndex >= 0 && points[hoverIndex]) {
+            const hovered = points[hoverIndex];
+            const hoverX = xScale(hovered.t);
+            const hoverY = yScale(hovered.b);
+            ctx.strokeStyle = colors.body;
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.moveTo(hoverX, plot.y);
+            ctx.lineTo(hoverX, plot.y + plot.height);
+            ctx.stroke();
+            ctx.fillStyle = colors.ink;
+            ctx.beginPath();
+            ctx.arc(hoverX, hoverY, 4, 0, Math.PI * 2);
+            ctx.fill();
+        }
+        ctx.restore();
+
+        ctx.save();
+        ctx.translate(15, plot.y + plot.height / 2);
+        ctx.rotate(-Math.PI / 2);
+        ctx.fillStyle = colors.mute;
+        ctx.textAlign = 'center';
+        ctx.fillText('BALANCE', 0, 0);
+        ctx.restore();
+
+        updateStatus(current);
+        canvas.setAttribute('aria-label', `Time Bank history. Current balance ${formatClock(current.timeBank)}. Status ${statusLabel.textContent}. The purple horizontal line marks today's starting balance.`);
+        lastPlot = { points, plot, xScale, yScale, xStart, xEnd };
+        updateTooltip();
+        updateSelectionChange();
+    }
+
+    function updateTooltip() {
+        if (selectionStart || !lastPlot || hoverIndex < 0 || !lastPlot.points[hoverIndex]) {
+            tooltip.hidden = true;
+            return;
+        }
+        const point = lastPlot.points[hoverIndex];
+        const x = lastPlot.xScale(point.t);
+        const y = lastPlot.yScale(point.b);
+        tooltip.innerHTML = `<strong>${formatClock(point.b)}</strong><span>${new Date(point.t).toLocaleString()} · ${point.m === 'idle' ? 'Ready' : point.m}</span>`;
+        tooltip.style.left = `${Math.max(72, Math.min(canvas.clientWidth - 72, x))}px`;
+        tooltip.style.top = `${Math.max(62, y)}px`;
+        tooltip.hidden = false;
+    }
+
+    function updateSelectionChange() {
+        if (!lastPlot || !selectionStart || !selectionEnd) {
+            selectionChange.hidden = true;
+            return;
+        }
+
+        const percentage = calculatePercentage(selectionStart.b, selectionEnd.b);
+        const difference = selectionEnd.b - selectionStart.b;
+        const startX = lastPlot.xScale(selectionStart.t);
+        const endX = lastPlot.xScale(selectionEnd.t);
+        const centerX = (startX + endX) / 2;
+        selectionChange.classList.remove('positive', 'negative');
+        if (difference > 0) selectionChange.classList.add('positive');
+        if (difference < 0) selectionChange.classList.add('negative');
+        selectionChange.innerHTML = `<strong>${formatPercentage(percentage)}</strong><span>${formatClock(difference)}</span>`;
+        selectionChange.style.left = `${Math.max(64, Math.min(canvas.clientWidth - 64, centerX))}px`;
+        selectionChange.style.top = `${lastPlot.plot.y + 10}px`;
+        selectionChange.hidden = false;
+    }
+
+    function getSelectionPoint(event) {
+        if (!lastPlot) return null;
+        const rect = canvas.getBoundingClientRect();
+        const pointerX = event.clientX - rect.left;
+        const pointerY = event.clientY - rect.top;
+        const plot = lastPlot.plot;
+        if (pointerY < plot.y || pointerY > plot.y + plot.height) return null;
+        const clampedX = Math.max(plot.x, Math.min(plot.x + plot.width, pointerX));
+        const progress = (clampedX - plot.x) / plot.width;
+        const timestamp = lastPlot.xStart + (lastPlot.xEnd - lastPlot.xStart) * progress;
+        return getValueAtTime(lastPlot.points, timestamp);
+    }
+
+    canvas.addEventListener('pointerdown', event => {
+        const point = getSelectionPoint(event);
+        if (!point) return;
+        event.preventDefault();
+        isSelecting = true;
+        selectionStart = point;
+        selectionEnd = point;
+        hoverIndex = -1;
+        tooltip.hidden = true;
+        if (canvas.setPointerCapture) canvas.setPointerCapture(event.pointerId);
+        drawChart();
+    });
+
+    canvas.addEventListener('pointermove', event => {
+        if (!lastPlot) return;
+        if (isSelecting) {
+            const point = getSelectionPoint(event);
+            if (point) selectionEnd = point;
+            drawChart();
+            return;
+        }
+        const rect = canvas.getBoundingClientRect();
+        const pointerX = event.clientX - rect.left;
+        let closest = 0;
+        let distance = Infinity;
+        lastPlot.points.forEach((point, index) => {
+            const nextDistance = Math.abs(lastPlot.xScale(point.t) - pointerX);
+            if (nextDistance < distance) {
+                distance = nextDistance;
+                closest = index;
+            }
+        });
+        hoverIndex = closest;
+        drawChart();
+    });
+
+    function finishSelection(event) {
+        if (!isSelecting) return;
+        const point = getSelectionPoint(event);
+        if (point) selectionEnd = point;
+        isSelecting = false;
+        if (canvas.releasePointerCapture && canvas.hasPointerCapture && canvas.hasPointerCapture(event.pointerId)) {
+            canvas.releasePointerCapture(event.pointerId);
+        }
+        drawChart();
+    }
+
+    canvas.addEventListener('pointerup', finishSelection);
+    canvas.addEventListener('pointercancel', finishSelection);
+
+    canvas.addEventListener('pointerleave', () => {
+        if (isSelecting) return;
+        hoverIndex = -1;
+        tooltip.hidden = true;
+        drawChart();
+    });
+
+    rangeButtons.forEach(button => {
+        button.addEventListener('click', () => {
+            selectedRange = button.dataset.range;
+            rangeButtons.forEach(item => item.setAttribute('aria-pressed', String(item === button)));
+            hoverIndex = -1;
+            selectionStart = null;
+            selectionEnd = null;
+            drawChart();
+        });
+    });
+
+    document.addEventListener('keydown', event => {
+        if (event.key === 'Escape' && selectionStart) {
+            selectionStart = null;
+            selectionEnd = null;
+            isSelecting = false;
+            drawChart();
+        }
+    });
+
+    window.addEventListener('storage', event => {
+        if (event.key === STORAGE_KEY) baseState = readState();
+        if (event.key === HISTORY_KEY) history = readHistory();
+        drawChart();
+    });
+
+    document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') {
+            baseState = readState();
+            history = readHistory();
+            drawChart();
+        }
+    });
+
+    window.addEventListener('pagehide', () => {
+        // The chart is a read-only view. Writing its cached copy here could
+        // overwrite a newer Stop action from the timer page and resurrect a
+        // running timer the next time the app is opened.
+        if (liveInterval) clearInterval(liveInterval);
+    });
+
+    if ('ResizeObserver' in window) {
+        new ResizeObserver(drawChart).observe(canvas);
+    } else {
+        window.addEventListener('resize', drawChart);
+    }
+
+    drawChart();
+    liveInterval = setInterval(() => {
+        if (document.visibilityState === 'visible') drawChart();
+    }, 1000);
+})();

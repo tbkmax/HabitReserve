@@ -1,0 +1,1154 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Time Bank</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/navigation.css">
+    <style>
+        :root {
+            --canvas: #0a0a0a;
+            --canvas-card: #191919;
+            --canvas-soft: #1a1c20;
+            --hairline: #212327;
+            --hairline-translucent: rgba(255, 255, 255, 0.18);
+            --hairline-hover: rgba(255, 255, 255, 0.35);
+            --ink: #ffffff;
+            --body: #dadbdf;
+            --body-mid: #7d8187;
+            --mute: #7d8187;
+            --accent-sunset: #ff7a17;
+            --accent-sunset-soft: #ffc285;
+            --accent-breeze: #a0c3ec;
+            --accent-dusk: #7c3aed;
+            --accent-twilight: #c4b5fd;
+            --accent-debt: #f43f5e;
+            --radius-sm: 8px;
+            --radius-pill: 9999px;
+            --radius-full: 9999px;
+            --spacing-xs: 4px;
+            --spacing-sm: 8px;
+            --spacing-md: 12px;
+            --spacing-lg: 16px;
+            --spacing-xl: 24px;
+            --spacing-2xl: 32px;
+            --spacing-3xl: 48px;
+            --spacing-4xl: 64px;
+            --font-display: 'Inter', system-ui, -apple-system, sans-serif;
+            --font-mono: 'JetBrains Mono', 'GeistMono', ui-monospace, SFMono-Regular, Menlo, Monaco, monospace;
+            --transition-fast: 180ms ease;
+            --transition-smooth: 300ms cubic-bezier(0.22, 0.61, 0.36, 1);
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            background-color: var(--canvas);
+            color: var(--ink);
+            font-family: var(--font-display);
+            font-weight: 400;
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            -webkit-font-smoothing: antialiased;
+            -moz-osx-font-smoothing: grayscale;
+            user-select: none;
+            -webkit-user-select: none;
+            padding: var(--spacing-xl);
+            overflow-x: hidden;
+        }
+
+        /* ─── Card Container ─── */
+        .timer-card {
+            background-color: var(--canvas-card);
+            border: 1px solid var(--hairline);
+            border-radius: var(--radius-sm);
+            padding: var(--spacing-3xl) var(--spacing-2xl);
+            width: 100%;
+            max-width: 540px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: var(--spacing-xl);
+            position: relative;
+            transition: border-color var(--transition-smooth), box-shadow var(--transition-smooth);
+            z-index: 1;
+        }
+
+        /* Keep browser zoom at 100%. Only the Home content is enlarged, so the
+           shared sidebar remains the same size on every page. */
+        .timer-card {
+            zoom: 2;
+        }
+
+        .timer-card.in-debt {
+            border-color: rgba(244, 63, 94, 0.4);
+            box-shadow: 0 0 40px rgba(244, 63, 94, 0.05);
+        }
+
+        .timer-card.alarm-flash {
+            border-color: var(--accent-sunset);
+            animation: alarmBorderPulse 0.6s ease 3;
+        }
+
+        @keyframes alarmBorderPulse {
+            0%,
+            100% {
+                border-color: var(--hairline);
+            }
+            50% {
+                border-color: var(--accent-sunset);
+                box-shadow: 0 0 32px rgba(255, 122, 23, 0.25), 0 0 64px rgba(255, 122, 23, 0.08);
+            }
+        }
+
+        /* ─── Eyebrow Label ─── */
+        .eyebrow {
+            font-family: var(--font-mono);
+            font-size: 14px;
+            font-weight: 400;
+            line-height: 20px;
+            letter-spacing: 1.4px;
+            text-transform: uppercase;
+            color: var(--ink);
+            text-align: center;
+            opacity: 0.9;
+        }
+
+        /* ─── Time Display ─── */
+        .time-display {
+            font-family: var(--font-display);
+            font-weight: 400;
+            font-size: clamp(52px, 10vw, 96px);
+            line-height: 1;
+            letter-spacing: -0.025em;
+            color: var(--ink);
+            text-align: center;
+            font-variant-numeric: tabular-nums;
+            transition: color var(--transition-fast);
+            position: relative;
+            width: 100%;
+            max-width: 100%;
+            white-space: nowrap;
+            word-break: normal;
+            overflow-wrap: normal;
+            min-height: 0.9em;
+        }
+
+        .time-display.negative {
+            color: var(--accent-debt);
+        }
+
+        .time-display.warning-pulse {
+            animation: timeWarningPulse 0.5s ease 6;
+        }
+
+        /* ─── Activity Timer ─── */
+        .activity-timer {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: var(--spacing-xs);
+            font-family: var(--font-mono);
+            font-variant-numeric: tabular-nums;
+            text-align: center;
+        }
+
+        .activity-timer-label {
+            font-size: 10px;
+            line-height: 16px;
+            letter-spacing: 1.2px;
+            text-transform: uppercase;
+            color: var(--mute);
+        }
+
+        .activity-time-display {
+            font-size: 20px;
+            line-height: 28px;
+            letter-spacing: 1.4px;
+            color: var(--body);
+            transition: color var(--transition-smooth);
+        }
+
+        .activity-time-row {
+            display: flex;
+            align-items: center;
+            gap: var(--spacing-sm);
+        }
+
+        .activity-reset-btn {
+            width: 24px;
+            height: 24px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+            border: 1px solid var(--hairline-translucent);
+            border-radius: var(--radius-full);
+            background: transparent;
+            color: var(--body-mid);
+            font-family: var(--font-display);
+            font-size: 15px;
+            line-height: 1;
+            cursor: pointer;
+            transition: all var(--transition-fast);
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        .activity-reset-btn:hover {
+            border-color: var(--hairline-hover);
+            color: var(--ink);
+            background-color: rgba(255, 255, 255, 0.04);
+        }
+
+        .activity-reset-btn:active {
+            transform: scale(0.92);
+        }
+
+        .activity-reset-btn:focus-visible {
+            outline: 2px solid rgba(255, 255, 255, 0.5);
+            outline-offset: 2px;
+        }
+
+        .activity-reset-btn:disabled {
+            opacity: 0.25;
+            cursor: not-allowed;
+        }
+
+        .activity-timer.working .activity-time-display {
+            color: var(--accent-breeze);
+        }
+
+        .activity-timer.playing .activity-time-display {
+            color: var(--accent-sunset-soft);
+        }
+
+        @keyframes timeWarningPulse {
+            0%,
+            100% {
+                color: var(--ink);
+            }
+            50% {
+                color: var(--accent-sunset);
+            }
+        }
+
+        /* ─── Mode Indicator ─── */
+        .mode-indicator {
+            display: flex;
+            align-items: center;
+            gap: var(--spacing-sm);
+            font-family: var(--font-mono);
+            font-size: 12px;
+            font-weight: 400;
+            line-height: 16px;
+            letter-spacing: 1.2px;
+            text-transform: uppercase;
+            color: var(--body-mid);
+            transition: color var(--transition-smooth);
+        }
+
+        .mode-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: var(--radius-full);
+            background-color: var(--body-mid);
+            transition: background-color var(--transition-smooth), box-shadow var(--transition-smooth);
+            flex-shrink: 0;
+        }
+
+        .mode-dot.idle {
+            background-color: var(--body-mid);
+            box-shadow: none;
+        }
+        .mode-dot.working {
+            background-color: var(--accent-breeze);
+            box-shadow: 0 0 10px rgba(160, 195, 236, 0.5);
+            animation: dotPulseWork 2s ease-in-out infinite;
+        }
+        .mode-dot.playing {
+            background-color: var(--accent-sunset);
+            box-shadow: 0 0 10px rgba(255, 122, 23, 0.5);
+            animation: dotPulsePlay 1.5s ease-in-out infinite;
+        }
+
+        @keyframes dotPulseWork {
+            0%,
+            100% {
+                box-shadow: 0 0 6px rgba(160, 195, 236, 0.4);
+            }
+            50% {
+                box-shadow: 0 0 18px rgba(160, 195, 236, 0.8);
+            }
+        }
+
+        @keyframes dotPulsePlay {
+            0%,
+            100% {
+                box-shadow: 0 0 6px rgba(255, 122, 23, 0.4);
+            }
+            50% {
+                box-shadow: 0 0 18px rgba(255, 122, 23, 0.8);
+            }
+        }
+
+        .mode-label {
+            transition: color var(--transition-smooth);
+        }
+        .mode-indicator.working .mode-label {
+            color: var(--accent-breeze);
+        }
+        .mode-indicator.playing .mode-label {
+            color: var(--accent-sunset);
+        }
+
+        /* ─── Divider ─── */
+        .divider {
+            width: 100%;
+            height: 1px;
+            background-color: var(--hairline);
+            border: none;
+            opacity: 0.7;
+        }
+
+        /* ─── Button Row ─── */
+        .button-row {
+            display: flex;
+            gap: var(--spacing-md);
+            flex-wrap: wrap;
+            justify-content: center;
+            width: 100%;
+        }
+
+        /* ─── Buttons ─── */
+        .btn {
+            font-family: var(--font-display);
+            font-size: 14px;
+            font-weight: 400;
+            line-height: 20px;
+            padding: var(--spacing-sm) var(--spacing-lg);
+            border-radius: var(--radius-pill);
+            cursor: pointer;
+            transition: all var(--transition-fast);
+            background-color: transparent;
+            color: var(--ink);
+            border: 1px solid var(--hairline-translucent);
+            white-space: nowrap;
+            text-align: center;
+            letter-spacing: 0;
+            outline: none;
+            -webkit-tap-highlight-color: transparent;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .btn:hover {
+            border-color: var(--hairline-hover);
+            background-color: rgba(255, 255, 255, 0.03);
+        }
+
+        .btn:active {
+            background-color: rgba(255, 255, 255, 0.06);
+            transform: scale(0.97);
+            transition: transform 0.1s ease;
+        }
+
+        .btn:focus-visible {
+            outline: 2px solid rgba(255, 255, 255, 0.5);
+            outline-offset: 3px;
+        }
+
+        .btn.primary {
+            background-color: var(--ink);
+            color: var(--canvas);
+            border-color: var(--ink);
+            font-weight: 400;
+        }
+
+        .btn.primary:hover {
+            background-color: #fafaf7;
+            border-color: #fafaf7;
+            color: #0a0a0a;
+        }
+
+        .btn.primary:active {
+            background-color: #e8e8e5;
+            border-color: #e8e8e5;
+        }
+
+        .btn.stop-btn {
+            border-color: rgba(255, 255, 255, 0.1);
+            color: var(--body-mid);
+        }
+        .btn.stop-btn:hover {
+            border-color: rgba(255, 255, 255, 0.25);
+            color: var(--body);
+            background-color: rgba(255, 255, 255, 0.02);
+        }
+
+        .btn:disabled {
+            opacity: 0.3;
+            cursor: not-allowed;
+            pointer-events: none;
+        }
+
+        /* ─── Description ─── */
+        .description {
+            font-family: var(--font-display);
+            font-size: 14px;
+            font-weight: 400;
+            line-height: 20px;
+            color: var(--body-mid);
+            text-align: center;
+            max-width: 320px;
+        }
+
+        /* ─── Toast Notification ─── */
+        .toast {
+            position: fixed;
+            top: var(--spacing-xl);
+            left: 50%;
+            transform: translateX(-50%) translateY(-120px);
+            background-color: var(--canvas);
+            border: 1px solid var(--hairline);
+            border-radius: var(--radius-sm);
+            padding: var(--spacing-md) var(--spacing-lg);
+            font-family: var(--font-display);
+            font-size: 14px;
+            font-weight: 400;
+            line-height: 20px;
+            color: var(--ink);
+            z-index: 100;
+            opacity: 0;
+            transition: all var(--transition-smooth);
+            pointer-events: none;
+            text-align: center;
+            max-width: 90vw;
+            white-space: nowrap;
+        }
+
+        .toast.visible {
+            opacity: 1;
+            transform: translateX(-50%) translateY(0);
+            pointer-events: auto;
+        }
+        .toast.alert-toast {
+            border-color: var(--accent-sunset);
+            box-shadow: 0 0 24px rgba(255, 122, 23, 0.2);
+        }
+
+        /* ─── Footer Note ─── */
+        .footer-note {
+            font-family: var(--font-mono);
+            font-size: 11px;
+            font-weight: 400;
+            line-height: 16px;
+            letter-spacing: 0.8px;
+            text-transform: uppercase;
+            color: var(--mute);
+            text-align: center;
+            opacity: 0.5;
+            margin-top: var(--spacing-xs);
+        }
+
+        /* ─── Responsive ─── */
+        @media (max-width: 600px) {
+            .timer-card {
+                zoom: 1;
+                padding: var(--spacing-2xl) var(--spacing-lg);
+                gap: var(--spacing-lg);
+                max-width: 100%;
+            }
+            .time-display {
+                font-size: clamp(40px, 12vw, 64px);
+                letter-spacing: -0.02em;
+            }
+            .button-row {
+                gap: var(--spacing-sm);
+            }
+            .btn {
+                padding: var(--spacing-xs) var(--spacing-md);
+                font-size: 13px;
+            }
+            .description {
+                font-size: 12px;
+                max-width: 260px;
+            }
+        }
+
+        @media (max-width: 380px) {
+            .timer-card {
+                padding: var(--spacing-xl) var(--spacing-md);
+                gap: var(--spacing-md);
+            }
+            .time-display {
+                font-size: clamp(34px, 11vw, 48px);
+                letter-spacing: -0.015em;
+            }
+            .button-row {
+                flex-direction: column;
+                align-items: center;
+                gap: var(--spacing-sm);
+            }
+            .btn {
+                width: 100%;
+                max-width: 200px;
+            }
+        }
+    </style>
+</head>
+<body class="app-with-sidebar">
+
+    <aside class="app-sidebar" aria-label="Primary navigation">
+        <a class="sidebar-brand" href="/" aria-label="Time Bank home">Time Bank</a>
+        <nav class="sidebar-nav">
+            <a class="sidebar-link active" href="/" aria-current="page">Home</a>
+            <a class="sidebar-link" href="/charts">Charts</a>
+        </nav>
+    </aside>
+
+    <div class="toast" id="toast" aria-live="polite" aria-atomic="true"></div>
+
+    <div class="timer-card" id="timerCard">
+        <p class="eyebrow">Time Bank</p>
+
+        <div class="time-display" id="timeDisplay" aria-label="Current time bank">00:00:00</div>
+
+        <div class="activity-timer" id="activityTimer">
+            <span class="activity-timer-label" id="activityTimerLabel">Activity Time</span>
+            <div class="activity-time-row">
+                <span class="activity-time-display" id="activityTimeDisplay" aria-live="off">00:00:00</span>
+                <button class="activity-reset-btn" id="btnResetActivity" type="button"
+                    title="Undo this activity and reset its time" aria-label="Undo this activity and reset its time">
+                    &#8634;
+                </button>
+            </div>
+        </div>
+
+        <div class="mode-indicator" id="modeIndicator">
+            <span class="mode-dot idle" id="modeDot"></span>
+            <span class="mode-label" id="modeLabel">READY</span>
+        </div>
+
+        <hr class="divider" aria-hidden="true">
+
+        <div class="button-row">
+            <button class="btn" id="btnWork" title="Start earning time">
+                Start Working
+            </button>
+            <button class="btn" id="btnPlay" title="Start using earned time">
+                Start Playing
+            </button>
+            <button class="btn stop-btn" id="btnStop" title="Stop timer">
+                Stop
+            </button>
+        </div>
+
+        <p class="description">
+            Work to earn time. Play to spend it.<br>Playing below zero puts you into Time Debt.
+        </p>
+
+        <p class="footer-note">Persistent &middot; Local Storage</p>
+    </div>
+
+    <script>
+        (function() {
+            // ─── DOM References ───
+            const timeDisplay = document.getElementById('timeDisplay');
+            const activityTimer = document.getElementById('activityTimer');
+            const activityTimerLabel = document.getElementById('activityTimerLabel');
+            const activityTimeDisplay = document.getElementById('activityTimeDisplay');
+            const modeDot = document.getElementById('modeDot');
+            const modeLabel = document.getElementById('modeLabel');
+            const modeIndicator = document.getElementById('modeIndicator');
+            const timerCard = document.getElementById('timerCard');
+            const toast = document.getElementById('toast');
+            const btnWork = document.getElementById('btnWork');
+            const btnPlay = document.getElementById('btnPlay');
+            const btnStop = document.getElementById('btnStop');
+            const btnResetActivity = document.getElementById('btnResetActivity');
+
+            // ─── State ───
+            const STORAGE_KEY = 'timeBankData_v3';
+            const HISTORY_KEY = 'timeBankHistory_v1';
+            const HISTORY_LIMIT = 2000;
+            let timeBank = 0; // total banked seconds (can be negative)
+            let mode = 'idle'; // 'idle' | 'working' | 'playing'
+            let activityMode = null; // last activity whose elapsed time is displayed
+            let activityElapsed = 0; // elapsed seconds for the displayed activity
+            let timerInterval = null;
+            let lastTickTimestamp = null;
+            let audioCtx = null;
+            let toastTimeout = null;
+
+            // ─── Persistence ───
+            function saveState() {
+                const data = {
+                    timeBank: timeBank,
+                    mode: mode,
+                    activityMode: activityMode,
+                    activityElapsed: activityElapsed,
+                    // An idle timer must never carry a timestamp that can be
+                    // mistaken for the beginning of another running session.
+                    lastTickTimestamp: mode === 'idle'
+                        ? null
+                        : (lastTickTimestamp || Date.now()),
+                    updatedAt: Date.now(),
+                };
+                try {
+                    localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+                } catch (e) {
+                    // localStorage unavailable or full — silently fail
+                }
+            }
+
+            function loadAndReconcileState() {
+                try {
+                    const raw = localStorage.getItem(STORAGE_KEY);
+                    if (!raw) return;
+                    const saved = JSON.parse(raw);
+                    let savedTimeBank = typeof saved.timeBank === 'number' ? Math.floor(saved.timeBank) : 0;
+                    const savedMode = saved.mode;
+                    const savedActivityMode = saved.activityMode === 'working' || saved.activityMode === 'playing'
+                        ? saved.activityMode
+                        : null;
+                    let savedActivityElapsed = typeof saved.activityElapsed === 'number'
+                        ? Math.max(0, Math.floor(saved.activityElapsed))
+                        : 0;
+                    const savedTimestamp = typeof saved.lastTickTimestamp === 'number' ? saved.lastTickTimestamp : null;
+
+                    if (savedTimestamp && (savedMode === 'working' || savedMode === 'playing')) {
+                        const elapsedSeconds = Math.floor((Date.now() - savedTimestamp) / 1000);
+                        if (elapsedSeconds > 0) {
+                            if (savedMode === 'working') {
+                                savedTimeBank += elapsedSeconds;
+                            } else if (savedMode === 'playing') {
+                                savedTimeBank -= elapsedSeconds;
+                            }
+                            if (savedActivityMode === savedMode) {
+                                savedActivityElapsed += elapsedSeconds;
+                            }
+                        }
+                    }
+                    timeBank = savedTimeBank;
+                    mode = savedMode === 'working' || savedMode === 'playing' ? savedMode : 'idle';
+                    activityMode = savedActivityMode;
+                    activityElapsed = savedActivityElapsed;
+                } catch (e) {
+                    // Corrupted data — reset
+                    timeBank = 0;
+                    mode = 'idle';
+                    activityMode = null;
+                    activityElapsed = 0;
+                }
+                lastTickTimestamp = mode === 'idle' ? null : Date.now();
+                saveState();
+            }
+
+            // ─── Audio ───
+            function getAudioContext() {
+                if (!audioCtx) {
+                    audioCtx = new(window.AudioContext || window.webkitAudioContext)();
+                }
+                if (audioCtx.state === 'suspended') {
+                    audioCtx.resume().catch(() => {});
+                }
+                return audioCtx;
+            }
+
+            function playAlarm() {
+                try {
+                    const ctx = getAudioContext();
+                    const now = ctx.currentTime;
+                    const frequencies = [880, 660, 880, 660, 880]; // A5, E5 alternating
+                    const beepDuration = 0.18;
+                    const gap = 0.12;
+                    const totalBeep = beepDuration + gap;
+
+                    frequencies.forEach((freq, i) => {
+                        const osc = ctx.createOscillator();
+                        const gain = ctx.createGain();
+                        osc.type = 'sine';
+                        osc.frequency.setValueAtTime(freq, now + i * totalBeep);
+                        gain.gain.setValueAtTime(0, now + i * totalBeep);
+                        gain.gain.linearRampToValueAtTime(0.35, now + i * totalBeep + 0.02);
+                        gain.gain.exponentialRampToValueAtTime(0.001, now + i * totalBeep + beepDuration);
+                        osc.connect(gain);
+                        gain.connect(ctx.destination);
+                        osc.start(now + i * totalBeep);
+                        osc.stop(now + i * totalBeep + beepDuration + 0.05);
+                    });
+                } catch (e) {
+                    // Audio not available — fail silently
+                }
+            }
+
+            // ─── Notifications ───
+            function showBrowserNotification() {
+                if (!('Notification' in window)) return;
+                if (Notification.permission === 'granted') {
+                    try {
+                        new Notification('Time Bank', {
+                            body: 'You have entered Time Debt! ⏰ You are now borrowing future time.',
+                            icon: 'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><circle cx="50" cy="50" r="45" fill="%23f43f5e"/><text x="50" y="62" text-anchor="middle" font-size="40" fill="%230a0a0a">⏰</text></svg>',
+                            tag: 'timebank-alarm',
+                            requireInteraction: true,
+                        });
+                    } catch (e) {
+                        // Notification failed
+                    }
+                }
+            }
+
+            function requestNotificationPermission() {
+                if ('Notification' in window && Notification.permission === 'default') {
+                    Notification.requestPermission().catch(() => {});
+                }
+            }
+
+            function showToast(message, isAlert = false) {
+                if (toastTimeout) clearTimeout(toastTimeout);
+                toast.textContent = message;
+                toast.className = 'toast';
+                if (isAlert) {
+                    toast.classList.add('alert-toast');
+                }
+                void toast.offsetWidth;
+                toast.classList.add('visible');
+                toastTimeout = setTimeout(() => {
+                    toast.classList.remove('visible');
+                    toastTimeout = null;
+                }, isAlert ? 4000 : 2200);
+            }
+
+            // ─── Display ───
+            function formatTime(totalSeconds) {
+                const isNegative = totalSeconds < 0;
+                const sec = Math.abs(Math.floor(totalSeconds));
+                const hours = Math.floor(sec / 3600);
+                const minutes = Math.floor((sec % 3600) / 60);
+                const seconds = sec % 60;
+                const hh = String(hours).padStart(2, '0');
+                const mm = String(minutes).padStart(2, '0');
+                const ss = String(seconds).padStart(2, '0');
+                return `${isNegative ? '-' : ''}${hh}:${mm}:${ss}`;
+            }
+
+            // Keep long balances on one line. The normal responsive font size
+            // remains the upper limit; only values that need more room shrink.
+            function fitTimeDisplay() {
+                timeDisplay.style.removeProperty('font-size');
+
+                const availableWidth = timeDisplay.clientWidth;
+                const naturalWidth = timeDisplay.scrollWidth;
+                const maximumFontSize = parseFloat(getComputedStyle(timeDisplay).fontSize);
+
+                if (availableWidth > 0 && naturalWidth > availableWidth) {
+                    const fittedFontSize = Math.max(
+                        24,
+                        Math.floor(maximumFontSize * (availableWidth / naturalWidth) * 100) / 100
+                    );
+                    timeDisplay.style.fontSize = `${fittedFontSize}px`;
+                }
+            }
+
+            function updateDisplay() {
+                timeDisplay.textContent = formatTime(timeBank);
+                fitTimeDisplay();
+                activityTimeDisplay.textContent = formatTime(activityElapsed);
+                activityTimer.classList.remove('working', 'playing');
+
+                if (activityMode === 'working') {
+                    activityTimerLabel.textContent = 'Working Time';
+                    activityTimer.classList.add('working');
+                } else if (activityMode === 'playing') {
+                    activityTimerLabel.textContent = 'Playing Time';
+                    activityTimer.classList.add('playing');
+                } else {
+                    activityTimerLabel.textContent = 'Activity Time';
+                }
+                activityTimeDisplay.setAttribute('aria-label', `${activityTimerLabel.textContent}: ${formatTime(activityElapsed)}`);
+                btnResetActivity.disabled = !activityMode || activityElapsed <= 0;
+                btnResetActivity.setAttribute('aria-label', activityMode
+                    ? `Undo ${activityTimerLabel.textContent.toLowerCase()} and reset its time`
+                    : 'No activity time to reset');
+                
+                // Toggle Debt styling
+                if (timeBank < 0) {
+                    timeDisplay.classList.add('negative');
+                    timerCard.classList.add('in-debt');
+                } else {
+                    timeDisplay.classList.remove('negative');
+                    timerCard.classList.remove('in-debt');
+                }
+
+                updateModeUI();
+                updateButtonStates();
+                updatePageTitle();
+            }
+
+            function updateModeUI() {
+                modeDot.classList.remove('idle', 'working', 'playing');
+                modeIndicator.classList.remove('working', 'playing');
+                modeLabel.textContent = 'READY';
+                modeDot.classList.add('idle');
+
+                if (mode === 'working') {
+                    modeDot.classList.remove('idle');
+                    modeDot.classList.add('working');
+                    modeIndicator.classList.add('working');
+                    modeLabel.textContent = 'WORKING';
+                } else if (mode === 'playing') {
+                    modeDot.classList.remove('idle');
+                    modeDot.classList.add('playing');
+                    modeIndicator.classList.add('playing');
+                    modeLabel.textContent = 'PLAYING';
+                }
+            }
+
+            function updateButtonStates() {
+                if (mode === 'working') {
+                    btnWork.textContent = 'Working…';
+                    btnWork.classList.add('primary');
+                    btnPlay.textContent = 'Start Playing';
+                    btnPlay.classList.remove('primary');
+                    btnPlay.disabled = false;
+                    btnStop.disabled = false;
+                } else if (mode === 'playing') {
+                    btnPlay.textContent = 'Playing…';
+                    btnPlay.classList.add('primary');
+                    btnWork.textContent = 'Start Working';
+                    btnWork.classList.remove('primary');
+                    btnWork.disabled = false;
+                    btnStop.disabled = false;
+                } else {
+                    // idle
+                    btnWork.textContent = 'Start Working';
+                    btnWork.classList.remove('primary');
+                    btnPlay.textContent = 'Start Playing';
+                    btnPlay.classList.remove('primary');
+                    btnPlay.disabled = false; // Always enabled to allow playing into debt
+                    btnStop.disabled = true;
+                    btnWork.disabled = false;
+                }
+            }
+
+            function updatePageTitle() {
+                const timeStr = formatTime(timeBank);
+                if (mode === 'working') {
+                    document.title = `↑ ${timeStr} · Working · Time Bank`;
+                } else if (mode === 'playing') {
+                    document.title = `↓ ${timeStr} · Playing · Time Bank`;
+                } else {
+                    document.title = `${timeStr} · Time Bank`;
+                }
+            }
+
+            // ─── Timer Logic ───
+            function startInterval() {
+                stopInterval();
+                lastTickTimestamp = Date.now();
+                timerInterval = setInterval(tick, 1000);
+            }
+
+            function stopInterval() {
+                if (timerInterval) {
+                    clearInterval(timerInterval);
+                    timerInterval = null;
+                }
+                lastTickTimestamp = null;
+            }
+
+            function tick() {
+                if (mode === 'working') {
+                    timeBank++;
+                    activityElapsed++;
+                    if (timeBank === 0) {
+                        showToast('🎉 Time Debt cleared! You are earning free time again.');
+                    }
+                } else if (mode === 'playing') {
+                    timeBank--;
+                    activityElapsed++;
+                    if (timeBank === 0) {
+                        handleZeroCrossing();
+                    }
+                }
+                lastTickTimestamp = Date.now();
+                saveState();
+                updateDisplay();
+            }
+
+            function handleZeroCrossing() {
+                // Flash warning effects without stopping timer
+                timerCard.classList.add('alarm-flash');
+                timeDisplay.classList.add('warning-pulse');
+                setTimeout(() => {
+                    timerCard.classList.remove('alarm-flash');
+                    timeDisplay.classList.remove('warning-pulse');
+                }, 2000);
+
+                // Alert user they are borrowing time
+                playAlarm();
+                showBrowserNotification();
+                showToast('⏰ Balance at zero! Continuing will borrow future time (Time Debt).', true);
+            }
+
+            // ─── Actions ───
+            function prepareActivity(nextMode) {
+                if (activityMode !== nextMode) {
+                    activityMode = nextMode;
+                    activityElapsed = 0;
+                }
+            }
+
+            function recordHistoryPoint(timestamp = Date.now()) {
+                try {
+                    const raw = localStorage.getItem(HISTORY_KEY);
+                    const parsed = raw ? JSON.parse(raw) : [];
+                    const history = Array.isArray(parsed) ? parsed.filter(point =>
+                        point && Number.isFinite(point.t) && Number.isFinite(point.b) &&
+                        (point.m === 'idle' || point.m === 'working' || point.m === 'playing')
+                    ) : [];
+                    const point = { t: Math.floor(timestamp), b: Math.floor(timeBank), m: mode };
+                    const last = history[history.length - 1];
+
+                    if (last && last.b === point.b && last.m === point.m) return;
+                    if (last && last.t === point.t) {
+                        history[history.length - 1] = point;
+                    } else {
+                        history.push(point);
+                    }
+                    localStorage.setItem(HISTORY_KEY, JSON.stringify(history.slice(-HISTORY_LIMIT)));
+                } catch (e) {
+                    // History is optional; the timer keeps working if storage is unavailable
+                }
+            }
+
+            function startWorking() {
+                requestNotificationPermission();
+                if (mode === 'working') {
+                    stopInterval();
+                    mode = 'idle';
+                    saveState();
+                    recordHistoryPoint();
+                    updateDisplay();
+                    return;
+                }
+                stopInterval();
+                prepareActivity('working');
+                mode = 'working';
+                lastTickTimestamp = Date.now();
+                saveState();
+                recordHistoryPoint();
+                updateDisplay();
+                startInterval();
+            }
+
+            function startPlaying() {
+                requestNotificationPermission();
+                if (mode === 'playing') {
+                    stopInterval();
+                    mode = 'idle';
+                    saveState();
+                    recordHistoryPoint();
+                    updateDisplay();
+                    return;
+                }
+                if (timeBank <= 0 && mode === 'idle') {
+                    showToast('⚠️ Playing below zero will borrow against your future work.', true);
+                }
+                stopInterval();
+                prepareActivity('playing');
+                mode = 'playing';
+                lastTickTimestamp = Date.now();
+                saveState();
+                recordHistoryPoint();
+                updateDisplay();
+                startInterval();
+            }
+
+            function stopTimer() {
+                stopInterval();
+                mode = 'idle';
+                saveState();
+                recordHistoryPoint();
+                updateDisplay();
+            }
+
+            function resetActivity() {
+                if (!activityMode || activityElapsed <= 0) return;
+
+                stopInterval();
+                const resetMode = activityMode;
+                const resetSeconds = activityElapsed;
+
+                // Reverse the balance effect so it is as if this displayed
+                // activity never happened.
+                if (resetMode === 'working') {
+                    timeBank -= resetSeconds;
+                } else {
+                    timeBank += resetSeconds;
+                }
+
+                mode = 'idle';
+                activityMode = null;
+                activityElapsed = 0;
+                saveState();
+                recordHistoryPoint();
+                updateDisplay();
+
+                const activityName = resetMode === 'working' ? 'Working' : 'Playing';
+                showToast(`↶ ${activityName} time reset. ${formatTime(resetSeconds)} reversed.`);
+            }
+
+            // ─── Event Listeners ───
+            btnWork.addEventListener('click', startWorking);
+            btnPlay.addEventListener('click', startPlaying);
+            btnStop.addEventListener('click', stopTimer);
+            btnResetActivity.addEventListener('click', resetActivity);
+
+            document.addEventListener('click', function firstInteraction() {
+                requestNotificationPermission();
+            }, { once: true });
+
+            document.addEventListener('visibilitychange', () => {
+                if (document.visibilityState === 'visible' && mode !== 'idle') {
+                    if (lastTickTimestamp) {
+                        const elapsed = Math.floor((Date.now() - lastTickTimestamp) / 1000);
+                        if (elapsed > 1) {
+                            if (mode === 'working') {
+                                timeBank += elapsed;
+                            } else if (mode === 'playing') {
+                                const crossedZero = timeBank > 0 && (timeBank - elapsed) <= 0;
+                                timeBank -= elapsed;
+                                if (crossedZero) {
+                                    handleZeroCrossing();
+                                }
+                            }
+                            activityElapsed += elapsed;
+                            lastTickTimestamp = Date.now();
+                            saveState();
+                            updateDisplay();
+                        }
+                    }
+                }
+            });
+
+            window.addEventListener('beforeunload', () => {
+                if (mode !== 'idle' && lastTickTimestamp) {
+                    const elapsed = Math.floor((Date.now() - lastTickTimestamp) / 1000);
+                    if (elapsed > 0) {
+                        if (mode === 'working') {
+                            timeBank += elapsed;
+                        } else if (mode === 'playing') {
+                            timeBank -= elapsed;
+                        }
+                        activityElapsed += elapsed;
+                    }
+                    lastTickTimestamp = Date.now();
+                }
+                saveState();
+                recordHistoryPoint();
+                if (timerInterval) clearInterval(timerInterval);
+            });
+
+            window.addEventListener('storage', (event) => {
+                if (event.key === STORAGE_KEY && event.newValue) {
+                    try {
+                        const saved = JSON.parse(event.newValue);
+                        if (saved && typeof saved.timeBank === 'number') {
+                            const savedMode = saved.mode === 'working' || saved.mode === 'playing'
+                                ? saved.mode
+                                : 'idle';
+
+                            // Keep every open timer tab in the same state. In
+                            // particular, a tab that is still ticking must not
+                            // overwrite a Stop action made in another tab.
+                            stopInterval();
+                            timeBank = Math.floor(saved.timeBank);
+                            mode = savedMode;
+                            activityMode = saved.activityMode === 'working' || saved.activityMode === 'playing'
+                                ? saved.activityMode
+                                : null;
+                            activityElapsed = typeof saved.activityElapsed === 'number'
+                                ? Math.max(0, Math.floor(saved.activityElapsed))
+                                : 0;
+                            updateDisplay();
+                            if (mode !== 'idle') startInterval();
+                        }
+                    } catch (e) {
+                        // ignore
+                    }
+                }
+            });
+
+            window.addEventListener('resize', fitTimeDisplay);
+            if (document.fonts && document.fonts.ready) {
+                document.fonts.ready.then(fitTimeDisplay);
+            }
+
+            // Keyboard shortcuts
+            document.addEventListener('keydown', (e) => {
+                if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.isContentEditable) {
+                    return;
+                }
+                switch (e.key.toLowerCase()) {
+                    case 'w':
+                        if (!e.ctrlKey && !e.metaKey && !e.altKey) {
+                            e.preventDefault();
+                            startWorking();
+                        }
+                        break;
+                    case 'p':
+                        if (!e.ctrlKey && !e.metaKey && !e.altKey) {
+                            e.preventDefault();
+                            startPlaying();
+                        }
+                        break;
+                    case 's':
+                        if (!e.ctrlKey && !e.metaKey && !e.altKey) {
+                            e.preventDefault();
+                            stopTimer();
+                        }
+                        break;
+                    case ' ':
+                        if (!e.ctrlKey && !e.metaKey && !e.altKey) {
+                            e.preventDefault();
+                            if (mode === 'idle') {
+                                startPlaying();
+                            } else {
+                                stopTimer();
+                            }
+                        }
+                        break;
+                }
+            });
+
+            // ─── Initialize ───
+            function init() {
+                loadAndReconcileState();
+                recordHistoryPoint();
+                updateDisplay();
+                if (mode !== 'idle') startInterval();
+            }
+
+            init();
+
+            console.log('%c🕐 Time Bank Ready %c· %cWork to earn, play to spend %c· %c[W]ork [P]lay [S]top [Space]Toggle',
+                'color: #a0c3ec; font-weight: 400;',
+                'color: #7d8187;',
+                'color: #dadbdf;',
+                'color: #7d8187;',
+                'color: #7d8187; font-family: monospace; font-size: 11px;');
+        })();
+    </script>
+</body>
+</html>
