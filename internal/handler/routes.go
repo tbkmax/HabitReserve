@@ -7,10 +7,9 @@ import "net/http"
 func NewMux() *http.ServeMux {
 	mux := http.NewServeMux()
 
-	mux.Handle("/", TimeBankServer())
-	mux.HandleFunc("/charts", Charts)
-
 	mux.HandleFunc("/hello", Hello)
+	mux.HandleFunc("/charts", Charts)
+	mux.Handle("/", TimeBankServer())
 
 	return mux
 }

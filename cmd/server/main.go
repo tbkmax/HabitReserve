@@ -7,9 +7,9 @@ import (
 	"syscall"
 	"time"
 
-	"app/handler"
-	"app/config"
-	"app/server"
+	"app/internal/config"
+	"app/internal/handler"
+	"app/internal/server"
 )
 
 func main() {
