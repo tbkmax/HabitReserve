@@ -9,6 +9,7 @@ func NewMux() *http.ServeMux {
 
 	mux.HandleFunc("/hello", Hello)
 	mux.HandleFunc("/charts", Charts)
+	mux.HandleFunc("/health", Health)
 	mux.Handle("/", TimeBankServer())
 
 	return mux

@@ -29,7 +29,7 @@ func (s *Server) Start() {
 	go func() {
 		slog.Info(fmt.Sprintf("Server is running on http://localhost%s\n", s.httpServer.Addr))
 		if err := s.httpServer.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
-			slog.Error("Server ListenAndServe error: %v\n", err)
+			slog.Error("Server ListenAndServe error", "error", err)
 		}
 	}()
 }

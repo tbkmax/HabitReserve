@@ -3,16 +3,16 @@ Here’s a practical **todo list** for turning your current basic server into a 
 ### 1. Project basics (do these first)
 - [x] Make sure you have a proper `go.mod` (`go mod init app` or your module name)
 - [x] Put the port in a variable / environment variable instead of hard-coding `:8080`
-- [x] Add a simple `README.md` that explains how to run the project
+- [ ] Add a simple `README.md` that explains how to run the project
 
 ### 2. Make the server more robust
 - [x] Add **graceful shutdown** (so the server stops cleanly when you press Ctrl+C)
 - [x] Add **request timeouts** (`ReadTimeout`, `WriteTimeout`, `IdleTimeout`)
-- [ ] Replace `fmt.Println` + `log.Fatal` with better logging (at least `log/slog` which is built-in)
+- [x] Replace `fmt.Println` + `log.Fatal` with better logging (at least `log/slog` which is built-in)
 
 ### 3. Better structure & features
-- [ ] Add a **health check** endpoint (`/health` → returns `OK`)
-- [ ] Add **middleware** (at least a simple request logger + panic recovery)
+- [x] Add a **health check** endpoint (`/health` → returns `OK`)
+- [x] Add **middleware** (at least a simple request logger + panic recovery)
 - [ ] Move configuration into a small `config` package or use environment variables
 - [ ] Support serving **static files** (CSS, JS, images) if you need a frontend later
 

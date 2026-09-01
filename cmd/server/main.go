@@ -1,20 +1,24 @@
 package main
 
 import (
+	"log/slog"
 	"os"
 	"os/signal"
 	"syscall"
 	"time"
-	"log/slog"
 
 	"app/internal/config"
 	"app/internal/handler"
+	"app/internal/middleware"
 	"app/internal/server"
 )
 
 func main() {
-	// 1. Setup server
-	srv := server.New(config.Port(), handler.NewMux())
+	// 1. Setup server with middleware
+	mux := handler.NewMux()
+	wrappedHandler := middleware.Chain(mux, middleware.Logger, middleware.Recover)
+
+	srv := server.New(config.Port(), wrappedHandler)
 	srv.Start()
 
 	// 2. Wait for interrupt signal
@@ -25,7 +29,7 @@ func main() {
 	// 3. Graceful shutdown
 	slog.Info("Shutting down server...")
 	if err := srv.Stop(10 * time.Second); err != nil {
-		slog.Info("Server forced shutdown: %v\n", err)
+		slog.Error("Server forced shutdown", "error", err)
 	}
 
 	slog.Info("Server exited cleanly")
