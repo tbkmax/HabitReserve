@@ -7,20 +7,22 @@ import (
 	"log/slog"
 	"net/http"
 	"time"
+
+	"app/internal/config"
 )
 
 type Server struct {
 	httpServer *http.Server
 }
 
-func New(port string, handler http.Handler) *Server {
+func New(cfg *config.Config, handler http.Handler) *Server {
 	return &Server{
 		httpServer: &http.Server{
-			Addr:         ":" + port,
+			Addr:         cfg.Addr(),
 			Handler:      handler,
-			ReadTimeout:  10 * time.Second,
-			WriteTimeout: 10 * time.Second,
-			IdleTimeout:  120 * time.Second,
+			ReadTimeout:  cfg.ReadTimeout,
+			WriteTimeout: cfg.WriteTimeout,
+			IdleTimeout:  cfg.IdleTimeout,
 		},
 	}
 }

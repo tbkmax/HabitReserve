@@ -13,11 +13,10 @@ Here’s a practical **todo list** for turning your current basic server into a 
 ### 3. Better structure & features
 - [x] Add a **health check** endpoint (`/health` → returns `OK`)
 - [x] Add **middleware** (at least a simple request logger + panic recovery)
-- [ ] Move configuration into a small `config` package or use environment variables
-- [ ] Support serving **static files** (CSS, JS, images) if you need a frontend later
+- [x] Move configuration into a small `config` package or use environment variables
+- [x] Support serving **static files** (CSS, JS, images) if you need a frontend later
 
 Here’s a clear **todo list** for the **Database + User / Register** part:
-
 
 #### 3.5.1. Preparation
 - [ ] Choose database → **PostgreSQL** (recommended)

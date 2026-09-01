@@ -2,12 +2,51 @@ package config
 
 import (
 	"os"
+	"time"
 )
 
-func Port() string {
-	port := os.Getenv("PORT")
-	if port == "" {
-		return "8080" // default for local development
-	}
-	return port
+// Config holds the application configuration settings.
+type Config struct {
+	Port            string
+	Host            string
+	ReadTimeout     time.Duration
+	WriteTimeout    time.Duration
+	IdleTimeout     time.Duration
+	ShutdownTimeout time.Duration
 }
+
+// Load reads configuration from environment variables with sensible defaults.
+func Load() *Config {
+	return &Config{
+		Port:            getEnv("PORT", "8080"),
+		Host:            getEnv("HOST", ""),
+		ReadTimeout:     getEnvDuration("READ_TIMEOUT", 10*time.Second),
+		WriteTimeout:    getEnvDuration("WRITE_TIMEOUT", 10*time.Second),
+		IdleTimeout:     getEnvDuration("IDLE_TIMEOUT", 120*time.Second),
+		ShutdownTimeout: getEnvDuration("SHUTDOWN_TIMEOUT", 10*time.Second),
+	}
+}
+
+// Addr returns the formatted network address (e.g. ":8080" or "127.0.0.1:8080").
+func (c *Config) Addr() string {
+	return c.Host + ":" + c.Port
+}
+
+func getEnv(key, fallback string) string {
+	if val := os.Getenv(key); val != "" {
+		return val
+	}
+	return fallback
+}
+
+func getEnvDuration(key string, fallback time.Duration) time.Duration {
+	val := os.Getenv(key)
+	if val == "" {
+		return fallback
+	}
+	d, err := time.ParseDuration(val)
+	if err != nil {
+		return fallback
+	}
+	return d
+}
