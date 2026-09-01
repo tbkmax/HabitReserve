@@ -1,10 +1,12 @@
-//hello.go
+// hello.go
 package handler
 
 import (
 	"fmt"
+	"log/slog"
 	"net/http"
 )
+
 // hello responds to the client with a text message
 func Hello(w http.ResponseWriter, r *http.Request) {
 	// Only respond to exactly "/hello"
@@ -13,4 +15,5 @@ func Hello(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	fmt.Fprint(w, "Hello, World!")
+	slog.Info("Hello, World!")
 }

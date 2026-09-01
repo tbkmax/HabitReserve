@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log"
+	"log/slog"
 	"net/http"
 	"time"
 )
@@ -27,9 +27,9 @@ func New(port string, handler http.Handler) *Server {
 
 func (s *Server) Start() {
 	go func() {
-		fmt.Printf("Server is running on http://localhost%s\n", s.httpServer.Addr)
+		slog.Info(fmt.Sprintf("Server is running on http://localhost%s\n", s.httpServer.Addr))
 		if err := s.httpServer.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
-			log.Fatalf("Server ListenAndServe error: %v\n", err)
+			slog.Error("Server ListenAndServe error: %v\n", err)
 		}
 	}()
 }

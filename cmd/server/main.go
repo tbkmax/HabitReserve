@@ -1,11 +1,11 @@
 package main
 
 import (
-	"log"
 	"os"
 	"os/signal"
 	"syscall"
 	"time"
+	"log/slog"
 
 	"app/internal/config"
 	"app/internal/handler"
@@ -23,10 +23,10 @@ func main() {
 	<-sigChan
 
 	// 3. Graceful shutdown
-	log.Println("Shutting down server...")
+	slog.Info("Shutting down server...")
 	if err := srv.Stop(10 * time.Second); err != nil {
-		log.Printf("Server forced shutdown: %v\n", err)
+		slog.Info("Server forced shutdown: %v\n", err)
 	}
 
-	log.Println("Server exited cleanly")
+	slog.Info("Server exited cleanly")
 }
