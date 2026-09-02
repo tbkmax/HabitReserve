@@ -19,10 +19,10 @@ Here’s a practical **todo list** for turning your current basic server into a 
 Here’s a clear **todo list** for the **Database + User / Register** part:
 
 #### 3.5.1. Preparation
-- [ ] Choose database → **PostgreSQL** (recommended)
-- [ ] Install PostgreSQL locally (or use Docker)
-- [ ] Create a database (example: `myapp`)
-- [ ] Add `DATABASE_URL` to your environment variables / `.env`
+- [x] Choose database → **PostgreSQL**
+- [x] Install PostgreSQL (Docker)
+- [x] Create a database (in Docker Compose)
+- [x] Add `DATABASE_URL` to your environment variables / `.env`
 
 #### 3.5.2. Database connection
 - [ ] Add a database driver (`github.com/jackc/pgx/v5` or `database/sql` + `lib/pq`)

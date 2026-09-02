@@ -10,6 +10,7 @@ import (
 	"app/internal/handler"
 	"app/internal/middleware"
 	"app/internal/server"
+	"app/internal/database"
 )
 
 func main() {
@@ -35,4 +36,8 @@ func main() {
 	}
 
 	slog.Info("Server exited cleanly")
+
+	slog.Info("Start test Database")
+	database.TestDatabase()
+
 }
