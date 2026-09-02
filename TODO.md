@@ -25,10 +25,10 @@ Here’s a clear **todo list** for the **Database + User / Register** part:
 - [x] Add `DATABASE_URL` to your environment variables / `.env`
 
 #### 3.5.2. Database connection
-- [ ] Add a database driver (`github.com/jackc/pgx/v5` or `database/sql` + `lib/pq`)
-- [ ] Create a `db` package (or `internal/db`)
-- [ ] Write a function to connect to the database
-- [ ] Test that the connection works
+- [x] Add a database driver (`github.com/jackc/pgx/v5` or `database/sql` + `lib/pq`)
+- [x] Create a `database` package (or `internal/database`)
+- [x] Write a function to connect to the database
+- [x] Test that the connection works
 - [ ] Make the connection close cleanly when the server shuts down
 
 #### 3.5.3. Database schema

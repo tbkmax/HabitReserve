@@ -10,7 +10,7 @@ import (
 	"app/internal/handler"
 	"app/internal/middleware"
 	"app/internal/server"
-	"app/internal/database"
+	//"app/internal/database"
 )
 
 func main() {
@@ -25,8 +25,8 @@ func main() {
 	srv.Start()
 
 	// Test Database
-	slog.Info("Start test Database")
-	database.TestDatabase()
+	// slog.Info("Start test Database")
+	// database.TestDatabase()  // verify: This works
 
 	// 3. Wait for interrupt signal
 	sigChan := make(chan os.Signal, 1)
