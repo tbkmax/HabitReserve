@@ -24,6 +24,10 @@ func main() {
 	srv := server.New(cfg, wrappedHandler)
 	srv.Start()
 
+	// Test Database
+	slog.Info("Start test Database")
+	database.TestDatabase()
+
 	// 3. Wait for interrupt signal
 	sigChan := make(chan os.Signal, 1)
 	signal.Notify(sigChan, os.Interrupt, syscall.SIGTERM)
@@ -37,7 +41,6 @@ func main() {
 
 	slog.Info("Server exited cleanly")
 
-	slog.Info("Start test Database")
-	database.TestDatabase()
+	
 
 }
