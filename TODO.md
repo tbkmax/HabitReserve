@@ -33,7 +33,7 @@ Here’s a clear **todo list** for the **Database + User / Register** part:
 
 #### 3.5.3. Database schema
 - [ ] Create a `users` table (id, email, password_hash, created_at…)
-- [ ] Write the SQL migration (or just a `.sql` file for now)
+- [ ] Write the SQL migration 
 - [ ] Run the migration
 
 #### 3.5.4. Password handling
@@ -42,7 +42,7 @@ Here’s a clear **todo list** for the **Database + User / Register** part:
 
 #### 3.5.5. User features (API)
 - [ ] `POST /register`  
-  - Receive email + password  
+  - Receive email + password 2 times
   - Validate input  
   - Hash password  
   - Save user to database  
@@ -85,9 +85,20 @@ Here’s a clear **todo list** for the **Database + User / Register** part:
 - [x] Add a `Makefile` or simple scripts (`make run`, `make test`)
 
 ### 5. Deployment (when you want to put it online)
-- [ ] Create a `Dockerfile`
-- [ ] Learn how to run it with Docker
+- [x] Create a `Dockerfile`
+- [x] Learn how to run it with Docker
 - [ ] Later: deploy to a free/cheap platform (Railway, Fly.io, Render, VPS…)
+
+### 6. More
+- [ ] let home page and charts page be usable even if without register and login just work as guest (but the data should not save in database, but where?)
+- [ ] build a profile page which shows: username, created at, do how many time bank session, play time total, work time total, time total (in day, week, month), and also show charts here
+- [ ] add the friends page which can show real time progress of friends, and by click friends can shows their profile
+- [ ] create a default demo friend for all user that have some fake data (in database level) (but in frontend should mark it as demo)
+- [ ] have friend delete feature (even for demo friends)
+- [ ] for the friends feature is kind of request that, it is sending requirements to became friends, which should be accept to became friends
+- [ ] add setting pages, that can: change pw, change username, change email, set on or off for allow to add friends
+- [ ] add explore page, this is where to searching friends, but before user typing anythings, it will automatically recommends some user to add
+- [ ] have leader board page, that have 3 sub tab of: work time, play time, total time
 
 ---
 
