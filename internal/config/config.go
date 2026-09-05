@@ -13,6 +13,9 @@ type Config struct {
 	WriteTimeout    time.Duration
 	IdleTimeout     time.Duration
 	ShutdownTimeout time.Duration
+	DatabaseURL     string
+	JWTSecret       string
+	TokenTTL        time.Duration
 }
 
 // Load reads configuration from environment variables with sensible defaults.
@@ -24,6 +27,9 @@ func Load() *Config {
 		WriteTimeout:    getEnvDuration("WRITE_TIMEOUT", 10*time.Second),
 		IdleTimeout:     getEnvDuration("IDLE_TIMEOUT", 120*time.Second),
 		ShutdownTimeout: getEnvDuration("SHUTDOWN_TIMEOUT", 10*time.Second),
+		DatabaseURL:     getEnv("DATABASE_URL", "postgres://postgres:postgres@localhost:5432/myapp?sslmode=disable"),
+		JWTSecret:       getEnv("JWT_SECRET", "development-only-change-me"),
+		TokenTTL:        getEnvDuration("TOKEN_TTL", 24*time.Hour),
 	}
 }
 
@@ -49,4 +55,4 @@ func getEnvDuration(key string, fallback time.Duration) time.Duration {
 		return fallback
 	}
 	return d
-}
+}

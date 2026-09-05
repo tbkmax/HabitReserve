@@ -29,42 +29,42 @@ Here’s a clear **todo list** for the **Database + User / Register** part:
 - [x] Create a `database` package (or `internal/database`)
 - [x] Write a function to connect to the database
 - [x] Test that the connection works
-- [ ] Make the connection close cleanly when the server shuts down
+- [x] Make the connection close cleanly when the server shuts down
 
 #### 3.5.3. Database schema
-- [ ] Create a `users` table (id, email, password_hash, created_at…)
-- [ ] Write the SQL migration 
-- [ ] Run the migration
+- [x] Create a `users` table (id, email, password_hash, created_at…) (see `doc/users_data_table.md`)
+- [x] Write the SQL migration
+- [x] Run the migration
 
 #### 3.5.4. Password handling
-- [ ] Add `golang.org/x/crypto/bcrypt`
-- [ ] Write helper functions: `HashPassword()` and `CheckPassword()`
+- [x] Add `golang.org/x/crypto/bcrypt`
+- [x] Write helper functions: `HashPassword()` and `CheckPassword()`
 
 #### 3.5.5. User features (API)
-- [ ] `POST /register`  
+- [x] `POST /register`
   - Receive email + password 2 times
   - Validate input  
   - Hash password  
   - Save user to database  
   - Return success or error
-- [ ] `POST /login`  
+- [x] `POST /login`
   - Receive email + password  
   - Check user exists  
   - Compare password  
   - Return a token (start with JWT) or simple success
-- [ ] `GET /me` (protected route)  
+- [x] `GET /me` (protected route)
   - Only works if the user is logged in  
   - Returns current user info
 
 #### 3.5.6. Authentication middleware
-- [ ] Create middleware that checks the token / session
-- [ ] Protect routes that need login (example: `/me`)
+- [x] Create middleware that checks the token / session
+- [x] Protect routes that need login (example: `/me`)
 
 #### 3.5.7. Basic quality
-- [ ] Return proper JSON responses (success + error)
-- [ ] Add simple validation (email format, password length…)
-- [ ] Write tests for register and login
-- [ ] Handle common errors (email already exists, wrong password…)
+- [x] Return proper JSON responses (success + error)
+- [x] Add simple validation (email format, password length…)
+- [x] Write tests for register and login
+- [x] Handle common errors (email already exists, wrong password…)
 
 ---
 

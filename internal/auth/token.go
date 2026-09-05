@@ -1,0 +1,97 @@
+package auth
+
+import (
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"strconv"
+	"strings"
+	"time"
+)
+
+var ErrInvalidToken = errors.New("invalid or expired token")
+
+type Claims struct {
+	UserID int64
+	Expiry int64
+}
+
+type tokenClaims struct {
+	Subject string `json:"sub"`
+	Expiry  int64  `json:"exp"`
+}
+
+type TokenManager struct {
+	secret []byte
+	ttl    time.Duration
+	now    func() time.Time
+}
+
+func NewTokenManager(secret string, ttl time.Duration) *TokenManager {
+	return &TokenManager{secret: []byte(secret), ttl: ttl, now: time.Now}
+}
+
+func (m *TokenManager) Create(userID int64) (string, error) {
+	header, _ := json.Marshal(map[string]string{"alg": "HS256", "typ": "JWT"})
+	claims, err := json.Marshal(tokenClaims{Subject: strconv.FormatInt(userID, 10), Expiry: m.now().Add(m.ttl).Unix()})
+	if err != nil {
+		return "", err
+	}
+	unsigned := encode(header) + "." + encode(claims)
+	return unsigned + "." + encode(m.sign(unsigned)), nil
+}
+
+func (m *TokenManager) Parse(token string) (Claims, error) {
+	parts := strings.Split(token, ".")
+	if len(parts) != 3 {
+		return Claims{}, ErrInvalidToken
+	}
+	headerJSON, err := base64.RawURLEncoding.DecodeString(parts[0])
+	if err != nil {
+		return Claims{}, ErrInvalidToken
+	}
+	var header struct {
+		Algorithm string `json:"alg"`
+		Type      string `json:"typ"`
+	}
+	if json.Unmarshal(headerJSON, &header) != nil || header.Algorithm != "HS256" || header.Type != "JWT" {
+		return Claims{}, ErrInvalidToken
+	}
+	unsigned := parts[0] + "." + parts[1]
+	signature, err := base64.RawURLEncoding.DecodeString(parts[2])
+	if err != nil || !hmac.Equal(signature, m.sign(unsigned)) {
+		return Claims{}, ErrInvalidToken
+	}
+	payload, err := base64.RawURLEncoding.DecodeString(parts[1])
+	if err != nil {
+		return Claims{}, ErrInvalidToken
+	}
+	var payloadClaims tokenClaims
+	if json.Unmarshal(payload, &payloadClaims) != nil || payloadClaims.Expiry <= m.now().Unix() {
+		return Claims{}, ErrInvalidToken
+	}
+	userID, err := strconv.ParseInt(payloadClaims.Subject, 10, 64)
+	if err != nil || userID < 1 {
+		return Claims{}, ErrInvalidToken
+	}
+	return Claims{UserID: userID, Expiry: payloadClaims.Expiry}, nil
+}
+
+func (m *TokenManager) sign(value string) []byte {
+	mac := hmac.New(sha256.New, m.secret)
+	_, _ = mac.Write([]byte(value))
+	return mac.Sum(nil)
+}
+
+func encode(value []byte) string { return base64.RawURLEncoding.EncodeToString(value) }
+
+func BearerToken(header string) (string, error) {
+	parts := strings.Fields(header)
+	if len(parts) != 2 || !strings.EqualFold(parts[0], "Bearer") || parts[1] == "" {
+		return "", fmt.Errorf("%w: expected Bearer token", ErrInvalidToken)
+	}
+	return parts[1], nil
+}

@@ -8,6 +8,8 @@ services:
     environment:
       - PORT=${PORT:-8080}
       - DATABASE_URL=postgres://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@db:5432/${POSTGRES_DB:-myapp}?sslmode=disable
+      - JWT_SECRET=${JWT_SECRET:-development-only-change-me}
+      - TOKEN_TTL=${TOKEN_TTL:-24h}
     depends_on:
       db:
         condition: service_healthy

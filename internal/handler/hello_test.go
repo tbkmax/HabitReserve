@@ -37,4 +37,3 @@ func TestHelloNotFound(t *testing.T) {
 		t.Errorf("got status %d, want %d", rr.Code, http.StatusNotFound)
 	}
 }
-
