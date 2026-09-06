@@ -49,10 +49,28 @@ type SettingsUpdate struct {
 	Visibility   Visibility
 }
 
+type TimeBankState struct {
+	BalanceSeconds         int64     `json:"balance_seconds"`
+	Mode                   string    `json:"mode"`
+	ActivityMode           string    `json:"activity_mode,omitempty"`
+	ActivityElapsedSeconds int64     `json:"activity_elapsed_seconds"`
+	AnchorAt               time.Time `json:"anchor_at"`
+	Version                int64     `json:"version"`
+}
+
+type TimeBankInitial struct {
+	BalanceSeconds         int64
+	Mode                   string
+	ActivityMode           string
+	ActivityElapsedSeconds int64
+}
+
 type Store interface {
-	Create(ctx context.Context, email, passwordHash string) (User, error)
+	Create(ctx context.Context, email, passwordHash string, initial TimeBankInitial) (User, error)
 	ByEmail(ctx context.Context, email string) (User, error)
 	ByID(ctx context.Context, id int64) (User, error)
 	ProfileByID(ctx context.Context, id int64) (Profile, error)
 	UpdateSettings(ctx context.Context, id int64, update SettingsUpdate) (Profile, error)
+	TimeBank(ctx context.Context, id int64) (TimeBankState, error)
+	ApplyTimeBankAction(ctx context.Context, id int64, action string) (TimeBankState, error)
 }

@@ -26,6 +26,8 @@
     let isSelecting = false;
     let lastPlot = null;
     let liveInterval = null;
+	let serverSyncInterval = null;
+	const stateChannel = 'BroadcastChannel' in window ? new BroadcastChannel('time-bank-state') : null;
 
     function readState() {
         const fallback = {
@@ -72,6 +74,29 @@
             return [];
         }
     }
+
+	function applyServerState(state) {
+		if (!state || !Number.isFinite(state.balance_seconds)) return;
+		baseState = {
+			timeBank: Math.floor(state.balance_seconds),
+			mode: state.mode === 'working' || state.mode === 'playing' ? state.mode : 'idle',
+			activityMode: state.activity_mode === 'working' || state.activity_mode === 'playing' ? state.activity_mode : null,
+			activityElapsed: Number.isFinite(state.activity_elapsed_seconds) ? Math.max(0, Math.floor(state.activity_elapsed_seconds)) : 0,
+			lastTickTimestamp: Date.now(),
+		};
+		try { localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...baseState, updatedAt: Date.now() })); } catch (_) {}
+		drawChart();
+	}
+
+	async function syncFromServer() {
+		if (document.visibilityState === 'hidden' || !window.TimeBankAuth) return;
+		try {
+			const response = await window.TimeBankAuth.api('/api/time-bank');
+			if (!response.ok) return;
+			const result = await response.json();
+			applyServerState(result.time_bank);
+		} catch (_) {}
+	}
 
     function getCurrentState(now = Date.now()) {
         const current = { ...baseState };
@@ -552,14 +577,19 @@
             baseState = readState();
             history = readHistory();
             drawChart();
+			syncFromServer();
         }
     });
+
+	if (stateChannel) stateChannel.addEventListener('message', event => applyServerState(event.data));
 
     window.addEventListener('pagehide', () => {
         // The chart is a read-only view. Writing its cached copy here could
         // overwrite a newer Stop action from the timer page and resurrect a
         // running timer the next time the app is opened.
         if (liveInterval) clearInterval(liveInterval);
+		if (serverSyncInterval) clearInterval(serverSyncInterval);
+		if (stateChannel) stateChannel.close();
     });
 
     if ('ResizeObserver' in window) {
@@ -569,6 +599,8 @@
     }
 
     drawChart();
+	syncFromServer();
+	serverSyncInterval = setInterval(syncFromServer, 30000);
     liveInterval = setInterval(() => {
         if (document.visibilityState === 'visible') drawChart();
     }, 1000);

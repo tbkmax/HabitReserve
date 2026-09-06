@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"app/internal/user"
 
@@ -17,7 +18,7 @@ type UserStore struct{ pool *pgxpool.Pool }
 
 func NewUserStore(pool *pgxpool.Pool) *UserStore { return &UserStore{pool: pool} }
 
-func (s *UserStore) Create(ctx context.Context, email, passwordHash string) (user.User, error) {
+func (s *UserStore) Create(ctx context.Context, email, passwordHash string, initial user.TimeBankInitial) (user.User, error) {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return user.User{}, fmt.Errorf("begin create user: %w", err)
@@ -44,10 +45,110 @@ func (s *UserStore) Create(ctx context.Context, email, passwordHash string) (use
 	if _, err := tx.Exec(ctx, `INSERT INTO user_settings (user_id, display_name) VALUES ($1, $2)`, value.ID, displayName); err != nil {
 		return user.User{}, fmt.Errorf("create user settings: %w", err)
 	}
+	if _, err := tx.Exec(ctx, `INSERT INTO time_bank_states
+		(user_id, balance_seconds, mode, activity_mode, activity_elapsed_seconds)
+		VALUES ($1, $2, $3, NULLIF($4, ''), $5)`, value.ID, initial.BalanceSeconds,
+		initial.Mode, initial.ActivityMode, initial.ActivityElapsedSeconds); err != nil {
+		return user.User{}, fmt.Errorf("create time bank state: %w", err)
+	}
 	if err := tx.Commit(ctx); err != nil {
 		return user.User{}, fmt.Errorf("commit create user: %w", err)
 	}
 	return value, nil
+}
+
+func (s *UserStore) TimeBank(ctx context.Context, id int64) (user.TimeBankState, error) {
+	return s.timeBankQuery(ctx, `SELECT balance_seconds, mode, COALESCE(activity_mode, ''),
+		activity_elapsed_seconds, anchor_at, version FROM time_bank_states WHERE user_id = $1`, id)
+}
+
+func (s *UserStore) ApplyTimeBankAction(ctx context.Context, id int64, action string) (user.TimeBankState, error) {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return user.TimeBankState{}, fmt.Errorf("begin time bank action: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	var state user.TimeBankState
+	err = tx.QueryRow(ctx, `SELECT balance_seconds, mode, COALESCE(activity_mode, ''),
+		activity_elapsed_seconds, anchor_at, version FROM time_bank_states
+		WHERE user_id = $1 FOR UPDATE`, id).Scan(&state.BalanceSeconds, &state.Mode,
+		&state.ActivityMode, &state.ActivityElapsedSeconds, &state.AnchorAt, &state.Version)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return user.TimeBankState{}, user.ErrNotFound
+	}
+	if err != nil {
+		return user.TimeBankState{}, fmt.Errorf("lock time bank state: %w", err)
+	}
+
+	now := time.Now().UTC()
+	elapsed := int64(now.Sub(state.AnchorAt) / time.Second)
+	if elapsed < 0 {
+		elapsed = 0
+	}
+	if state.Mode == "working" {
+		state.BalanceSeconds += elapsed
+		state.ActivityElapsedSeconds += elapsed
+	} else if state.Mode == "playing" {
+		state.BalanceSeconds -= elapsed
+		state.ActivityElapsedSeconds += elapsed
+	}
+	switch action {
+	case "work", "play":
+		next := map[string]string{"work": "working", "play": "playing"}[action]
+		if state.ActivityMode != next {
+			state.ActivityMode = next
+			state.ActivityElapsedSeconds = 0
+		}
+		state.Mode = next
+	case "stop":
+		state.Mode = "idle"
+	case "reset_activity":
+		if state.ActivityMode == "working" {
+			state.BalanceSeconds -= state.ActivityElapsedSeconds
+		}
+		if state.ActivityMode == "playing" {
+			state.BalanceSeconds += state.ActivityElapsedSeconds
+		}
+		state.Mode, state.ActivityMode, state.ActivityElapsedSeconds = "idle", "", 0
+	default:
+		return user.TimeBankState{}, fmt.Errorf("unknown time bank action")
+	}
+	state.AnchorAt, state.Version = now, state.Version+1
+	_, err = tx.Exec(ctx, `UPDATE time_bank_states SET balance_seconds=$2, mode=$3,
+		activity_mode=NULLIF($4, ''), activity_elapsed_seconds=$5, anchor_at=$6,
+		version=$7, updated_at=$6 WHERE user_id=$1`, id, state.BalanceSeconds, state.Mode,
+		state.ActivityMode, state.ActivityElapsedSeconds, state.AnchorAt, state.Version)
+	if err != nil {
+		return user.TimeBankState{}, fmt.Errorf("update time bank state: %w", err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return user.TimeBankState{}, fmt.Errorf("commit time bank action: %w", err)
+	}
+	return state, nil
+}
+
+func (s *UserStore) timeBankQuery(ctx context.Context, query string, id int64) (user.TimeBankState, error) {
+	var state user.TimeBankState
+	err := s.pool.QueryRow(ctx, query, id).Scan(&state.BalanceSeconds, &state.Mode,
+		&state.ActivityMode, &state.ActivityElapsedSeconds, &state.AnchorAt, &state.Version)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return user.TimeBankState{}, user.ErrNotFound
+	}
+	if err != nil {
+		return user.TimeBankState{}, fmt.Errorf("query time bank state: %w", err)
+	}
+	now := time.Now().UTC()
+	elapsed := int64(now.Sub(state.AnchorAt) / time.Second)
+	if elapsed > 0 && state.Mode == "working" {
+		state.BalanceSeconds += elapsed
+		state.ActivityElapsedSeconds += elapsed
+	}
+	if elapsed > 0 && state.Mode == "playing" {
+		state.BalanceSeconds -= elapsed
+		state.ActivityElapsedSeconds += elapsed
+	}
+	state.AnchorAt = now
+	return state, nil
 }
 
 func (s *UserStore) ByEmail(ctx context.Context, email string) (user.User, error) {

@@ -74,6 +74,30 @@
     text-decoration: none;
 }
 
+.account-menu .account-logout {
+	display: block;
+	width: 100%;
+	margin: 2px 0 0;
+	padding: 9px 12px;
+	color: #ff7a17;
+	background: transparent;
+	border: 1px solid transparent;
+	border-radius: 9999px;
+	font: 400 14px/20px 'Inter', system-ui, sans-serif;
+	text-align: left;
+	cursor: pointer;
+}
+
+.account-menu .account-logout:hover {
+	color: #ffc285;
+	border-color: rgba(255, 122, 23, 0.45);
+}
+
+.account-menu .account-logout:focus-visible {
+	outline: 2px solid rgba(255, 122, 23, 0.7);
+	outline-offset: 2px;
+}
+
 .account-menu a:hover {
     color: #ffffff;
     border-color: rgba(255, 255, 255, 0.18);

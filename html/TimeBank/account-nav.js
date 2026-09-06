@@ -52,11 +52,16 @@
             <div class="account-menu" hidden>
                 <div class="account-menu-label">${signedIn ? escapeHTML(name) : 'Continue as guest'}</div>
                 ${signedIn
-                    ? `<a href="/profile/${data.profile.user_id}">Profile</a><a href="/settings">Settings</a>`
+					? `<a href="/profile/${data.profile.user_id}">Profile</a><a href="/settings">Settings</a><button class="account-logout" type="button">Log out</button>`
                     : '<a href="/register">Register</a><a href="/login">Log in</a>'}
             </div>`;
         const trigger = root.querySelector('.account-trigger');
         const menu = root.querySelector('.account-menu');
+		const logout = root.querySelector('.account-logout');
+		if (logout) logout.addEventListener('click', async () => {
+			logout.disabled = true;
+			try { await api('/api/logout', { method: 'POST' }); } finally { window.location.assign('/'); }
+		});
         trigger.addEventListener('click', () => {
             const opening = menu.hidden;
             menu.hidden = !opening;

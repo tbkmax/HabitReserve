@@ -4,11 +4,32 @@
     const message = form.querySelector('.form-message');
     const submit = form.querySelector('[type="submit"]');
 
+    function localTimeBank() {
+		const fallback = { balance_seconds: 0, mode: 'idle', activity_mode: '', activity_elapsed_seconds: 0 };
+		try {
+			const saved = JSON.parse(localStorage.getItem('timeBankData_v3'));
+			if (!saved || !Number.isFinite(saved.timeBank)) return fallback;
+			let balance = Math.floor(saved.timeBank);
+			let activityElapsed = Number.isFinite(saved.activityElapsed) ? Math.max(0, Math.floor(saved.activityElapsed)) : 0;
+			const mode = saved.mode === 'working' || saved.mode === 'playing' ? saved.mode : 'idle';
+			const activityMode = saved.activityMode === 'working' || saved.activityMode === 'playing' ? saved.activityMode : '';
+			if (mode !== 'idle' && Number.isFinite(saved.lastTickTimestamp)) {
+				const elapsed = Math.max(0, Math.floor((Date.now() - saved.lastTickTimestamp) / 1000));
+				balance += mode === 'working' ? elapsed : -elapsed;
+				activityElapsed += elapsed;
+			}
+			return { balance_seconds: balance, mode, activity_mode: activityMode, activity_elapsed_seconds: activityElapsed };
+		} catch (_) {
+			return fallback;
+		}
+	}
+
     form.addEventListener('submit', async event => {
         event.preventDefault();
         message.textContent = '';
         submit.disabled = true;
         const values = Object.fromEntries(new FormData(form));
+		if (form.dataset.endpoint === '/api/register') values.time_bank = localTimeBank();
         try {
             let response = await fetch(form.dataset.endpoint, {
                 method: 'POST',
@@ -28,7 +49,7 @@
                 if (!response.ok) throw new Error(result.error || 'Account created. Please log in.');
             }
             window.TimeBankAuth.setToken('');
-            window.location.assign('/me');
+			window.location.assign('/');
         } catch (error) {
             message.textContent = error.message;
             submit.disabled = false;

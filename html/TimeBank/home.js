@@ -26,6 +26,10 @@
     let lastTickTimestamp = null;
     let audioCtx = null;
     let toastTimeout = null;
+	let signedIn = false;
+	let syncInFlight = false;
+	let syncInterval = null;
+	const stateChannel = 'BroadcastChannel' in window ? new BroadcastChannel('time-bank-state') : null;
 
     // ─── Persistence ───
     function saveState() {
@@ -90,6 +94,55 @@
         lastTickTimestamp = mode === 'idle' ? null : Date.now();
         saveState();
     }
+
+	function applyServerState(state, announce = true) {
+		if (!state || !Number.isFinite(state.balance_seconds)) return;
+		stopInterval();
+		timeBank = Math.floor(state.balance_seconds);
+		mode = state.mode === 'working' || state.mode === 'playing' ? state.mode : 'idle';
+		activityMode = state.activity_mode === 'working' || state.activity_mode === 'playing'
+			? state.activity_mode : null;
+		activityElapsed = Number.isFinite(state.activity_elapsed_seconds)
+			? Math.max(0, Math.floor(state.activity_elapsed_seconds)) : 0;
+		lastTickTimestamp = mode === 'idle' ? null : Date.now();
+		saveState();
+		recordHistoryPoint();
+		updateDisplay();
+		if (mode !== 'idle') startInterval();
+		if (announce && stateChannel) stateChannel.postMessage(state);
+	}
+
+	async function syncFromServer() {
+		if (syncInFlight || document.visibilityState === 'hidden') return;
+		syncInFlight = true;
+		try {
+			const response = await window.TimeBankAuth.api('/api/time-bank');
+			if (response.status === 401) { signedIn = false; return; }
+			if (!response.ok) throw new Error('sync failed');
+			const result = await response.json();
+			signedIn = true;
+			applyServerState(result.time_bank, false);
+		} catch (_) {
+			// Keep the cached timer usable during a temporary network interruption.
+		} finally {
+			syncInFlight = false;
+		}
+	}
+
+	async function serverAction(action) {
+		try {
+			const response = await window.TimeBankAuth.api('/api/time-bank', {
+				method: 'POST', body: JSON.stringify({ action }),
+			});
+			if (!response.ok) throw new Error('update failed');
+			const result = await response.json();
+			applyServerState(result.time_bank);
+			return true;
+		} catch (_) {
+			showToast('Could not sync that change. Check your connection and try again.', true);
+			return false;
+		}
+	}
 
     // ─── Audio ───
     function getAudioContext() {
@@ -320,7 +373,7 @@
             }
         }
         lastTickTimestamp = Date.now();
-        saveState();
+		if (!signedIn) saveState();
         updateDisplay();
     }
 
@@ -370,8 +423,12 @@
         }
     }
 
-    function startWorking() {
+    async function startWorking() {
         requestNotificationPermission();
+		if (signedIn) {
+			await serverAction(mode === 'working' ? 'stop' : 'work');
+			return;
+		}
         if (mode === 'working') {
             stopInterval();
             mode = 'idle';
@@ -390,8 +447,12 @@
         startInterval();
     }
 
-    function startPlaying() {
+    async function startPlaying() {
         requestNotificationPermission();
+		if (signedIn) {
+			await serverAction(mode === 'playing' ? 'stop' : 'play');
+			return;
+		}
         if (mode === 'playing') {
             stopInterval();
             mode = 'idle';
@@ -413,7 +474,11 @@
         startInterval();
     }
 
-    function stopTimer() {
+	async function stopTimer() {
+		if (signedIn) {
+			await serverAction('stop');
+			return;
+		}
         stopInterval();
         mode = 'idle';
         saveState();
@@ -421,8 +486,12 @@
         updateDisplay();
     }
 
-    function resetActivity() {
+    async function resetActivity() {
         if (!activityMode || activityElapsed <= 0) return;
+		if (signedIn) {
+			await serverAction('reset_activity');
+			return;
+		}
 
         stopInterval();
         const resetMode = activityMode;
@@ -458,6 +527,7 @@
     }, { once: true });
 
     document.addEventListener('visibilitychange', () => {
+		if (document.visibilityState === 'visible') syncFromServer();
         if (document.visibilityState === 'visible' && mode !== 'idle') {
             if (lastTickTimestamp) {
                 const elapsed = Math.floor((Date.now() - lastTickTimestamp) / 1000);
@@ -473,7 +543,7 @@
                     }
                     activityElapsed += elapsed;
                     lastTickTimestamp = Date.now();
-                    saveState();
+					if (!signedIn) saveState();
                     updateDisplay();
                 }
             }
@@ -493,9 +563,11 @@
             }
             lastTickTimestamp = Date.now();
         }
-        saveState();
+		if (!signedIn) saveState();
         recordHistoryPoint();
         if (timerInterval) clearInterval(timerInterval);
+		if (syncInterval) clearInterval(syncInterval);
+		if (stateChannel) stateChannel.close();
     });
 
     window.addEventListener('storage', (event) => {
@@ -527,6 +599,10 @@
             }
         }
     });
+
+	if (stateChannel) stateChannel.addEventListener('message', event => {
+		if (signedIn) applyServerState(event.data, false);
+	});
 
     window.addEventListener('resize', fitTimeDisplay);
     if (document.fonts && document.fonts.ready) {
@@ -571,11 +647,13 @@
     });
 
     // ─── Initialize ───
-    function init() {
+    async function init() {
         loadAndReconcileState();
         recordHistoryPoint();
         updateDisplay();
         if (mode !== 'idle') startInterval();
+		await syncFromServer();
+		syncInterval = setInterval(syncFromServer, 30000);
     }
 
     init();
@@ -587,4 +665,3 @@
         'color: #7d8187;',
         'color: #7d8187; font-family: monospace; font-size: 11px;');
 })();
-

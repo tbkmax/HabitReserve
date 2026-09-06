@@ -15,16 +15,17 @@ import (
 )
 
 type memoryUsers struct {
-	nextID   int64
-	byID     map[int64]user.User
-	profiles map[int64]user.Profile
+	nextID    int64
+	byID      map[int64]user.User
+	profiles  map[int64]user.Profile
+	timeBanks map[int64]user.TimeBankState
 }
 
 func newMemoryUsers() *memoryUsers {
-	return &memoryUsers{nextID: 1, byID: make(map[int64]user.User), profiles: make(map[int64]user.Profile)}
+	return &memoryUsers{nextID: 1, byID: make(map[int64]user.User), profiles: make(map[int64]user.Profile), timeBanks: make(map[int64]user.TimeBankState)}
 }
 
-func (m *memoryUsers) Create(_ context.Context, email, passwordHash string) (user.User, error) {
+func (m *memoryUsers) Create(_ context.Context, email, passwordHash string, initial user.TimeBankInitial) (user.User, error) {
 	for _, existing := range m.byID {
 		if existing.Email == email {
 			return user.User{}, user.ErrEmailExists
@@ -36,8 +37,40 @@ func (m *memoryUsers) Create(_ context.Context, email, passwordHash string) (use
 		UserID: created.ID, DisplayName: "Person", AccentColor: "#a0c3ec",
 		BannerPreset: "midnight", Visibility: user.VisibilityPublic, JoinedAt: created.CreatedAt, UpdatedAt: created.CreatedAt,
 	}
+	m.timeBanks[created.ID] = user.TimeBankState{BalanceSeconds: initial.BalanceSeconds, Mode: initial.Mode,
+		ActivityMode: initial.ActivityMode, ActivityElapsedSeconds: initial.ActivityElapsedSeconds,
+		AnchorAt: time.Now().UTC(), Version: 1}
 	m.nextID++
 	return created, nil
+}
+
+func (m *memoryUsers) TimeBank(_ context.Context, id int64) (user.TimeBankState, error) {
+	state, ok := m.timeBanks[id]
+	if !ok {
+		return user.TimeBankState{}, user.ErrNotFound
+	}
+	return state, nil
+}
+
+func (m *memoryUsers) ApplyTimeBankAction(_ context.Context, id int64, action string) (user.TimeBankState, error) {
+	state, ok := m.timeBanks[id]
+	if !ok {
+		return user.TimeBankState{}, user.ErrNotFound
+	}
+	switch action {
+	case "work":
+		state.Mode, state.ActivityMode = "working", "working"
+	case "play":
+		state.Mode, state.ActivityMode = "playing", "playing"
+	case "stop":
+		state.Mode = "idle"
+	case "reset_activity":
+		state.Mode, state.ActivityMode, state.ActivityElapsedSeconds = "idle", "", 0
+	}
+	state.Version++
+	state.AnchorAt = time.Now().UTC()
+	m.timeBanks[id] = state
+	return state, nil
 }
 
 func (m *memoryUsers) ProfileByID(_ context.Context, id int64) (user.Profile, error) {
@@ -146,6 +179,39 @@ func TestRegisterLoginAndMe(t *testing.T) {
 	mux.ServeHTTP(cookieResponse, cookieRequest)
 	if cookieResponse.Code != http.StatusOK {
 		t.Fatalf("cookie-authenticated me status = %d, want 200", cookieResponse.Code)
+	}
+}
+
+func TestRegistrationImportsLocalTimeBankAndActionsRequireAuthentication(t *testing.T) {
+	mux := authMux()
+	registration := map[string]any{
+		"email": "timer@example.com", "password": "correct horse", "password_confirmation": "correct horse",
+		"time_bank": map[string]any{
+			"balance_seconds": 125, "mode": "idle", "activity_mode": "working", "activity_elapsed_seconds": 300,
+		},
+	}
+	if response := requestJSON(t, mux, http.MethodPost, "/api/register", registration, ""); response.Code != http.StatusCreated {
+		t.Fatalf("register status = %d, want 201; body=%s", response.Code, response.Body.String())
+	}
+	loginResponse := requestJSON(t, mux, http.MethodPost, "/api/login", map[string]string{
+		"email": "timer@example.com", "password": "correct horse",
+	}, "")
+	var login struct {
+		Token string `json:"token"`
+	}
+	if err := json.Unmarshal(loginResponse.Body.Bytes(), &login); err != nil || login.Token == "" {
+		t.Fatalf("login failed: %s", loginResponse.Body.String())
+	}
+	response := requestJSON(t, mux, http.MethodGet, "/api/time-bank", nil, login.Token)
+	if response.Code != http.StatusOK || !bytes.Contains(response.Body.Bytes(), []byte(`"balance_seconds":125`)) {
+		t.Fatalf("imported time bank missing: status=%d body=%s", response.Code, response.Body.String())
+	}
+	response = requestJSON(t, mux, http.MethodPost, "/api/time-bank", map[string]string{"action": "play"}, login.Token)
+	if response.Code != http.StatusOK || !bytes.Contains(response.Body.Bytes(), []byte(`"mode":"playing"`)) {
+		t.Fatalf("play action failed: status=%d body=%s", response.Code, response.Body.String())
+	}
+	if response := requestJSON(t, mux, http.MethodGet, "/api/time-bank", nil, ""); response.Code != http.StatusUnauthorized {
+		t.Fatalf("unauthenticated time bank status = %d, want 401", response.Code)
 	}
 }
 

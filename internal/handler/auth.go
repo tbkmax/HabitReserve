@@ -32,6 +32,12 @@ type credentials struct {
 	Email                string `json:"email"`
 	Password             string `json:"password"`
 	PasswordConfirmation string `json:"password_confirmation"`
+	TimeBank             *struct {
+		BalanceSeconds         int64  `json:"balance_seconds"`
+		Mode                   string `json:"mode"`
+		ActivityMode           string `json:"activity_mode"`
+		ActivityElapsedSeconds int64  `json:"activity_elapsed_seconds"`
+	} `json:"time_bank,omitempty"`
 }
 
 var accentColorPattern = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)
@@ -59,12 +65,24 @@ func (h *AuthHandler) Register(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "passwords do not match")
 		return
 	}
+	initial := user.TimeBankInitial{Mode: "idle"}
+	if input.TimeBank != nil {
+		initial = user.TimeBankInitial{
+			BalanceSeconds: input.TimeBank.BalanceSeconds, Mode: input.TimeBank.Mode,
+			ActivityMode:           input.TimeBank.ActivityMode,
+			ActivityElapsedSeconds: input.TimeBank.ActivityElapsedSeconds,
+		}
+		if err := validateInitialTimeBank(initial); err != nil {
+			writeError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+	}
 	hash, err := appauth.HashPassword(input.Password)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "could not register user")
 		return
 	}
-	created, err := h.users.Create(r.Context(), input.Email, hash)
+	created, err := h.users.Create(r.Context(), input.Email, hash, initial)
 	if errors.Is(err, user.ErrEmailExists) {
 		writeError(w, http.StatusConflict, "email already exists")
 		return
@@ -74,6 +92,46 @@ func (h *AuthHandler) Register(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusCreated, map[string]any{"user": created})
+}
+
+func (h *AuthHandler) TimeBank(w http.ResponseWriter, r *http.Request) {
+	id, ok := r.Context().Value(userIDContextKey{}).(int64)
+	if !ok {
+		writeError(w, http.StatusUnauthorized, "authentication required")
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	if r.Method == http.MethodGet {
+		state, err := h.users.TimeBank(r.Context(), id)
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "could not load time bank")
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"time_bank": state})
+		return
+	}
+	if r.Method != http.MethodPost {
+		w.Header().Set("Allow", "GET, POST")
+		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
+		return
+	}
+	var input struct {
+		Action string `json:"action"`
+	}
+	if err := decodeJSON(w, r, &input); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if input.Action != "work" && input.Action != "play" && input.Action != "stop" && input.Action != "reset_activity" {
+		writeError(w, http.StatusBadRequest, "action must be work, play, stop, or reset_activity")
+		return
+	}
+	state, err := h.users.ApplyTimeBankAction(r.Context(), id, input.Action)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "could not update time bank")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"time_bank": state})
 }
 
 func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
@@ -297,6 +355,26 @@ func validatePassword(value string) error {
 	}
 	if len([]byte(value)) > 72 {
 		return errors.New("password must be at most 72 bytes")
+	}
+	return nil
+}
+
+func validateInitialTimeBank(value user.TimeBankInitial) error {
+	const maximumSeconds = int64(10 * 365 * 24 * 60 * 60)
+	if value.BalanceSeconds < -maximumSeconds || value.BalanceSeconds > maximumSeconds {
+		return errors.New("local time bank balance is outside the supported range")
+	}
+	if value.ActivityElapsedSeconds < 0 || value.ActivityElapsedSeconds > maximumSeconds {
+		return errors.New("local activity time is outside the supported range")
+	}
+	if value.Mode != "idle" && value.Mode != "working" && value.Mode != "playing" {
+		return errors.New("local time bank mode is invalid")
+	}
+	if value.ActivityMode != "" && value.ActivityMode != "working" && value.ActivityMode != "playing" {
+		return errors.New("local activity mode is invalid")
+	}
+	if value.Mode != "idle" && value.ActivityMode != value.Mode {
+		return errors.New("local activity mode must match a running timer")
 	}
 	return nil
 }
