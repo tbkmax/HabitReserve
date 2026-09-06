@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Settings · Time Bank</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/pages.css">
+    <link rel="stylesheet" href="/navigation.css">
+    <link rel="stylesheet" href="/account-nav.css">
+    <link rel="stylesheet" href="/settings.css">
+    <script src="/account-nav.js" defer></script>
+    <script src="/settings.js" defer></script>
+</head>
+<body class="app-with-sidebar">
+    <aside class="app-sidebar" aria-label="Primary navigation">
+        <a class="sidebar-brand" href="/">Time Bank</a>
+        <nav class="sidebar-nav"><a class="sidebar-link" href="/">Home</a><a class="sidebar-link" href="/charts">Charts</a></nav>
+    </aside>
+    <main class="page-shell">
+        <header class="settings-header"><p class="eyebrow">Account</p><h1 class="page-title">Settings</h1><p class="settings-intro">Shape what people see on your Time Bank profile and choose who can view it.</p></header>
+        <div class="settings-layout">
+            <form class="settings-card" id="settingsForm" hidden>
+                <h2>Public profile</h2>
+                <div class="form-field"><label for="displayName">Display name</label><input id="displayName" name="display_name" minlength="2" maxlength="40" required></div>
+                <div class="form-field"><label for="bio">Bio</label><textarea id="bio" name="bio" maxlength="280" placeholder="A short introduction"></textarea></div>
+                <div class="form-field"><label for="countryCode">Country code</label><input id="countryCode" name="country_code" minlength="2" maxlength="2" pattern="[A-Za-z]{2}" placeholder="US"></div>
+                <div class="form-field"><label for="accentColor">Profile accent</label><div class="color-row"><input id="accentColor" name="accent_color" type="color"><input aria-label="Accent color value" value="Used across your profile" disabled></div></div>
+                <div class="form-field"><label for="visibility">Profile visibility</label><select id="visibility" name="visibility"><option value="public">Public</option><option value="private">Private</option><option value="friends_only">Friends only</option></select></div>
+                <p class="settings-note">Friends-only currently behaves like private for everyone except you. Friend access will be connected when the friends feature is built.</p>
+                <p class="form-message" id="settingsMessage" role="status"></p>
+                <div class="settings-actions"><button class="button primary" type="submit">Save changes</button><a class="button" id="viewProfile" href="/me">View profile</a></div>
+            </form>
+            <aside class="settings-card">
+                <p class="eyebrow">Avatar</p><div class="avatar-preview" id="avatarPreview">?</div>
+                <p class="settings-note">Your initials are used for now. Production avatar files should go to object storage behind a CDN; the database stores only the object key and update metadata.</p>
+                <button class="button" id="logoutButton" type="button">Log out</button>
+            </aside>
+        </div>
+        <p class="form-message" id="settingsMessageFallback"></p>
+    </main>
+</body>
+</html>

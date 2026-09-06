@@ -10,11 +10,19 @@ func NewMux(authHandlers ...*AuthHandler) *http.ServeMux {
 	mux.HandleFunc("/hello", Hello)
 	mux.HandleFunc("/charts", Charts)
 	mux.HandleFunc("/health", Health)
+	mux.HandleFunc("/login", LoginPage)
+	mux.HandleFunc("/register", RegisterPage)
+	mux.HandleFunc("/me", ProfilePage)
+	mux.HandleFunc("/profile/", ProfilePage)
+	mux.HandleFunc("/settings", SettingsPage)
 	if len(authHandlers) > 0 && authHandlers[0] != nil {
 		auth := authHandlers[0]
-		mux.HandleFunc("/register", auth.Register)
-		mux.HandleFunc("/login", auth.Login)
-		mux.Handle("/me", auth.Authenticate(http.HandlerFunc(auth.Me)))
+		mux.HandleFunc("/api/register", auth.Register)
+		mux.HandleFunc("/api/login", auth.Login)
+		mux.HandleFunc("/api/logout", auth.Logout)
+		mux.Handle("/api/me", auth.Authenticate(http.HandlerFunc(auth.Me)))
+		mux.Handle("/api/me/settings", auth.Authenticate(http.HandlerFunc(auth.Settings)))
+		mux.HandleFunc("/api/profiles/", auth.PublicProfile)
 	}
 	mux.Handle("/", TimeBankServer())
 

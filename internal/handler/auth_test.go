@@ -15,12 +15,13 @@ import (
 )
 
 type memoryUsers struct {
-	nextID int64
-	byID   map[int64]user.User
+	nextID   int64
+	byID     map[int64]user.User
+	profiles map[int64]user.Profile
 }
 
 func newMemoryUsers() *memoryUsers {
-	return &memoryUsers{nextID: 1, byID: make(map[int64]user.User)}
+	return &memoryUsers{nextID: 1, byID: make(map[int64]user.User), profiles: make(map[int64]user.Profile)}
 }
 
 func (m *memoryUsers) Create(_ context.Context, email, passwordHash string) (user.User, error) {
@@ -31,8 +32,34 @@ func (m *memoryUsers) Create(_ context.Context, email, passwordHash string) (use
 	}
 	created := user.User{ID: m.nextID, Email: email, PasswordHash: passwordHash, CreatedAt: time.Unix(1_000, 0).UTC()}
 	m.byID[created.ID] = created
+	m.profiles[created.ID] = user.Profile{
+		UserID: created.ID, DisplayName: "Person", AccentColor: "#a0c3ec",
+		Visibility: user.VisibilityPublic, JoinedAt: created.CreatedAt, UpdatedAt: created.CreatedAt,
+	}
 	m.nextID++
 	return created, nil
+}
+
+func (m *memoryUsers) ProfileByID(_ context.Context, id int64) (user.Profile, error) {
+	profile, ok := m.profiles[id]
+	if !ok {
+		return user.Profile{}, user.ErrNotFound
+	}
+	return profile, nil
+}
+
+func (m *memoryUsers) UpdateSettings(_ context.Context, id int64, update user.SettingsUpdate) (user.Profile, error) {
+	profile, ok := m.profiles[id]
+	if !ok {
+		return user.Profile{}, user.ErrNotFound
+	}
+	profile.DisplayName = update.DisplayName
+	profile.Bio = update.Bio
+	profile.CountryCode = update.CountryCode
+	profile.AccentColor = update.AccentColor
+	profile.Visibility = update.Visibility
+	m.profiles[id] = profile
+	return profile, nil
 }
 
 func (m *memoryUsers) ByEmail(_ context.Context, email string) (user.User, error) {
@@ -79,7 +106,7 @@ func TestRegisterLoginAndMe(t *testing.T) {
 	registration := map[string]string{
 		"email": "Person@Example.com", "password": "correct horse", "password_confirmation": "correct horse",
 	}
-	response := requestJSON(t, mux, http.MethodPost, "/register", registration, "")
+	response := requestJSON(t, mux, http.MethodPost, "/api/register", registration, "")
 	if response.Code != http.StatusCreated {
 		t.Fatalf("register status = %d, want 201; body=%s", response.Code, response.Body.String())
 	}
@@ -87,11 +114,15 @@ func TestRegisterLoginAndMe(t *testing.T) {
 		t.Fatalf("register response exposed password data: %s", response.Body.String())
 	}
 
-	response = requestJSON(t, mux, http.MethodPost, "/login", map[string]string{
+	response = requestJSON(t, mux, http.MethodPost, "/api/login", map[string]string{
 		"email": "person@example.com", "password": "correct horse",
 	}, "")
 	if response.Code != http.StatusOK {
 		t.Fatalf("login status = %d, want 200; body=%s", response.Code, response.Body.String())
+	}
+	cookies := response.Result().Cookies()
+	if len(cookies) != 1 || !cookies[0].HttpOnly || cookies[0].SameSite != http.SameSiteLaxMode {
+		t.Fatalf("login did not set a protected session cookie: %+v", cookies)
 	}
 	var login struct {
 		Token string `json:"token"`
@@ -100,12 +131,20 @@ func TestRegisterLoginAndMe(t *testing.T) {
 		t.Fatalf("login token missing: %s", response.Body.String())
 	}
 
-	response = requestJSON(t, mux, http.MethodGet, "/me", nil, login.Token)
+	response = requestJSON(t, mux, http.MethodGet, "/api/me", nil, login.Token)
 	if response.Code != http.StatusOK {
 		t.Fatalf("me status = %d, want 200; body=%s", response.Code, response.Body.String())
 	}
 	if !bytes.Contains(response.Body.Bytes(), []byte("person@example.com")) {
 		t.Fatalf("me response missing user: %s", response.Body.String())
+	}
+
+	cookieRequest := httptest.NewRequest(http.MethodGet, "/api/me", nil)
+	cookieRequest.AddCookie(cookies[0])
+	cookieResponse := httptest.NewRecorder()
+	mux.ServeHTTP(cookieResponse, cookieRequest)
+	if cookieResponse.Code != http.StatusOK {
+		t.Fatalf("cookie-authenticated me status = %d, want 200", cookieResponse.Code)
 	}
 }
 
@@ -121,7 +160,7 @@ func TestRegisterValidationAndDuplicateEmail(t *testing.T) {
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			response := requestJSON(t, mux, http.MethodPost, "/register", test.body, "")
+			response := requestJSON(t, mux, http.MethodPost, "/api/register", test.body, "")
 			if response.Code != http.StatusBadRequest {
 				t.Fatalf("status = %d, want 400; body=%s", response.Code, response.Body.String())
 			}
@@ -129,10 +168,10 @@ func TestRegisterValidationAndDuplicateEmail(t *testing.T) {
 	}
 
 	valid := map[string]string{"email": "duplicate@example.com", "password": "long-enough", "password_confirmation": "long-enough"}
-	if response := requestJSON(t, mux, http.MethodPost, "/register", valid, ""); response.Code != http.StatusCreated {
+	if response := requestJSON(t, mux, http.MethodPost, "/api/register", valid, ""); response.Code != http.StatusCreated {
 		t.Fatalf("first register status = %d, want 201", response.Code)
 	}
-	if response := requestJSON(t, mux, http.MethodPost, "/register", valid, ""); response.Code != http.StatusConflict {
+	if response := requestJSON(t, mux, http.MethodPost, "/api/register", valid, ""); response.Code != http.StatusConflict {
 		t.Fatalf("duplicate register status = %d, want 409; body=%s", response.Code, response.Body.String())
 	}
 }
@@ -140,20 +179,52 @@ func TestRegisterValidationAndDuplicateEmail(t *testing.T) {
 func TestLoginAndMeRejectBadAuthentication(t *testing.T) {
 	mux := authMux()
 	valid := map[string]string{"email": "person@example.com", "password": "correct horse", "password_confirmation": "correct horse"}
-	requestJSON(t, mux, http.MethodPost, "/register", valid, "")
+	requestJSON(t, mux, http.MethodPost, "/api/register", valid, "")
 
-	response := requestJSON(t, mux, http.MethodPost, "/login", map[string]string{
+	response := requestJSON(t, mux, http.MethodPost, "/api/login", map[string]string{
 		"email": "person@example.com", "password": "wrong password",
 	}, "")
 	if response.Code != http.StatusUnauthorized {
 		t.Fatalf("wrong-password status = %d, want 401", response.Code)
 	}
-	response = requestJSON(t, mux, http.MethodGet, "/me", nil, "")
+	response = requestJSON(t, mux, http.MethodGet, "/api/me", nil, "")
 	if response.Code != http.StatusUnauthorized {
 		t.Fatalf("missing-token status = %d, want 401", response.Code)
 	}
 	if got := response.Header().Get("Content-Type"); got != "application/json" {
 		t.Fatalf("error content type = %q, want application/json", got)
+	}
+}
+
+func TestProfileSettingsAndPrivacy(t *testing.T) {
+	mux := authMux()
+	valid := map[string]string{"email": "person@example.com", "password": "correct horse", "password_confirmation": "correct horse"}
+	requestJSON(t, mux, http.MethodPost, "/api/register", valid, "")
+	loginResponse := requestJSON(t, mux, http.MethodPost, "/api/login", map[string]string{
+		"email": "person@example.com", "password": "correct horse",
+	}, "")
+	var login struct {
+		Token string `json:"token"`
+	}
+	if err := json.Unmarshal(loginResponse.Body.Bytes(), &login); err != nil {
+		t.Fatal(err)
+	}
+
+	update := map[string]string{
+		"display_name": "Clocksmith", "bio": "Making time visible.", "country_code": "US",
+		"accent_color": "#ff7a17", "visibility": "private",
+	}
+	response := requestJSON(t, mux, http.MethodPatch, "/api/me/settings", update, login.Token)
+	if response.Code != http.StatusOK {
+		t.Fatalf("settings status = %d, want 200; body=%s", response.Code, response.Body.String())
+	}
+	response = requestJSON(t, mux, http.MethodGet, "/api/profiles/1", nil, "")
+	if response.Code != http.StatusForbidden {
+		t.Fatalf("private guest profile status = %d, want 403", response.Code)
+	}
+	response = requestJSON(t, mux, http.MethodGet, "/api/profiles/1", nil, login.Token)
+	if response.Code != http.StatusOK || !bytes.Contains(response.Body.Bytes(), []byte("Clocksmith")) {
+		t.Fatalf("owner profile status = %d; body=%s", response.Code, response.Body.String())
 	}
 }
 

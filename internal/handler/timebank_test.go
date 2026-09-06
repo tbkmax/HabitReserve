@@ -46,3 +46,17 @@ func TestCleanChartsRoute(t *testing.T) {
 		t.Fatalf("got status %d, want %d", rr.Code, http.StatusOK)
 	}
 }
+
+func TestAccountPages(t *testing.T) {
+	mux := handler.NewMux()
+	for _, path := range []string{"/login", "/register", "/me", "/profile/123", "/settings"} {
+		t.Run(path, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodGet, path, nil)
+			rr := httptest.NewRecorder()
+			mux.ServeHTTP(rr, req)
+			if rr.Code != http.StatusOK {
+				t.Fatalf("%s returned status %d, want 200", path, rr.Code)
+			}
+		})
+	}
+}

@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Register · Time Bank</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/pages.css">
+    <link rel="stylesheet" href="/auth.css">
+    <link rel="stylesheet" href="/account-nav.css">
+    <script src="/account-nav.js" defer></script>
+    <script src="/auth-form.js" defer></script>
+</head>
+<body>
+    <main class="auth-shell">
+        <a class="auth-back" href="/">← Continue as guest</a>
+        <form class="auth-card" data-auth-form data-endpoint="/api/register">
+            <p class="eyebrow">New account</p>
+            <h1>Register</h1>
+            <p class="body-copy">Create a profile now. Connecting timer data comes next.</p>
+            <div class="form-field"><label for="email">Email</label><input id="email" name="email" type="email" autocomplete="email" required></div>
+            <div class="form-field"><label for="password">Password</label><input id="password" name="password" type="password" minlength="8" maxlength="72" autocomplete="new-password" required></div>
+            <div class="form-field"><label for="password-confirmation">Confirm password</label><input id="password-confirmation" name="password_confirmation" type="password" minlength="8" maxlength="72" autocomplete="new-password" required></div>
+            <p class="form-message" role="alert"></p>
+            <div class="auth-actions"><a href="/login">Already registered?</a><button class="button primary" type="submit">Create account</button></div>
+        </form>
+    </main>
+</body>
+</html>

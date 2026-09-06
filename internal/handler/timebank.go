@@ -26,6 +26,22 @@ func Charts(w http.ResponseWriter, r *http.Request) {
 	http.ServeFile(w, r, filepath.Join(getStaticDir(), "charts.html"))
 }
 
+func LoginPage(w http.ResponseWriter, r *http.Request) {
+	http.ServeFile(w, r, filepath.Join(getStaticDir(), "login.html"))
+}
+
+func RegisterPage(w http.ResponseWriter, r *http.Request) {
+	http.ServeFile(w, r, filepath.Join(getStaticDir(), "register.html"))
+}
+
+func ProfilePage(w http.ResponseWriter, r *http.Request) {
+	http.ServeFile(w, r, filepath.Join(getStaticDir(), "profile.html"))
+}
+
+func SettingsPage(w http.ResponseWriter, r *http.Request) {
+	http.ServeFile(w, r, filepath.Join(getStaticDir(), "settings.html"))
+}
+
 // TimeBankServer returns an http.Handler that serves the TimeBank static files.
 func TimeBankServer() http.Handler {
 	return http.FileServer(http.Dir(getStaticDir()))

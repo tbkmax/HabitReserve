@@ -7,13 +7,17 @@ import (
 	"io"
 	"net/http"
 	"net/mail"
+	"regexp"
+	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	appauth "app/internal/auth"
 	"app/internal/user"
 )
 
 const maxJSONBody = 1 << 20
+const sessionCookieName = "timebank_session"
 
 type AuthHandler struct {
 	users  user.Store
@@ -29,6 +33,8 @@ type credentials struct {
 	Password             string `json:"password"`
 	PasswordConfirmation string `json:"password_confirmation"`
 }
+
+var accentColorPattern = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)
 
 func (h *AuthHandler) Register(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
@@ -95,12 +101,25 @@ func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "could not log in")
 		return
 	}
+	h.setSessionCookie(w, r, token)
 	writeJSON(w, http.StatusOK, map[string]any{"token": token, "user": found})
+}
+
+func (h *AuthHandler) Logout(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		methodNotAllowed(w, http.MethodPost)
+		return
+	}
+	http.SetCookie(w, &http.Cookie{
+		Name: sessionCookieName, Value: "", Path: "/", MaxAge: -1,
+		HttpOnly: true, Secure: requestIsHTTPS(r), SameSite: http.SameSiteLaxMode,
+	})
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func (h *AuthHandler) Authenticate(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		token, err := appauth.BearerToken(r.Header.Get("Authorization"))
+		token, err := h.requestToken(r)
 		if err != nil {
 			writeError(w, http.StatusUnauthorized, "authentication required")
 			return
@@ -134,7 +153,129 @@ func (h *AuthHandler) Me(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "could not load user")
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"user": found})
+	profile, err := h.users.ProfileByID(r.Context(), id)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "could not load profile")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"user": found, "profile": profile})
+}
+
+func (h *AuthHandler) Settings(w http.ResponseWriter, r *http.Request) {
+	id, ok := r.Context().Value(userIDContextKey{}).(int64)
+	if !ok {
+		writeError(w, http.StatusUnauthorized, "authentication required")
+		return
+	}
+	if r.Method == http.MethodGet {
+		profile, err := h.users.ProfileByID(r.Context(), id)
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "could not load settings")
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"profile": profile})
+		return
+	}
+	if r.Method != http.MethodPatch {
+		w.Header().Set("Allow", "GET, PATCH")
+		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
+		return
+	}
+	var input struct {
+		DisplayName string          `json:"display_name"`
+		Bio         string          `json:"bio"`
+		CountryCode string          `json:"country_code"`
+		AccentColor string          `json:"accent_color"`
+		Visibility  user.Visibility `json:"visibility"`
+	}
+	if err := decodeJSON(w, r, &input); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	input.DisplayName = strings.TrimSpace(input.DisplayName)
+	input.Bio = strings.TrimSpace(input.Bio)
+	input.CountryCode = strings.ToUpper(strings.TrimSpace(input.CountryCode))
+	input.AccentColor = strings.ToLower(strings.TrimSpace(input.AccentColor))
+	if err := validateSettings(input.DisplayName, input.Bio, input.CountryCode, input.AccentColor, input.Visibility); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	profile, err := h.users.UpdateSettings(r.Context(), id, user.SettingsUpdate{
+		DisplayName: input.DisplayName,
+		Bio:         input.Bio,
+		CountryCode: input.CountryCode,
+		AccentColor: input.AccentColor,
+		Visibility:  input.Visibility,
+	})
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "could not save settings")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"profile": profile})
+}
+
+func (h *AuthHandler) PublicProfile(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		methodNotAllowed(w, http.MethodGet)
+		return
+	}
+	idText := strings.Trim(strings.TrimPrefix(r.URL.Path, "/api/profiles/"), "/")
+	id, err := strconv.ParseInt(idText, 10, 64)
+	if err != nil || id < 1 {
+		writeError(w, http.StatusNotFound, "profile not found")
+		return
+	}
+	profile, err := h.users.ProfileByID(r.Context(), id)
+	if errors.Is(err, user.ErrNotFound) {
+		writeError(w, http.StatusNotFound, "profile not found")
+		return
+	}
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "could not load profile")
+		return
+	}
+	viewerID, signedIn := h.optionalUserID(r)
+	isOwner := signedIn && viewerID == profile.UserID
+	if !isOwner && profile.Visibility != user.VisibilityPublic {
+		writeError(w, http.StatusForbidden, "this profile is not public")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"profile": profile, "is_owner": isOwner})
+}
+
+func (h *AuthHandler) optionalUserID(r *http.Request) (int64, bool) {
+	token, err := h.requestToken(r)
+	if err != nil {
+		return 0, false
+	}
+	claims, err := h.tokens.Parse(token)
+	if err != nil {
+		return 0, false
+	}
+	return claims.UserID, true
+}
+
+func (h *AuthHandler) requestToken(r *http.Request) (string, error) {
+	if r.Header.Get("Authorization") != "" {
+		return appauth.BearerToken(r.Header.Get("Authorization"))
+	}
+	cookie, err := r.Cookie(sessionCookieName)
+	if err != nil || cookie.Value == "" {
+		return "", appauth.ErrInvalidToken
+	}
+	return cookie.Value, nil
+}
+
+func (h *AuthHandler) setSessionCookie(w http.ResponseWriter, r *http.Request, token string) {
+	http.SetCookie(w, &http.Cookie{
+		Name: sessionCookieName, Value: token, Path: "/",
+		MaxAge: int(h.tokens.TTL().Seconds()), HttpOnly: true,
+		Secure: requestIsHTTPS(r), SameSite: http.SameSiteLaxMode,
+	})
+}
+
+func requestIsHTTPS(r *http.Request) bool {
+	return r.TLS != nil || strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https")
 }
 
 type userIDContextKey struct{}
@@ -153,6 +294,26 @@ func validatePassword(value string) error {
 	}
 	if len([]byte(value)) > 72 {
 		return errors.New("password must be at most 72 bytes")
+	}
+	return nil
+}
+
+func validateSettings(displayName, bio, countryCode, accentColor string, visibility user.Visibility) error {
+	nameLength := utf8.RuneCountInString(displayName)
+	if nameLength < 2 || nameLength > 40 {
+		return errors.New("display name must be between 2 and 40 characters")
+	}
+	if utf8.RuneCountInString(bio) > 280 {
+		return errors.New("bio must be at most 280 characters")
+	}
+	if countryCode != "" && (len(countryCode) != 2 || countryCode[0] < 'A' || countryCode[0] > 'Z' || countryCode[1] < 'A' || countryCode[1] > 'Z') {
+		return errors.New("country code must contain two letters")
+	}
+	if !accentColorPattern.MatchString(accentColor) {
+		return errors.New("accent color must be a six-digit hex color")
+	}
+	if visibility != user.VisibilityPublic && visibility != user.VisibilityPrivate && visibility != user.VisibilityFriendsOnly {
+		return errors.New("visibility must be public, private, or friends_only")
 	}
 	return nil
 }

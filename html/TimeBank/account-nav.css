@@ -1,0 +1,86 @@
+.account-control {
+    position: fixed;
+    top: 24px;
+    right: 24px;
+    z-index: 50;
+    font-family: 'Inter', system-ui, sans-serif;
+}
+
+.account-trigger {
+    width: 44px;
+    height: 44px;
+    display: grid;
+    place-items: center;
+    color: #ffffff;
+    background: #0a0a0a;
+    border: 1px solid rgba(255, 255, 255, 0.25);
+    border-radius: 9999px;
+    cursor: pointer;
+    font: 400 14px/1 'JetBrains Mono', ui-monospace, monospace;
+    text-transform: uppercase;
+}
+
+.account-trigger:hover,
+.account-trigger[aria-expanded="true"] {
+    border-color: rgba(255, 255, 255, 0.55);
+    background: #1a1c20;
+}
+
+.account-trigger:focus-visible,
+.account-menu a:focus-visible {
+    outline: 2px solid rgba(255, 255, 255, 0.6);
+    outline-offset: 3px;
+}
+
+.account-trigger svg {
+    width: 20px;
+    height: 20px;
+    stroke: currentColor;
+    fill: none;
+    stroke-width: 1.5;
+}
+
+.account-menu {
+    position: absolute;
+    top: 52px;
+    right: 0;
+    min-width: 168px;
+    padding: 8px;
+    background: #191919;
+    border: 1px solid #212327;
+    border-radius: 8px;
+}
+
+.account-menu[hidden] { display: none; }
+
+.account-menu-label {
+    padding: 8px 12px 6px;
+    color: #7d8187;
+    font: 400 10px/16px 'JetBrains Mono', ui-monospace, monospace;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.account-menu a {
+    display: block;
+    padding: 9px 12px;
+    color: #dadbdf;
+    border: 1px solid transparent;
+    border-radius: 9999px;
+    font-size: 14px;
+    line-height: 20px;
+    text-decoration: none;
+}
+
+.account-menu a:hover {
+    color: #ffffff;
+    border-color: rgba(255, 255, 255, 0.18);
+}
+
+@media (max-width: 720px) {
+    .account-control { top: 22px; right: 24px; }
+    .account-trigger { width: 40px; height: 40px; }
+    .app-sidebar { padding-right: 72px; }
+}

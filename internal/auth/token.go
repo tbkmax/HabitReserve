@@ -34,6 +34,8 @@ func NewTokenManager(secret string, ttl time.Duration) *TokenManager {
 	return &TokenManager{secret: []byte(secret), ttl: ttl, now: time.Now}
 }
 
+func (m *TokenManager) TTL() time.Duration { return m.ttl }
+
 func (m *TokenManager) Create(userID int64) (string, error) {
 	header, _ := json.Marshal(map[string]string{"alg": "HS256", "typ": "JWT"})
 	claims, err := json.Marshal(tokenClaims{Subject: strconv.FormatInt(userID, 10), Expiry: m.now().Add(m.ttl).Unix()})

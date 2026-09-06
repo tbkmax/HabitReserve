@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 
 	"app/internal/user"
 
@@ -17,10 +18,16 @@ type UserStore struct{ pool *pgxpool.Pool }
 func NewUserStore(pool *pgxpool.Pool) *UserStore { return &UserStore{pool: pool} }
 
 func (s *UserStore) Create(ctx context.Context, email, passwordHash string) (user.User, error) {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return user.User{}, fmt.Errorf("begin create user: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
 	const query = `INSERT INTO users (email, password_hash) VALUES ($1, $2)
 		RETURNING id, email, password_hash, created_at`
 	var value user.User
-	err := s.pool.QueryRow(ctx, query, email, passwordHash).Scan(
+	err = tx.QueryRow(ctx, query, email, passwordHash).Scan(
 		&value.ID, &value.Email, &value.PasswordHash, &value.CreatedAt,
 	)
 	var pgErr *pgconn.PgError
@@ -30,11 +37,55 @@ func (s *UserStore) Create(ctx context.Context, email, passwordHash string) (use
 	if err != nil {
 		return user.User{}, fmt.Errorf("create user: %w", err)
 	}
+	displayName := strings.SplitN(email, "@", 2)[0]
+	if characters := []rune(displayName); len(characters) > 40 {
+		displayName = string(characters[:40])
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO user_settings (user_id, display_name) VALUES ($1, $2)`, value.ID, displayName); err != nil {
+		return user.User{}, fmt.Errorf("create user settings: %w", err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return user.User{}, fmt.Errorf("commit create user: %w", err)
+	}
 	return value, nil
 }
 
 func (s *UserStore) ByEmail(ctx context.Context, email string) (user.User, error) {
 	return s.queryOne(ctx, `SELECT id, email, password_hash, created_at FROM users WHERE email = $1`, email)
+}
+
+func (s *UserStore) ProfileByID(ctx context.Context, id int64) (user.Profile, error) {
+	const query = `SELECT u.id, s.display_name, s.bio, COALESCE(s.country_code, ''),
+		COALESCE(s.avatar_object_key, ''), s.accent_color, s.profile_visibility,
+		u.created_at, s.updated_at
+		FROM users u JOIN user_settings s ON s.user_id = u.id WHERE u.id = $1`
+	return s.queryProfile(ctx, query, id)
+}
+
+func (s *UserStore) UpdateSettings(ctx context.Context, id int64, update user.SettingsUpdate) (user.Profile, error) {
+	const query = `UPDATE user_settings SET display_name = $2, bio = $3,
+		country_code = NULLIF($4, ''), accent_color = $5, profile_visibility = $6,
+		updated_at = NOW() WHERE user_id = $1
+		RETURNING user_id, display_name, bio, COALESCE(country_code, ''),
+		COALESCE(avatar_object_key, ''), accent_color, profile_visibility,
+		(SELECT created_at FROM users WHERE id = $1), updated_at`
+	return s.queryProfile(ctx, query, id, update.DisplayName, update.Bio, update.CountryCode, update.AccentColor, update.Visibility)
+}
+
+func (s *UserStore) queryProfile(ctx context.Context, query string, arguments ...any) (user.Profile, error) {
+	var profile user.Profile
+	err := s.pool.QueryRow(ctx, query, arguments...).Scan(
+		&profile.UserID, &profile.DisplayName, &profile.Bio, &profile.CountryCode,
+		&profile.AvatarObjectKey, &profile.AccentColor, &profile.Visibility,
+		&profile.JoinedAt, &profile.UpdatedAt,
+	)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return user.Profile{}, user.ErrNotFound
+	}
+	if err != nil {
+		return user.Profile{}, fmt.Errorf("query user profile: %w", err)
+	}
+	return profile, nil
 }
 
 func (s *UserStore) ByID(ctx context.Context, id int64) (user.User, error) {

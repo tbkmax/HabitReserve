@@ -1,0 +1,26 @@
+.auth-shell {
+    width: min(440px, calc(100% - 32px));
+    min-height: 100vh;
+    display: grid;
+    align-content: center;
+    gap: 32px;
+    margin: 0 auto;
+    padding: 64px 0;
+}
+
+.auth-back { color: var(--mute); text-decoration: none; font-size: 14px; }
+.auth-back:hover { color: var(--ink); }
+
+.auth-card {
+    display: grid;
+    gap: 20px;
+    padding: 24px;
+    background: var(--canvas-card);
+    border: 1px solid var(--hairline);
+    border-radius: var(--radius);
+}
+
+.auth-card h1 { margin: 0; font-size: 32px; font-weight: 400; letter-spacing: -0.6px; }
+.auth-card p { margin: 0; }
+.auth-actions { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.auth-actions a { color: var(--body); font-size: 14px; }

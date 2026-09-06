@@ -78,6 +78,7 @@ Here’s a clear **todo list** for the **Database + User / Register** part:
 6. Auth middleware + `/me`  
 7. Tests + polish
 
+
 ### 4. Real-world readiness
 - [ ] Add proper **error responses** (JSON error messages instead of plain text)
 - [ ] Decide how you want to return data (plain text → JSON is the next step)
