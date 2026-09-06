@@ -25,6 +25,7 @@
     function render(profile, isOwner) {
         document.title = `${profile.display_name} · Time Bank`;
         document.documentElement.style.setProperty('--profile-accent', profile.accent_color);
+        document.getElementById('profileCover').dataset.banner = profile.banner_preset;
         document.getElementById('profileName').textContent = profile.display_name;
         document.getElementById('profileAvatar').textContent = profile.display_name.trim().charAt(0) || '?';
         document.getElementById('profileBio').textContent = profile.bio || 'No introduction yet.';

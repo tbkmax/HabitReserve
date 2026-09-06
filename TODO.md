@@ -68,15 +68,10 @@ Here’s a clear **todo list** for the **Database + User / Register** part:
 
 ---
 
-### 3.5 Suggested order to work
-
-1. Database connection  
-2. Users table  
-3. Password hashing  
-4. Register endpoint  
-5. Login endpoint  
-6. Auth middleware + `/me`  
-7. Tests + polish
+### 3.6.1 Build the Time bank to be enough for publish
+- [ ] Let time data in same user stay same even user open it in multiple places (stay sync (consider about if it will affect the server performance if a lot of user, and choose best one))
+- [ ] if it is new register the local time will directly became the new user's time data, for login just remember to display the correct time data
+- [ ] 
 
 
 ### 4. Real-world readiness
@@ -90,6 +85,17 @@ Here’s a clear **todo list** for the **Database + User / Register** part:
 - [x] Learn how to run it with Docker
 - [ ] Later: deploy to a free/cheap platform (Railway, Fly.io, Render, VPS…)
 
+#### 5.1. Production avatar and profile-banner CDN
+- [ ] Create a private object-storage bucket (Amazon S3, Cloudflare R2, or equivalent) and put a CDN in front of its read path
+- [ ] Add authenticated endpoints that issue short-lived presigned uploads; allow only JPEG, PNG, and WebP and enforce separate avatar/banner file-size and dimension limits
+- [ ] Upload directly from the browser to object storage with random immutable keys such as `users/{user_id}/avatars/{uuid}.webp` and `users/{user_id}/banners/{uuid}.webp`; never use the original filename as a storage key
+- [ ] Add a finalize endpoint that verifies the uploaded object belongs to the authenticated user before updating `avatar_object_key` or `banner_object_key` in `user_settings`
+- [ ] Decode and re-encode images server-side or in a worker, strip EXIF/location metadata, reject malformed or oversized images, and generate fixed avatar/banner variants
+- [ ] Store only the object key and update/version metadata in PostgreSQL—not image bytes and not a permanent provider URL
+- [ ] Serve versioned image variants through the CDN with long immutable cache headers; build the public CDN URL from trusted server configuration
+- [ ] Swap the database key only after processing succeeds, then delete the previous object asynchronously so failed uploads cannot break the active profile image
+- [ ] Add upload rate limits, authorization tests, content validation tests, default-image fallback, and cleanup for abandoned uploads
+
 ### 6. More
 - [ ] let home page and charts page be usable even if without register and login just work as guest (but the data should not save in database, but where?)
 - [ ] build a profile page which shows: username, created at, do how many time bank session, play time total, work time total, time total (in day, week, month), and also show charts here
@@ -100,15 +106,3 @@ Here’s a clear **todo list** for the **Database + User / Register** part:
 - [ ] add setting pages, that can: change pw, change username, change email, set on or off for allow to add friends
 - [ ] add explore page, this is where to searching friends, but before user typing anythings, it will automatically recommends some user to add
 - [ ] have leader board page, that have 3 sub tab of: work time, play time, total time
-
----
-
-### Suggested order for you right now
-
-1. Environment variable for the port  
-2. Graceful shutdown  
-3. Better logging (`log/slog`)  
-4. Health endpoint + simple middleware  
-5. Dockerfile  
-
-Would you like me to show you the code for the next step (for example graceful shutdown + port from environment variable)? Just say which number you want to do first.

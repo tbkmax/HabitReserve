@@ -32,6 +32,8 @@ type Profile struct {
 	Bio             string     `json:"bio"`
 	CountryCode     string     `json:"country_code,omitempty"`
 	AvatarObjectKey string     `json:"-"`
+	BannerObjectKey string     `json:"-"`
+	BannerPreset    string     `json:"banner_preset"`
 	AccentColor     string     `json:"accent_color"`
 	Visibility      Visibility `json:"visibility"`
 	JoinedAt        time.Time  `json:"joined_at"`
@@ -39,11 +41,12 @@ type Profile struct {
 }
 
 type SettingsUpdate struct {
-	DisplayName string
-	Bio         string
-	CountryCode string
-	AccentColor string
-	Visibility  Visibility
+	DisplayName  string
+	Bio          string
+	CountryCode  string
+	AccentColor  string
+	BannerPreset string
+	Visibility   Visibility
 }
 
 type Store interface {

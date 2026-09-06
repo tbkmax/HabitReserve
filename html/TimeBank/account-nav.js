@@ -52,7 +52,7 @@
             <div class="account-menu" hidden>
                 <div class="account-menu-label">${signedIn ? escapeHTML(name) : 'Continue as guest'}</div>
                 ${signedIn
-                    ? '<a href="/settings">Settings</a>'
+                    ? `<a href="/profile/${data.profile.user_id}">Profile</a><a href="/settings">Settings</a>`
                     : '<a href="/register">Register</a><a href="/login">Log in</a>'}
             </div>`;
         const trigger = root.querySelector('.account-trigger');

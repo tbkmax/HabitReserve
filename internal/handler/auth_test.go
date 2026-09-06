@@ -34,7 +34,7 @@ func (m *memoryUsers) Create(_ context.Context, email, passwordHash string) (use
 	m.byID[created.ID] = created
 	m.profiles[created.ID] = user.Profile{
 		UserID: created.ID, DisplayName: "Person", AccentColor: "#a0c3ec",
-		Visibility: user.VisibilityPublic, JoinedAt: created.CreatedAt, UpdatedAt: created.CreatedAt,
+		BannerPreset: "midnight", Visibility: user.VisibilityPublic, JoinedAt: created.CreatedAt, UpdatedAt: created.CreatedAt,
 	}
 	m.nextID++
 	return created, nil
@@ -57,6 +57,7 @@ func (m *memoryUsers) UpdateSettings(_ context.Context, id int64, update user.Se
 	profile.Bio = update.Bio
 	profile.CountryCode = update.CountryCode
 	profile.AccentColor = update.AccentColor
+	profile.BannerPreset = update.BannerPreset
 	profile.Visibility = update.Visibility
 	m.profiles[id] = profile
 	return profile, nil
@@ -213,6 +214,15 @@ func TestProfileSettingsAndPrivacy(t *testing.T) {
 	update := map[string]string{
 		"display_name": "Clocksmith", "bio": "Making time visible.", "country_code": "US",
 		"accent_color": "#ff7a17", "visibility": "private",
+		"banner_preset": "sunset",
+	}
+	invalidUpdate := make(map[string]string, len(update))
+	for key, value := range update {
+		invalidUpdate[key] = value
+	}
+	invalidUpdate["banner_preset"] = "unknown"
+	if response := requestJSON(t, mux, http.MethodPatch, "/api/me/settings", invalidUpdate, login.Token); response.Code != http.StatusBadRequest {
+		t.Fatalf("invalid banner status = %d, want 400", response.Code)
 	}
 	response := requestJSON(t, mux, http.MethodPatch, "/api/me/settings", update, login.Token)
 	if response.Code != http.StatusOK {

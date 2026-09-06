@@ -15,6 +15,18 @@
     border-bottom: 1px solid var(--hairline);
 }
 
+.profile-cover[data-banner="sunset"] {
+    background: radial-gradient(circle at 78% 25%, rgba(255, 194, 133, .62), transparent 32%), linear-gradient(120deg, #241208, #3a1b0b 55%, #ff7a17);
+}
+
+.profile-cover[data-banner="dusk"] {
+    background: radial-gradient(circle at 76% 24%, rgba(196, 181, 253, .5), transparent 30%), linear-gradient(120deg, #0d0a18, #23113f 55%, #7c3aed);
+}
+
+.profile-cover[data-banner="breeze"] {
+    background: radial-gradient(circle at 76% 20%, rgba(255,255,255,.38), transparent 28%), linear-gradient(120deg, #0d1726, #1d3855 55%, #a0c3ec);
+}
+
 .profile-identity {
     display: flex;
     align-items: flex-end;

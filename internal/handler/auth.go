@@ -182,11 +182,12 @@ func (h *AuthHandler) Settings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var input struct {
-		DisplayName string          `json:"display_name"`
-		Bio         string          `json:"bio"`
-		CountryCode string          `json:"country_code"`
-		AccentColor string          `json:"accent_color"`
-		Visibility  user.Visibility `json:"visibility"`
+		DisplayName  string          `json:"display_name"`
+		Bio          string          `json:"bio"`
+		CountryCode  string          `json:"country_code"`
+		AccentColor  string          `json:"accent_color"`
+		BannerPreset string          `json:"banner_preset"`
+		Visibility   user.Visibility `json:"visibility"`
 	}
 	if err := decodeJSON(w, r, &input); err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
@@ -196,16 +197,18 @@ func (h *AuthHandler) Settings(w http.ResponseWriter, r *http.Request) {
 	input.Bio = strings.TrimSpace(input.Bio)
 	input.CountryCode = strings.ToUpper(strings.TrimSpace(input.CountryCode))
 	input.AccentColor = strings.ToLower(strings.TrimSpace(input.AccentColor))
-	if err := validateSettings(input.DisplayName, input.Bio, input.CountryCode, input.AccentColor, input.Visibility); err != nil {
+	input.BannerPreset = strings.ToLower(strings.TrimSpace(input.BannerPreset))
+	if err := validateSettings(input.DisplayName, input.Bio, input.CountryCode, input.AccentColor, input.BannerPreset, input.Visibility); err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
 	profile, err := h.users.UpdateSettings(r.Context(), id, user.SettingsUpdate{
-		DisplayName: input.DisplayName,
-		Bio:         input.Bio,
-		CountryCode: input.CountryCode,
-		AccentColor: input.AccentColor,
-		Visibility:  input.Visibility,
+		DisplayName:  input.DisplayName,
+		Bio:          input.Bio,
+		CountryCode:  input.CountryCode,
+		AccentColor:  input.AccentColor,
+		BannerPreset: input.BannerPreset,
+		Visibility:   input.Visibility,
 	})
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "could not save settings")
@@ -298,7 +301,7 @@ func validatePassword(value string) error {
 	return nil
 }
 
-func validateSettings(displayName, bio, countryCode, accentColor string, visibility user.Visibility) error {
+func validateSettings(displayName, bio, countryCode, accentColor, bannerPreset string, visibility user.Visibility) error {
 	nameLength := utf8.RuneCountInString(displayName)
 	if nameLength < 2 || nameLength > 40 {
 		return errors.New("display name must be between 2 and 40 characters")
@@ -311,6 +314,9 @@ func validateSettings(displayName, bio, countryCode, accentColor string, visibil
 	}
 	if !accentColorPattern.MatchString(accentColor) {
 		return errors.New("accent color must be a six-digit hex color")
+	}
+	if bannerPreset != "midnight" && bannerPreset != "sunset" && bannerPreset != "dusk" && bannerPreset != "breeze" {
+		return errors.New("banner preset must be midnight, sunset, dusk, or breeze")
 	}
 	if visibility != user.VisibilityPublic && visibility != user.VisibilityPrivate && visibility != user.VisibilityFriendsOnly {
 		return errors.New("visibility must be public, private, or friends_only")

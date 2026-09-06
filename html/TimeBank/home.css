@@ -389,17 +389,6 @@ body {
     pointer-events: none;
 }
 
-/* ─── Description ─── */
-.description {
-    font-family: var(--font-display);
-    font-size: 14px;
-    font-weight: 400;
-    line-height: 20px;
-    color: var(--body-mid);
-    text-align: center;
-    max-width: 320px;
-}
-
 /* ─── Toast Notification ─── */
 .toast {
     position: fixed;
@@ -434,20 +423,6 @@ body {
     box-shadow: 0 0 24px rgba(255, 122, 23, 0.2);
 }
 
-/* ─── Footer Note ─── */
-.footer-note {
-    font-family: var(--font-mono);
-    font-size: 11px;
-    font-weight: 400;
-    line-height: 16px;
-    letter-spacing: 0.8px;
-    text-transform: uppercase;
-    color: var(--mute);
-    text-align: center;
-    opacity: 0.5;
-    margin-top: var(--spacing-xs);
-}
-
 /* ─── Responsive ─── */
 @media (max-width: 600px) {
     .timer-card {
@@ -466,10 +441,6 @@ body {
     .btn {
         padding: var(--spacing-xs) var(--spacing-md);
         font-size: 13px;
-    }
-    .description {
-        font-size: 12px;
-        max-width: 260px;
     }
 }
 
@@ -492,4 +463,3 @@ body {
         max-width: 200px;
     }
 }
-
