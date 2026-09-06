@@ -73,6 +73,17 @@ func (m *memoryUsers) ApplyTimeBankAction(_ context.Context, id int64, action st
 	return state, nil
 }
 
+func (m *memoryUsers) StopAllTimeBanks(_ context.Context) error {
+	for id, state := range m.timeBanks {
+		if state.Mode == "working" || state.Mode == "playing" {
+			state.Mode = "idle"
+			state.Version++
+			m.timeBanks[id] = state
+		}
+	}
+	return nil
+}
+
 func (m *memoryUsers) ProfileByID(_ context.Context, id int64) (user.Profile, error) {
 	profile, ok := m.profiles[id]
 	if !ok {

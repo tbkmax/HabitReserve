@@ -37,6 +37,16 @@ is sent every second.
 The normal server write timeout is disabled only for this streaming response.
 All other requests keep their configured timeout protection.
 
+## Server shutdown
+
+When the server shuts down, it closes all live event streams and waits for HTTP
+requests to finish. It then calculates each running timer through the shutdown
+moment, saves the result, and changes the timer to `idle`. Time while the server
+is offline is therefore not counted as work or play time.
+
+After the server starts again, an open browser reconnects and receives the saved
+idle state.
+
 ## Scaling note
 
 The live event hub is currently stored in one server process. This is suitable

@@ -127,6 +127,34 @@ func (s *UserStore) ApplyTimeBankAction(ctx context.Context, id int64, action st
 	return state, nil
 }
 
+// StopAllTimeBanks settles elapsed time and changes every running timer to idle.
+// A single statement keeps the balance, activity time, and stop time consistent.
+func (s *UserStore) StopAllTimeBanks(ctx context.Context) error {
+	const query = `WITH running AS (
+		SELECT user_id, mode,
+			GREATEST(0, FLOOR(EXTRACT(EPOCH FROM (CURRENT_TIMESTAMP - anchor_at))))::BIGINT AS elapsed,
+			CURRENT_TIMESTAMP AS stopped_at
+		FROM time_bank_states
+		WHERE mode IN ('working', 'playing')
+	)
+	UPDATE time_bank_states AS state
+	SET balance_seconds = state.balance_seconds + CASE
+			WHEN running.mode = 'working' THEN running.elapsed
+			ELSE -running.elapsed
+		END,
+		activity_elapsed_seconds = state.activity_elapsed_seconds + running.elapsed,
+		mode = 'idle',
+		anchor_at = running.stopped_at,
+		version = state.version + 1,
+		updated_at = running.stopped_at
+	FROM running
+	WHERE state.user_id = running.user_id`
+	if _, err := s.pool.Exec(ctx, query); err != nil {
+		return fmt.Errorf("stop all time banks: %w", err)
+	}
+	return nil
+}
+
 func (s *UserStore) timeBankQuery(ctx context.Context, query string, id int64) (user.TimeBankState, error) {
 	var state user.TimeBankState
 	err := s.pool.QueryRow(ctx, query, id).Scan(&state.BalanceSeconds, &state.Mode,

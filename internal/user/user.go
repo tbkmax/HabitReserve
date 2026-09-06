@@ -73,4 +73,5 @@ type Store interface {
 	UpdateSettings(ctx context.Context, id int64, update SettingsUpdate) (Profile, error)
 	TimeBank(ctx context.Context, id int64) (TimeBankState, error)
 	ApplyTimeBankAction(ctx context.Context, id int64, action string) (TimeBankState, error)
+	StopAllTimeBanks(ctx context.Context) error
 }

@@ -55,12 +55,22 @@ func main() {
 	// 4. Graceful shutdown
 	slog.Info("Shutting down server...")
 	authHandler.CloseEventStreams()
-	if err := srv.Stop(cfg.ShutdownTimeout); err != nil {
-		pool.Close()
-		slog.Error("Server shutdown incomplete", "error", err)
-		return
+	shutdownCtx, cancelShutdown := context.WithTimeout(context.Background(), cfg.ShutdownTimeout)
+	defer cancelShutdown()
+	shutdownOK := true
+	if err := srv.Stop(shutdownCtx); err != nil {
+		slog.Error("HTTP server shutdown incomplete", "error", err)
+		shutdownOK = false
+	}
+	if err := users.StopAllTimeBanks(shutdownCtx); err != nil {
+		slog.Error("Could not stop running time banks", "error", err)
+		shutdownOK = false
 	}
 	pool.Close()
 
+	if !shutdownOK {
+		slog.Error("Server shutdown incomplete")
+		return
+	}
 	slog.Info("Server exited cleanly")
 }
