@@ -1,0 +1,45 @@
+# Time Bank server sync
+
+This document covers the server side of TODO 3.6.1.
+
+## How time is stored
+
+Each account has one row in `time_bank_states`. It stores:
+
+- the balance at the last server action;
+- whether the timer is idle, working, or playing;
+- the current activity time;
+- an anchor timestamp and version number.
+
+The server does not update PostgreSQL every second. Instead, it calculates the
+elapsed seconds from the anchor timestamp whenever the state is read or changed.
+This keeps database traffic low.
+
+## Changing the timer
+
+Authenticated clients send actions to `POST /api/time-bank`: `work`, `play`,
+`stop`, or `reset_activity`.
+
+The server locks that user's row, applies elapsed time, performs the action, and
+commits the result in one transaction. This prevents two devices from
+overwriting or double-counting each other's changes.
+
+`GET /api/time-bank` returns the current calculated state. A new account's
+initial local state is saved when registration creates its database row.
+
+## Live updates
+
+`GET /api/time-bank/events` opens a Server-Sent Events (SSE) connection. After a
+successful action, the server publishes the new state to every open connection
+for that user. It sends a small keepalive every 25 seconds, but no timer update
+is sent every second.
+
+The normal server write timeout is disabled only for this streaming response.
+All other requests keep their configured timeout protection.
+
+## Scaling note
+
+The live event hub is currently stored in one server process. This is suitable
+for a single deployed server. If the application later runs multiple server
+replicas, use PostgreSQL `LISTEN/NOTIFY`, Redis Pub/Sub, or another shared message
+system so an action handled by one replica reaches connections on the others.

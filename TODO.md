@@ -75,9 +75,9 @@ Here’s a clear **todo list** for the **Database + User / Register** part:
 
 
 ### 4. Real-world readiness
-- [ ] Add proper **error responses** (JSON error messages instead of plain text)
-- [ ] Decide how you want to return data (plain text → JSON is the next step)
-- [ ] Write a few more tests (happy path + error path)
+- [x] Add proper **error responses** (JSON errors for API routes; normal web responses elsewhere)
+- [x] Decide how you want to return data (JSON for `/api/*`, HTML/plain text for web routes)
+- [x] Write a few more tests (happy path + error path)
 - [x] Add a `Makefile` or simple scripts (`make run`, `make test`)
 
 ### 5. Deployment (when you want to put it online)
