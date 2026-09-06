@@ -114,9 +114,15 @@ func (m *memoryUsers) ByID(_ context.Context, id int64) (user.User, error) {
 }
 
 func authMux() *http.ServeMux {
+	mux, _ := authMuxWithHandler()
+	return mux
+}
+
+func authMuxWithHandler() (*http.ServeMux, *handler.AuthHandler) {
 	users := newMemoryUsers()
 	tokens := auth.NewTokenManager("unit-test-secret", time.Hour)
-	return handler.NewMux(handler.NewAuthHandler(users, tokens))
+	authHandler := handler.NewAuthHandler(users, tokens)
+	return handler.NewMux(authHandler), authHandler
 }
 
 func requestJSON(t *testing.T, mux http.Handler, method, path string, body any, token string) *httptest.ResponseRecorder {
@@ -264,6 +270,43 @@ func TestTimeBankEventStreamSendsInitialState(t *testing.T) {
 	if !bytes.Contains(recorder.Body.Bytes(), []byte("event: state")) {
 		t.Fatalf("initial state event missing: %s", recorder.Body.String())
 	}
+}
+
+func TestTimeBankEventStreamClosesDuringShutdown(t *testing.T) {
+	mux, authHandler := authMuxWithHandler()
+	registration := map[string]string{
+		"email": "shutdown@example.com", "password": "correct horse", "password_confirmation": "correct horse",
+	}
+	requestJSON(t, mux, http.MethodPost, "/api/register", registration, "")
+	loginResponse := requestJSON(t, mux, http.MethodPost, "/api/login", map[string]string{
+		"email": "shutdown@example.com", "password": "correct horse",
+	}, "")
+	var login struct {
+		Token string `json:"token"`
+	}
+	if err := json.Unmarshal(loginResponse.Body.Bytes(), &login); err != nil || login.Token == "" {
+		t.Fatalf("login failed: %s", loginResponse.Body.String())
+	}
+
+	req := httptest.NewRequest(http.MethodGet, "/api/time-bank/events", nil)
+	req.Header.Set("Authorization", "Bearer "+login.Token)
+	recorder := &streamRecorder{ResponseRecorder: httptest.NewRecorder(), flushed: make(chan struct{}, 1)}
+	done := make(chan struct{})
+	go func() { mux.ServeHTTP(recorder, req); close(done) }()
+	select {
+	case <-recorder.flushed:
+	case <-time.After(time.Second):
+		t.Fatal("timed out waiting for initial event")
+	}
+
+	authHandler.CloseEventStreams()
+	select {
+	case <-done:
+	case <-time.After(time.Second):
+		t.Fatal("event stream did not close during shutdown")
+	}
+	// Closing twice must be safe if shutdown cleanup is called more than once.
+	authHandler.CloseEventStreams()
 }
 
 func TestRegisterValidationAndDuplicateEmail(t *testing.T) {

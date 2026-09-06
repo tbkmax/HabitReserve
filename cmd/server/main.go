@@ -36,7 +36,8 @@ func main() {
 	// 2. Setup server with middleware
 	users := database.NewUserStore(pool)
 	tokens := auth.NewTokenManager(cfg.JWTSecret, cfg.TokenTTL)
-	mux := handler.NewMux(handler.NewAuthHandler(users, tokens))
+	authHandler := handler.NewAuthHandler(users, tokens)
+	mux := handler.NewMux(authHandler)
 	wrappedHandler := middleware.Chain(mux, middleware.Logger, middleware.Recover)
 
 	srv := server.New(cfg, wrappedHandler)
@@ -53,8 +54,11 @@ func main() {
 
 	// 4. Graceful shutdown
 	slog.Info("Shutting down server...")
+	authHandler.CloseEventStreams()
 	if err := srv.Stop(cfg.ShutdownTimeout); err != nil {
-		slog.Error("Server forced shutdown", "error", err)
+		pool.Close()
+		slog.Error("Server shutdown incomplete", "error", err)
+		return
 	}
 	pool.Close()
 

@@ -11,12 +11,27 @@ import (
 )
 
 type timeBankEventHub struct {
-	mu          sync.Mutex
-	subscribers map[int64]map[chan user.TimeBankState]struct{}
+	mu           sync.Mutex
+	subscribers  map[int64]map[chan user.TimeBankState]struct{}
+	shutdown     chan struct{}
+	shutdownOnce sync.Once
 }
 
 func newTimeBankEventHub() *timeBankEventHub {
-	return &timeBankEventHub{subscribers: make(map[int64]map[chan user.TimeBankState]struct{})}
+	return &timeBankEventHub{
+		subscribers: make(map[int64]map[chan user.TimeBankState]struct{}),
+		shutdown:    make(chan struct{}),
+	}
+}
+
+func (h *timeBankEventHub) close() {
+	h.shutdownOnce.Do(func() { close(h.shutdown) })
+}
+
+// CloseEventStreams disconnects live browser sync streams during server shutdown.
+// It does not change the stored time-bank state or stop a running timer.
+func (h *AuthHandler) CloseEventStreams() {
+	h.timeBankEvents.close()
 }
 
 func (h *timeBankEventHub) subscribe(userID int64) (<-chan user.TimeBankState, func()) {
@@ -94,6 +109,8 @@ func (h *AuthHandler) TimeBankEvents(w http.ResponseWriter, r *http.Request) {
 	defer keepAlive.Stop()
 	for {
 		select {
+		case <-h.timeBankEvents.shutdown:
+			return
 		case <-r.Context().Done():
 			return
 		case state := <-updates:
