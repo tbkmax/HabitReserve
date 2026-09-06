@@ -71,7 +71,7 @@ Here’s a clear **todo list** for the **Database + User / Register** part:
 ### 3.6.1 Build the Time bank to be enough for publish
 - [ ] Let time data in same user stay same even user open it in multiple places (stay sync (consider about if it will affect the server performance if a lot of user, and choose best one))
 - [ ] if it is new register the local time will directly became the new user's time data, for login just remember to display the correct time data
-- [ ] 
+- [ ] add logout under the settings when click right top's icon with red color (or what color mention in DESIGN.txt in html/TimeBank)
 
 
 ### 4. Real-world readiness
