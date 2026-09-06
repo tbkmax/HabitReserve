@@ -135,6 +135,19 @@ func requestJSON(t *testing.T, mux http.Handler, method, path string, body any, 
 	return response
 }
 
+type streamRecorder struct {
+	*httptest.ResponseRecorder
+	flushed chan struct{}
+}
+
+func (r *streamRecorder) Flush() {
+	r.ResponseRecorder.Flush()
+	select {
+	case r.flushed <- struct{}{}:
+	default:
+	}
+}
+
 func TestRegisterLoginAndMe(t *testing.T) {
 	mux := authMux()
 	registration := map[string]string{
@@ -212,6 +225,44 @@ func TestRegistrationImportsLocalTimeBankAndActionsRequireAuthentication(t *test
 	}
 	if response := requestJSON(t, mux, http.MethodGet, "/api/time-bank", nil, ""); response.Code != http.StatusUnauthorized {
 		t.Fatalf("unauthenticated time bank status = %d, want 401", response.Code)
+	}
+}
+
+func TestTimeBankEventStreamSendsInitialState(t *testing.T) {
+	mux := authMux()
+	registration := map[string]string{
+		"email": "stream@example.com", "password": "correct horse", "password_confirmation": "correct horse",
+	}
+	requestJSON(t, mux, http.MethodPost, "/api/register", registration, "")
+	loginResponse := requestJSON(t, mux, http.MethodPost, "/api/login", map[string]string{
+		"email": "stream@example.com", "password": "correct horse",
+	}, "")
+	var login struct {
+		Token string `json:"token"`
+	}
+	if err := json.Unmarshal(loginResponse.Body.Bytes(), &login); err != nil {
+		t.Fatal(err)
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	req := httptest.NewRequest(http.MethodGet, "/api/time-bank/events", nil).WithContext(ctx)
+	req.Header.Set("Authorization", "Bearer "+login.Token)
+	recorder := &streamRecorder{ResponseRecorder: httptest.NewRecorder(), flushed: make(chan struct{}, 1)}
+	done := make(chan struct{})
+	go func() { mux.ServeHTTP(recorder, req); close(done) }()
+	select {
+	case <-recorder.flushed:
+	case <-time.After(time.Second):
+		cancel()
+		t.Fatal("timed out waiting for initial event")
+	}
+	cancel()
+	<-done
+	if got := recorder.Header().Get("Content-Type"); got != "text/event-stream" {
+		t.Fatalf("content type = %q, want text/event-stream", got)
+	}
+	if !bytes.Contains(recorder.Body.Bytes(), []byte("event: state")) {
+		t.Fatalf("initial state event missing: %s", recorder.Body.String())
 	}
 }
 

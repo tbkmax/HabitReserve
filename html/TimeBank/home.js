@@ -29,6 +29,7 @@
 	let signedIn = false;
 	let syncInFlight = false;
 	let syncInterval = null;
+	let eventSource = null;
 	const stateChannel = 'BroadcastChannel' in window ? new BroadcastChannel('time-bank-state') : null;
 
     // ─── Persistence ───
@@ -127,6 +128,15 @@
 		} finally {
 			syncInFlight = false;
 		}
+	}
+
+	function startEventStream() {
+		if (eventSource || !signedIn || !('EventSource' in window)) return;
+		eventSource = new EventSource('/api/time-bank/events');
+		eventSource.addEventListener('state', event => {
+			try { applyServerState(JSON.parse(event.data)); } catch (_) {}
+		});
+		// EventSource reconnects automatically after transient network failures.
 	}
 
 	async function serverAction(action) {
@@ -567,6 +577,7 @@
         recordHistoryPoint();
         if (timerInterval) clearInterval(timerInterval);
 		if (syncInterval) clearInterval(syncInterval);
+		if (eventSource) eventSource.close();
 		if (stateChannel) stateChannel.close();
     });
 
@@ -653,7 +664,9 @@
         updateDisplay();
         if (mode !== 'idle') startInterval();
 		await syncFromServer();
-		syncInterval = setInterval(syncFromServer, 30000);
+		startEventStream();
+		// A low-frequency fallback heals state if a proxy blocks event streams.
+		syncInterval = setInterval(syncFromServer, 300000);
     }
 
     init();

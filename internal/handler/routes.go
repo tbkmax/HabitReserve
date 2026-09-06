@@ -23,6 +23,7 @@ func NewMux(authHandlers ...*AuthHandler) *http.ServeMux {
 		mux.Handle("/api/me", auth.Authenticate(http.HandlerFunc(auth.Me)))
 		mux.Handle("/api/me/settings", auth.Authenticate(http.HandlerFunc(auth.Settings)))
 		mux.Handle("/api/time-bank", auth.Authenticate(http.HandlerFunc(auth.TimeBank)))
+		mux.Handle("/api/time-bank/events", auth.Authenticate(http.HandlerFunc(auth.TimeBankEvents)))
 		mux.HandleFunc("/api/profiles/", auth.PublicProfile)
 	}
 	mux.Handle("/", TimeBankServer())

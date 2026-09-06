@@ -20,12 +20,13 @@ const maxJSONBody = 1 << 20
 const sessionCookieName = "timebank_session"
 
 type AuthHandler struct {
-	users  user.Store
-	tokens *appauth.TokenManager
+	users          user.Store
+	tokens         *appauth.TokenManager
+	timeBankEvents *timeBankEventHub
 }
 
 func NewAuthHandler(users user.Store, tokens *appauth.TokenManager) *AuthHandler {
-	return &AuthHandler{users: users, tokens: tokens}
+	return &AuthHandler{users: users, tokens: tokens, timeBankEvents: newTimeBankEventHub()}
 }
 
 type credentials struct {
@@ -131,6 +132,7 @@ func (h *AuthHandler) TimeBank(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "could not update time bank")
 		return
 	}
+	h.timeBankEvents.publish(id, state)
 	writeJSON(w, http.StatusOK, map[string]any{"time_bank": state})
 }
 

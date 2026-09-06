@@ -11,6 +11,10 @@ type responseWriter struct {
 	statusCode int
 }
 
+// Unwrap lets http.ResponseController reach optional capabilities such as
+// flushing and per-response deadlines on the underlying server writer.
+func (rw *responseWriter) Unwrap() http.ResponseWriter { return rw.ResponseWriter }
+
 func (rw *responseWriter) WriteHeader(code int) {
 	rw.statusCode = code
 	rw.ResponseWriter.WriteHeader(code)

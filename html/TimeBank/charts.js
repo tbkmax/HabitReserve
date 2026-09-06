@@ -27,6 +27,7 @@
     let lastPlot = null;
     let liveInterval = null;
 	let serverSyncInterval = null;
+	let eventSource = null;
 	const stateChannel = 'BroadcastChannel' in window ? new BroadcastChannel('time-bank-state') : null;
 
     function readState() {
@@ -95,7 +96,16 @@
 			if (!response.ok) return;
 			const result = await response.json();
 			applyServerState(result.time_bank);
+			startEventStream();
 		} catch (_) {}
+	}
+
+	function startEventStream() {
+		if (eventSource || !('EventSource' in window)) return;
+		eventSource = new EventSource('/api/time-bank/events');
+		eventSource.addEventListener('state', event => {
+			try { applyServerState(JSON.parse(event.data)); } catch (_) {}
+		});
 	}
 
     function getCurrentState(now = Date.now()) {
@@ -590,6 +600,7 @@
         if (liveInterval) clearInterval(liveInterval);
 		if (serverSyncInterval) clearInterval(serverSyncInterval);
 		if (stateChannel) stateChannel.close();
+		if (eventSource) eventSource.close();
     });
 
     if ('ResizeObserver' in window) {
@@ -600,7 +611,7 @@
 
     drawChart();
 	syncFromServer();
-	serverSyncInterval = setInterval(syncFromServer, 30000);
+	serverSyncInterval = setInterval(syncFromServer, 300000);
     liveInterval = setInterval(() => {
         if (document.visibilityState === 'visible') drawChart();
     }, 1000);
