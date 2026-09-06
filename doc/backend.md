@@ -1,0 +1,103 @@
+# Backend guide
+
+This is the short overview of the Go server and its important behavior.
+
+To start a different application from this repository, follow
+[`reuse_as_server_template.md`](reuse_as_server_template.md).
+
+## Request flow
+
+```text
+Browser -> Logger -> Panic recovery -> Route handler -> PostgreSQL
+```
+
+- `cmd/server/main.go` starts and stops the application.
+- `internal/config` reads environment variables.
+- `internal/server` configures the HTTP server and its timeouts.
+- `internal/handler` contains routes and HTTP behavior.
+- `internal/middleware` logs requests and handles unexpected panics.
+- `internal/auth` hashes passwords and creates login tokens.
+- `internal/database` runs migrations and stores user data.
+- `internal/user` defines the user and TimeBank data types.
+
+## API routes
+
+| Method | Route | Login required | Purpose |
+| --- | --- | --- | --- |
+| `POST` | `/api/register` | No | Create an account |
+| `POST` | `/api/login` | No | Log in and create a session |
+| `POST` | `/api/logout` | No | Clear the session cookie |
+| `GET` | `/api/me` | Yes | Get the current user and profile |
+| `GET` | `/api/me/settings` | Yes | Get profile settings |
+| `PATCH` | `/api/me/settings` | Yes | Update profile settings |
+| `GET` | `/api/profiles/{id}` | No | Get a profile if its visibility allows it |
+| `GET` | `/api/time-bank` | Yes | Get the current timer state |
+| `POST` | `/api/time-bank` | Yes | Send `work`, `play`, `stop`, or `reset_activity` |
+| `GET` | `/api/time-bank/events` | Yes | Receive live timer changes |
+
+API responses use JSON. API errors have this shape:
+
+```json
+{"error":"message"}
+```
+
+Web pages return HTML and `/health` returns plain text. See
+[`responses.md`](responses.md) for the complete response rule.
+
+## Login and security
+
+- Passwords are stored as bcrypt hashes, never as plain text.
+- Login returns a token and also sets an HTTP-only session cookie.
+- Protected routes accept either the session cookie or a Bearer token.
+- Set a strong, private `JWT_SECRET` in production.
+- Invalid input receives a safe client error; internal details are logged only
+  on the server.
+
+## Database
+
+PostgreSQL stores users, settings, and one TimeBank state per user. Migrations
+run automatically when the server starts. If the database connection or a
+migration fails, the server does not start.
+
+The timer is not written to PostgreSQL every second. The database stores its
+mode and anchor time, and the server calculates elapsed seconds when the timer
+is read or changed. Timer actions lock the user's row to prevent two devices
+from overwriting each other.
+
+## Live synchronization
+
+The event-stream route keeps multiple open pages synchronized. It sends changes
+after a timer action; it does not run or own the timer. The browser calculates
+the visual second-by-second display from the authoritative server state.
+
+This event hub works for one server instance. Multiple server replicas will
+later require a shared event system such as PostgreSQL `LISTEN/NOTIFY` or Redis.
+
+More detail is available in [`time_bank_sync.md`](time_bank_sync.md).
+
+## Shutdown behavior
+
+A normal Ctrl+C, `docker compose stop`, or `docker compose down` does the
+following:
+
+1. Closes live event streams.
+2. Stops accepting requests and finishes active requests.
+3. Calculates every running timer through the shutdown moment.
+4. Saves each running timer as `idle`.
+5. Closes PostgreSQL.
+
+Server downtime is not counted as work or play time. A forced kill or power loss
+cannot run this cleanup.
+
+## Run and verify
+
+```text
+make run                 Run locally
+make test                Run all tests
+docker compose up --build
+docker compose down
+```
+
+Important settings are documented in `.env.example`. The main ones are
+`PORT`, `DATABASE_URL`, `JWT_SECRET`, the HTTP timeouts, and
+`SHUTDOWN_TIMEOUT`.
