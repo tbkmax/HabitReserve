@@ -103,10 +103,10 @@ Here’s a clear **todo list** for the **Database + User / Register** part:
 - [x] check this is done fully or not: build a profile page which shows: username, created at, do how many time bank session, play time total, work time total, time total (in day, week, month), and also show charts here
 
 #### 6.2
-- [ ] add the friends page which can show real time progress of friends, and by click friends can shows their profile
-- [ ] create a default demo friend for all user that have some fake data (in database level) (but in frontend should mark it as demo)
-- [ ] have friend delete feature (even for demo friends)
-- [ ] for the adding friends feature is in same tab in friends which it will have searching bar in top and without typing it will display the friends we have and typing will led to searching for new friends and this will also possible to display the friends user already have, but for non-friends search result it will show the icon of sending friends request and show profile, and if it is friends already will have show profile and a icon that show it is already friends, it is sending requirements to became friends, which should be accept to became friends. the looking of friends tab is like card type of each user (user icon + username + show profile button + add friend button/already friend unclickable button) (for the design look what in html/TimeBank/DESIGN.txt)
+- [x] add the friends page which can show real time progress of friends, and by click friends can shows their profile
+- [x] create a default demo friend for all user that have some fake data (in database level) (but in frontend should mark it as demo)
+- [x] have friend delete feature (even for demo friends)
+- [x] for the adding friends feature is in same tab in friends which it will have searching bar in top and without typing it will display the friends we have and typing will led to searching for new friends and this will also possible to display the friends user already have, but for non-friends search result it will show the icon of sending friends request and show profile, and if it is friends already will have show profile and a icon that show it is already friends, it is sending requirements to became friends, which should be accept to became friends. the looking of friends tab is like card type of each user (user icon + username + show profile button + add friend button/already friend unclickable button) (for the design look what in html/TimeBank/DESIGN.txt)
 
 #### 6.3
 - [ ] add setting pages, that can: change pw, change username, change email, set on or off for allow to add friends

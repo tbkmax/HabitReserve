@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -15,14 +16,20 @@ import (
 )
 
 type memoryUsers struct {
-	nextID    int64
-	byID      map[int64]user.User
-	profiles  map[int64]user.Profile
-	timeBanks map[int64]user.TimeBankState
+	nextID      int64
+	byID        map[int64]user.User
+	profiles    map[int64]user.Profile
+	timeBanks   map[int64]user.TimeBankState
+	friendships map[[2]int64]memoryFriendship
+}
+
+type memoryFriendship struct {
+	requestedBy int64
+	accepted    bool
 }
 
 func newMemoryUsers() *memoryUsers {
-	return &memoryUsers{nextID: 1, byID: make(map[int64]user.User), profiles: make(map[int64]user.Profile), timeBanks: make(map[int64]user.TimeBankState)}
+	return &memoryUsers{nextID: 1, byID: make(map[int64]user.User), profiles: make(map[int64]user.Profile), timeBanks: make(map[int64]user.TimeBankState), friendships: make(map[[2]int64]memoryFriendship)}
 }
 
 func (m *memoryUsers) Create(_ context.Context, email, passwordHash string, initial user.TimeBankInitial) (user.User, error) {
@@ -78,6 +85,92 @@ func (m *memoryUsers) TimeBankStats(_ context.Context, id int64) (user.TimeBankS
 		return user.TimeBankStats{}, user.ErrNotFound
 	}
 	return user.TimeBankStats{History: []user.BalancePoint{}}, nil
+}
+
+func memoryPair(firstID, secondID int64) [2]int64 {
+	if firstID < secondID {
+		return [2]int64{firstID, secondID}
+	}
+	return [2]int64{secondID, firstID}
+}
+
+func (m *memoryUsers) Friends(_ context.Context, id int64, query string) ([]user.Friend, error) {
+	values := make([]user.Friend, 0)
+	for otherID, profile := range m.profiles {
+		if otherID == id || (query != "" && !strings.Contains(strings.ToLower(profile.DisplayName), strings.ToLower(query))) {
+			continue
+		}
+		relation, exists := m.friendships[memoryPair(id, otherID)]
+		if query == "" && !exists {
+			continue
+		}
+		status := "none"
+		if exists && relation.accepted {
+			status = "friend"
+		} else if exists && relation.requestedBy == id {
+			status = "outgoing"
+		} else if exists {
+			status = "incoming"
+		}
+		state := m.timeBanks[otherID]
+		values = append(values, user.Friend{UserID: otherID, DisplayName: profile.DisplayName, AccentColor: profile.AccentColor, Relationship: status, BalanceSeconds: state.BalanceSeconds, Mode: state.Mode, AnchorAt: state.AnchorAt})
+	}
+	return values, nil
+}
+
+func (m *memoryUsers) RequestFriend(_ context.Context, requesterID, addresseeID int64) error {
+	if requesterID == addresseeID {
+		return user.ErrForbidden
+	}
+	if _, ok := m.byID[addresseeID]; !ok {
+		return user.ErrNotFound
+	}
+	pair := memoryPair(requesterID, addresseeID)
+	if _, exists := m.friendships[pair]; exists {
+		return user.ErrConflict
+	}
+	m.friendships[pair] = memoryFriendship{requestedBy: requesterID}
+	return nil
+}
+
+func (m *memoryUsers) AcceptFriend(_ context.Context, addresseeID, requesterID int64) error {
+	pair := memoryPair(addresseeID, requesterID)
+	relation, ok := m.friendships[pair]
+	if !ok || relation.accepted || relation.requestedBy != requesterID {
+		return user.ErrNotFound
+	}
+	relation.accepted = true
+	m.friendships[pair] = relation
+	return nil
+}
+
+func (m *memoryUsers) DeleteFriend(_ context.Context, id, otherID int64) error {
+	pair := memoryPair(id, otherID)
+	if _, ok := m.friendships[pair]; !ok {
+		return user.ErrNotFound
+	}
+	delete(m.friendships, pair)
+	return nil
+}
+
+func (m *memoryUsers) FriendIDs(_ context.Context, id int64) ([]int64, error) {
+	values := make([]int64, 0)
+	for pair, relation := range m.friendships {
+		if !relation.accepted {
+			continue
+		}
+		if pair[0] == id {
+			values = append(values, pair[1])
+		} else if pair[1] == id {
+			values = append(values, pair[0])
+		}
+	}
+	return values, nil
+}
+
+func (m *memoryUsers) AreFriends(_ context.Context, firstID, secondID int64) (bool, error) {
+	relation, ok := m.friendships[memoryPair(firstID, secondID)]
+	return ok && relation.accepted, nil
 }
 
 func (m *memoryUsers) StopAllTimeBanks(_ context.Context) error {
@@ -216,6 +309,72 @@ func TestRegisterLoginAndMe(t *testing.T) {
 	mux.ServeHTTP(cookieResponse, cookieRequest)
 	if cookieResponse.Code != http.StatusOK {
 		t.Fatalf("cookie-authenticated me status = %d, want 200", cookieResponse.Code)
+	}
+}
+
+func TestFriendRequestAcceptAndDelete(t *testing.T) {
+	users := newMemoryUsers()
+	first, _ := users.Create(context.Background(), "first@example.com", "hash", user.TimeBankInitial{Mode: "idle"})
+	second, _ := users.Create(context.Background(), "second@example.com", "hash", user.TimeBankInitial{Mode: "idle"})
+	tokens := auth.NewTokenManager("unit-test-secret", time.Hour)
+	firstToken, _ := tokens.Create(first.ID)
+	secondToken, _ := tokens.Create(second.ID)
+	mux := handler.NewMux(handler.NewAuthHandler(users, tokens))
+
+	response := requestJSON(t, mux, http.MethodPost, "/api/friends/2", nil, firstToken)
+	if response.Code != http.StatusCreated {
+		t.Fatalf("request status=%d body=%s", response.Code, response.Body.String())
+	}
+
+	response = requestJSON(t, mux, http.MethodPost, "/api/friends/1/accept", nil, secondToken)
+	if response.Code != http.StatusOK {
+		t.Fatalf("accept status=%d body=%s", response.Code, response.Body.String())
+	}
+
+	request := httptest.NewRequest(http.MethodGet, "/api/friends", nil)
+	request.Header.Set("Authorization", "Bearer "+firstToken)
+	response = httptest.NewRecorder()
+	mux.ServeHTTP(response, request)
+	if response.Code != http.StatusOK || !bytes.Contains(response.Body.Bytes(), []byte(`"relationship":"friend"`)) {
+		t.Fatalf("friends status=%d body=%s", response.Code, response.Body.String())
+	}
+
+	request = httptest.NewRequest(http.MethodDelete, "/api/friends/2", nil)
+	request.Header.Set("Authorization", "Bearer "+firstToken)
+	response = httptest.NewRecorder()
+	mux.ServeHTTP(response, request)
+	if response.Code != http.StatusNoContent {
+		t.Fatalf("delete status=%d body=%s", response.Code, response.Body.String())
+	}
+}
+
+func TestFriendsOnlyProfileRequiresAcceptedFriend(t *testing.T) {
+	users := newMemoryUsers()
+	viewer, _ := users.Create(context.Background(), "viewer@example.com", "hash", user.TimeBankInitial{Mode: "idle"})
+	owner, _ := users.Create(context.Background(), "owner@example.com", "hash", user.TimeBankInitial{Mode: "idle"})
+	profile := users.profiles[owner.ID]
+	profile.Visibility = user.VisibilityFriendsOnly
+	users.profiles[owner.ID] = profile
+	tokens := auth.NewTokenManager("unit-test-secret", time.Hour)
+	viewerToken, _ := tokens.Create(viewer.ID)
+	mux := handler.NewMux(handler.NewAuthHandler(users, tokens))
+
+	request := httptest.NewRequest(http.MethodGet, "/api/profiles/2", nil)
+	request.Header.Set("Authorization", "Bearer "+viewerToken)
+	response := httptest.NewRecorder()
+	mux.ServeHTTP(response, request)
+	if response.Code != http.StatusForbidden {
+		t.Fatalf("non-friend status=%d, want 403", response.Code)
+	}
+
+	_ = users.RequestFriend(context.Background(), viewer.ID, owner.ID)
+	_ = users.AcceptFriend(context.Background(), owner.ID, viewer.ID)
+	request = httptest.NewRequest(http.MethodGet, "/api/profiles/2", nil)
+	request.Header.Set("Authorization", "Bearer "+viewerToken)
+	response = httptest.NewRecorder()
+	mux.ServeHTTP(response, request)
+	if response.Code != http.StatusOK {
+		t.Fatalf("friend status=%d body=%s", response.Code, response.Body.String())
 	}
 }
 

@@ -9,6 +9,8 @@ import (
 var (
 	ErrEmailExists = errors.New("email already exists")
 	ErrNotFound    = errors.New("user not found")
+	ErrConflict    = errors.New("relationship already exists")
+	ErrForbidden   = errors.New("operation not allowed")
 )
 
 type User struct {
@@ -97,6 +99,18 @@ type TimeBankStats struct {
 	History      []BalancePoint  `json:"history"`
 }
 
+type Friend struct {
+	UserID         int64     `json:"user_id"`
+	DisplayName    string    `json:"display_name"`
+	AccentColor    string    `json:"accent_color"`
+	BannerPreset   string    `json:"banner_preset"`
+	IsDemo         bool      `json:"is_demo"`
+	Relationship   string    `json:"relationship"`
+	BalanceSeconds int64     `json:"balance_seconds"`
+	Mode           string    `json:"mode"`
+	AnchorAt       time.Time `json:"anchor_at"`
+}
+
 type Store interface {
 	Create(ctx context.Context, email, passwordHash string, initial TimeBankInitial) (User, error)
 	ByEmail(ctx context.Context, email string) (User, error)
@@ -106,5 +120,11 @@ type Store interface {
 	TimeBank(ctx context.Context, id int64) (TimeBankState, error)
 	ApplyTimeBankAction(ctx context.Context, id int64, action string) (TimeBankState, error)
 	TimeBankStats(ctx context.Context, id int64) (TimeBankStats, error)
+	Friends(ctx context.Context, id int64, query string) ([]Friend, error)
+	RequestFriend(ctx context.Context, requesterID, addresseeID int64) error
+	AcceptFriend(ctx context.Context, addresseeID, requesterID int64) error
+	DeleteFriend(ctx context.Context, id, otherID int64) error
+	FriendIDs(ctx context.Context, id int64) ([]int64, error)
+	AreFriends(ctx context.Context, firstID, secondID int64) (bool, error)
 	StopAllTimeBanks(ctx context.Context) error
 }

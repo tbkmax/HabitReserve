@@ -17,7 +17,7 @@
 <body class="app-with-sidebar">
     <aside class="app-sidebar" aria-label="Primary navigation">
         <a class="sidebar-brand" href="/">Time Bank</a>
-        <nav class="sidebar-nav"><a class="sidebar-link" href="/">Home</a><a class="sidebar-link" href="/charts">Charts</a></nav>
+        <nav class="sidebar-nav"><a class="sidebar-link" href="/">Home</a><a class="sidebar-link" href="/charts">Charts</a><a class="sidebar-link" href="/friends">Friends</a></nav>
     </aside>
     <main class="page-shell">
         <header class="settings-header"><p class="eyebrow">Account</p><h1 class="page-title">Settings</h1><p class="settings-intro">Shape what people see on your Time Bank profile and choose who can view it.</p></header>
@@ -30,7 +30,7 @@
                 <div class="form-field"><label for="accentColor">Profile accent</label><div class="color-row"><input id="accentColor" name="accent_color" type="color"><input aria-label="Accent color value" value="Used across your profile" disabled></div></div>
                 <div class="form-field"><label for="bannerPreset">Profile banner</label><select id="bannerPreset" name="banner_preset"><option value="midnight">Midnight</option><option value="sunset">Sunset</option><option value="dusk">Dusk</option><option value="breeze">Breeze</option></select><div class="banner-preview" id="bannerPreview" data-banner="midnight" aria-label="Banner preview"></div><p class="settings-note">Choose a built-in banner now. Custom image uploads will use the CDN pipeline documented in the project TODO.</p></div>
                 <div class="form-field"><label for="visibility">Profile visibility</label><select id="visibility" name="visibility"><option value="public">Public</option><option value="private">Private</option><option value="friends_only">Friends only</option></select></div>
-                <p class="settings-note">Friends-only currently behaves like private for everyone except you. Friend access will be connected when the friends feature is built.</p>
+                <p class="settings-note">Friends-only profiles can be viewed by accepted friends and by you.</p>
                 <p class="form-message" id="settingsMessage" role="status"></p>
                 <div class="settings-actions"><button class="button primary" type="submit">Save changes</button><a class="button" id="viewProfile" href="/me">View profile</a></div>
             </form>

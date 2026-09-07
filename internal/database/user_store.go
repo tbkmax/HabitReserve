@@ -59,6 +59,11 @@ func (s *UserStore) Create(ctx context.Context, email, passwordHash string, init
 			return user.User{}, fmt.Errorf("import time bank session: %w", err)
 		}
 	}
+	if _, err := tx.Exec(ctx, `INSERT INTO friendships (user_id, friend_id, requested_by, status)
+		SELECT LEAST($1, id), GREATEST($1, id), id, 'accepted' FROM users
+		WHERE is_demo = TRUE AND id <> $1 ON CONFLICT (user_id, friend_id) DO NOTHING`, value.ID); err != nil {
+		return user.User{}, fmt.Errorf("add demo friend: %w", err)
+	}
 	if err := tx.Commit(ctx); err != nil {
 		return user.User{}, fmt.Errorf("commit create user: %w", err)
 	}
@@ -306,6 +311,143 @@ func calculateTimeBankStats(currentBalance int64, sessions []user.TimeBankSessio
 		stats.History = stats.History[len(stats.History)-2000:]
 	}
 	return stats
+}
+
+func (s *UserStore) Friends(ctx context.Context, id int64, search string) ([]user.Friend, error) {
+	const base = `SELECT u.id, settings.display_name, settings.accent_color, settings.banner_preset,
+		u.is_demo, CASE
+			WHEN relation.status = 'accepted' THEN 'friend'
+			WHEN relation.requested_by = $1 THEN 'outgoing'
+			WHEN relation.status = 'pending' THEN 'incoming'
+			ELSE 'none' END,
+		CASE WHEN relation.status = 'accepted' THEN state.balance_seconds + CASE
+				WHEN state.mode = 'working' THEN GREATEST(0, FLOOR(EXTRACT(EPOCH FROM (CURRENT_TIMESTAMP - state.anchor_at))))::BIGINT
+				WHEN state.mode = 'playing' THEN -GREATEST(0, FLOOR(EXTRACT(EPOCH FROM (CURRENT_TIMESTAMP - state.anchor_at))))::BIGINT
+				ELSE 0 END
+			ELSE 0 END,
+		CASE WHEN relation.status = 'accepted' THEN state.mode ELSE 'idle' END, CURRENT_TIMESTAMP
+	FROM users u
+	JOIN user_settings settings ON settings.user_id = u.id
+	JOIN time_bank_states state ON state.user_id = u.id
+	LEFT JOIN friendships relation ON relation.user_id = LEAST($1, u.id)
+		AND relation.friend_id = GREATEST($1, u.id)
+	WHERE u.id <> $1 AND `
+	query := base + `relation.user_id IS NOT NULL
+		ORDER BY CASE relation.status WHEN 'accepted' THEN 0 ELSE 1 END, settings.display_name, u.id LIMIT 100`
+	arguments := []any{id}
+	if strings.TrimSpace(search) != "" {
+		query = base + `settings.display_name ILIKE $2
+			ORDER BY CASE WHEN relation.status = 'accepted' THEN 0 WHEN relation.status = 'pending' THEN 1 ELSE 2 END,
+			settings.display_name, u.id LIMIT 30`
+		arguments = append(arguments, "%"+strings.TrimSpace(search)+"%")
+	}
+	rows, err := s.pool.Query(ctx, query, arguments...)
+	if err != nil {
+		return nil, fmt.Errorf("query friends: %w", err)
+	}
+	defer rows.Close()
+	friends := make([]user.Friend, 0)
+	for rows.Next() {
+		var friend user.Friend
+		if err := rows.Scan(&friend.UserID, &friend.DisplayName, &friend.AccentColor, &friend.BannerPreset,
+			&friend.IsDemo, &friend.Relationship, &friend.BalanceSeconds, &friend.Mode, &friend.AnchorAt); err != nil {
+			return nil, fmt.Errorf("scan friend: %w", err)
+		}
+		friends = append(friends, friend)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("read friends: %w", err)
+	}
+	return friends, nil
+}
+
+func orderedPair(firstID, secondID int64) (int64, int64) {
+	if firstID < secondID {
+		return firstID, secondID
+	}
+	return secondID, firstID
+}
+
+func (s *UserStore) RequestFriend(ctx context.Context, requesterID, addresseeID int64) error {
+	if requesterID == addresseeID {
+		return user.ErrForbidden
+	}
+	firstID, secondID := orderedPair(requesterID, addresseeID)
+	command, err := s.pool.Exec(ctx, `INSERT INTO friendships (user_id, friend_id, requested_by, status)
+		SELECT $1, $2, $3, CASE WHEN is_demo THEN 'accepted' ELSE 'pending' END
+		FROM users WHERE id=$4
+		ON CONFLICT (user_id, friend_id) DO NOTHING`, firstID, secondID, requesterID, addresseeID)
+	if err != nil {
+		return fmt.Errorf("request friend: %w", err)
+	}
+	if command.RowsAffected() == 0 {
+		var exists bool
+		if err := s.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM users WHERE id=$1)`, addresseeID).Scan(&exists); err != nil {
+			return fmt.Errorf("check friend: %w", err)
+		}
+		if !exists {
+			return user.ErrNotFound
+		}
+		return user.ErrConflict
+	}
+	return nil
+}
+
+func (s *UserStore) AcceptFriend(ctx context.Context, addresseeID, requesterID int64) error {
+	firstID, secondID := orderedPair(addresseeID, requesterID)
+	command, err := s.pool.Exec(ctx, `UPDATE friendships SET status='accepted', updated_at=NOW()
+		WHERE user_id=$1 AND friend_id=$2 AND status='pending' AND requested_by=$3`, firstID, secondID, requesterID)
+	if err != nil {
+		return fmt.Errorf("accept friend: %w", err)
+	}
+	if command.RowsAffected() == 0 {
+		return user.ErrNotFound
+	}
+	return nil
+}
+
+func (s *UserStore) DeleteFriend(ctx context.Context, id, otherID int64) error {
+	if id == otherID {
+		return user.ErrForbidden
+	}
+	firstID, secondID := orderedPair(id, otherID)
+	command, err := s.pool.Exec(ctx, `DELETE FROM friendships WHERE user_id=$1 AND friend_id=$2`, firstID, secondID)
+	if err != nil {
+		return fmt.Errorf("delete friend: %w", err)
+	}
+	if command.RowsAffected() == 0 {
+		return user.ErrNotFound
+	}
+	return nil
+}
+
+func (s *UserStore) FriendIDs(ctx context.Context, id int64) ([]int64, error) {
+	rows, err := s.pool.Query(ctx, `SELECT CASE WHEN user_id=$1 THEN friend_id ELSE user_id END
+		FROM friendships WHERE status='accepted' AND (user_id=$1 OR friend_id=$1)`, id)
+	if err != nil {
+		return nil, fmt.Errorf("query friend ids: %w", err)
+	}
+	defer rows.Close()
+	ids := make([]int64, 0)
+	for rows.Next() {
+		var friendID int64
+		if err := rows.Scan(&friendID); err != nil {
+			return nil, fmt.Errorf("scan friend id: %w", err)
+		}
+		ids = append(ids, friendID)
+	}
+	return ids, rows.Err()
+}
+
+func (s *UserStore) AreFriends(ctx context.Context, firstID, secondID int64) (bool, error) {
+	firstID, secondID = orderedPair(firstID, secondID)
+	var value bool
+	err := s.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM friendships
+		WHERE user_id=$1 AND friend_id=$2 AND status='accepted')`, firstID, secondID).Scan(&value)
+	if err != nil {
+		return false, fmt.Errorf("check friendship: %w", err)
+	}
+	return value, nil
 }
 
 func (s *UserStore) ByEmail(ctx context.Context, email string) (user.User, error) {

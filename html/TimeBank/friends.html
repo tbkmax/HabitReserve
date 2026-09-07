@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Friends · Time Bank</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/pages.css">
+    <link rel="stylesheet" href="/navigation.css">
+    <link rel="stylesheet" href="/account-nav.css">
+    <link rel="stylesheet" href="/friends.css">
+    <script src="/account-nav.js" defer></script>
+    <script src="/friends.js" defer></script>
+</head>
+<body class="app-with-sidebar">
+    <aside class="app-sidebar" aria-label="Primary navigation">
+        <a class="sidebar-brand" href="/">Time Bank</a>
+        <nav class="sidebar-nav"><a class="sidebar-link" href="/">Home</a><a class="sidebar-link" href="/charts">Charts</a><a class="sidebar-link active" href="/friends" aria-current="page">Friends</a></nav>
+    </aside>
+    <main class="page-shell friends-shell">
+        <header class="friends-header">
+            <p class="eyebrow">Community</p>
+            <h1 class="page-title">Friends</h1>
+            <p>See what your friends are doing now, or search by username to connect with someone new.</p>
+        </header>
+        <label class="friend-search">
+            <span class="eyebrow">Find people</span>
+            <input id="friendSearch" type="search" maxlength="40" autocomplete="off" placeholder="Search usernames">
+        </label>
+        <p class="friends-status" id="friendsStatus" role="status">Loading friends…</p>
+        <section class="friends-grid" id="friendsGrid" aria-live="polite"></section>
+    </main>
+</body>
+</html>

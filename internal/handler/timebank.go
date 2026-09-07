@@ -42,6 +42,10 @@ func SettingsPage(w http.ResponseWriter, r *http.Request) {
 	http.ServeFile(w, r, filepath.Join(getStaticDir(), "settings.html"))
 }
 
+func FriendsPage(w http.ResponseWriter, r *http.Request) {
+	http.ServeFile(w, r, filepath.Join(getStaticDir(), "friends.html"))
+}
+
 // TimeBankServer returns an http.Handler that serves the TimeBank static files.
 func TimeBankServer() http.Handler {
 	return http.FileServer(http.Dir(getStaticDir()))

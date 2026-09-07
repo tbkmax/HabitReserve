@@ -49,7 +49,7 @@ func TestCleanChartsRoute(t *testing.T) {
 
 func TestAccountPages(t *testing.T) {
 	mux := handler.NewMux()
-	for _, path := range []string{"/login", "/register", "/me", "/profile/123", "/settings"} {
+	for _, path := range []string{"/login", "/register", "/me", "/profile/123", "/settings", "/friends"} {
 		t.Run(path, func(t *testing.T) {
 			req := httptest.NewRequest(http.MethodGet, path, nil)
 			rr := httptest.NewRecorder()

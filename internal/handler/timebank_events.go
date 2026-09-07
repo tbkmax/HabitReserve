@@ -32,6 +32,7 @@ func (h *timeBankEventHub) close() {
 // It does not change the stored time-bank state or stop a running timer.
 func (h *AuthHandler) CloseEventStreams() {
 	h.timeBankEvents.close()
+	h.friendEvents.close()
 }
 
 func (h *timeBankEventHub) subscribe(userID int64) (<-chan user.TimeBankState, func()) {

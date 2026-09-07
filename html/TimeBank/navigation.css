@@ -108,3 +108,10 @@
         padding: 8px 10px;
     }
 }
+
+@media (max-width: 480px) {
+    .app-sidebar { justify-content: center; }
+    .sidebar-brand { display: none; }
+    .sidebar-nav { gap: 2px; }
+    .sidebar-link { padding: 8px 7px; font-size: 12px; }
+}

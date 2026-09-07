@@ -24,10 +24,11 @@ type AuthHandler struct {
 	users          user.Store
 	tokens         *appauth.TokenManager
 	timeBankEvents *timeBankEventHub
+	friendEvents   *friendEventHub
 }
 
 func NewAuthHandler(users user.Store, tokens *appauth.TokenManager) *AuthHandler {
-	return &AuthHandler{users: users, tokens: tokens, timeBankEvents: newTimeBankEventHub()}
+	return &AuthHandler{users: users, tokens: tokens, timeBankEvents: newTimeBankEventHub(), friendEvents: newFriendEventHub()}
 }
 
 type credentials struct {
@@ -136,6 +137,7 @@ func (h *AuthHandler) TimeBank(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.timeBankEvents.publish(id, state)
+	h.publishFriendProgress(r.Context(), id, state)
 	writeJSON(w, http.StatusOK, map[string]any{"time_bank": state})
 }
 
@@ -312,8 +314,18 @@ func (h *AuthHandler) PublicProfile(w http.ResponseWriter, r *http.Request) {
 	viewerID, signedIn := h.optionalUserID(r)
 	isOwner := signedIn && viewerID == profile.UserID
 	if !isOwner && profile.Visibility != user.VisibilityPublic {
-		writeError(w, http.StatusForbidden, "this profile is not public")
-		return
+		allowed := false
+		if profile.Visibility == user.VisibilityFriendsOnly && signedIn {
+			allowed, err = h.users.AreFriends(r.Context(), viewerID, profile.UserID)
+			if err != nil {
+				writeError(w, http.StatusInternalServerError, "could not check profile access")
+				return
+			}
+		}
+		if !allowed {
+			writeError(w, http.StatusForbidden, "this profile is not available to you")
+			return
+		}
 	}
 	stats, err := h.users.TimeBankStats(r.Context(), id)
 	if err != nil {

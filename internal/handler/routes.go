@@ -15,6 +15,7 @@ func NewMux(authHandlers ...*AuthHandler) *http.ServeMux {
 	mux.HandleFunc("/me", ProfilePage)
 	mux.HandleFunc("/profile/", ProfilePage)
 	mux.HandleFunc("/settings", SettingsPage)
+	mux.HandleFunc("/friends", FriendsPage)
 	if len(authHandlers) > 0 && authHandlers[0] != nil {
 		auth := authHandlers[0]
 		mux.HandleFunc("/api/register", auth.Register)
@@ -24,6 +25,9 @@ func NewMux(authHandlers ...*AuthHandler) *http.ServeMux {
 		mux.Handle("/api/me/settings", auth.Authenticate(http.HandlerFunc(auth.Settings)))
 		mux.Handle("/api/time-bank", auth.Authenticate(http.HandlerFunc(auth.TimeBank)))
 		mux.Handle("/api/time-bank/events", auth.Authenticate(http.HandlerFunc(auth.TimeBankEvents)))
+		mux.Handle("/api/friends", auth.Authenticate(http.HandlerFunc(auth.Friends)))
+		mux.Handle("/api/friends/", auth.Authenticate(http.HandlerFunc(auth.FriendAction)))
+		mux.Handle("/api/friend-events", auth.Authenticate(http.HandlerFunc(auth.FriendEvents)))
 		mux.HandleFunc("/api/profiles/", auth.PublicProfile)
 	}
 	mux.Handle("/", TimeBankServer())
