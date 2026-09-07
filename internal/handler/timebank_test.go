@@ -90,3 +90,26 @@ func TestApplicationPagesShareNavigation(t *testing.T) {
 		})
 	}
 }
+
+func TestFrontendAssetsAndPrivateSources(t *testing.T) {
+	mux := handler.NewMux()
+	for _, path := range []string{"/static/css/navigation.css", "/static/js/home.js"} {
+		req := httptest.NewRequest(http.MethodGet, path, nil)
+		rr := httptest.NewRecorder()
+		mux.ServeHTTP(rr, req)
+		if rr.Code != http.StatusOK {
+			t.Fatalf("%s returned %d, want 200", path, rr.Code)
+		}
+		if rr.Header().Get("X-Content-Type-Options") != "nosniff" {
+			t.Fatalf("%s is missing nosniff", path)
+		}
+	}
+	for _, path := range []string{"/navigation.css", "/DESIGN.txt", "/timebank_design.txt", "/nested/charts.html"} {
+		req := httptest.NewRequest(http.MethodGet, path, nil)
+		rr := httptest.NewRecorder()
+		mux.ServeHTTP(rr, req)
+		if rr.Code != http.StatusNotFound {
+			t.Fatalf("private or legacy path %s returned %d, want 404", path, rr.Code)
+		}
+	}
+}

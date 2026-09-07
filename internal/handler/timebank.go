@@ -10,19 +10,19 @@ import (
 
 const frontendVersion = "20260907.2"
 
-// getStaticDir resolves the path to the html/TimeBank directory.
-func getStaticDir() string {
+// getWebDir resolves the frontend root in development, tests, and the container.
+func getWebDir() string {
 	candidates := []string{
-		filepath.Join("html", "TimeBank"),
-		filepath.Join("..", "html", "TimeBank"),
-		filepath.Join("..", "..", "html", "TimeBank"),
+		"web",
+		filepath.Join("..", "web"),
+		filepath.Join("..", "..", "web"),
 	}
 	for _, dir := range candidates {
 		if info, err := os.Stat(dir); err == nil && info.IsDir() {
 			return dir
 		}
 	}
-	return filepath.Join("html", "TimeBank")
+	return "web"
 }
 
 // Charts serves the charts.html page.
@@ -51,8 +51,17 @@ func FriendsPage(w http.ResponseWriter, r *http.Request) {
 }
 
 func servePage(w http.ResponseWriter, r *http.Request, name, active string) {
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		w.Header().Set("Allow", "GET, HEAD")
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
 	w.Header().Set("Cache-Control", "no-store, max-age=0")
-	page, err := os.ReadFile(filepath.Join(getStaticDir(), name))
+	w.Header().Set("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; connect-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'")
+	w.Header().Set("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+	w.Header().Set("Referrer-Policy", "strict-origin-when-cross-origin")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	page, err := os.ReadFile(filepath.Join(getWebDir(), "pages", name))
 	if err != nil {
 		http.Error(w, "page not found", http.StatusNotFound)
 		return
@@ -82,9 +91,10 @@ func appNavigation(active string) string {
 		`</nav></aside>`
 }
 
-// TimeBankServer returns an http.Handler that serves the TimeBank static files.
+// TimeBankServer serves the home page and the explicitly public /static tree.
+// Source pages and design documentation are never exposed as static files.
 func TimeBankServer() http.Handler {
-	files := http.FileServer(http.Dir(getStaticDir()))
+	staticFiles := http.StripPrefix("/static/", http.FileServer(http.Dir(filepath.Join(getWebDir(), "static"))))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/" {
 			servePage(w, r, "index.html", "home")
@@ -97,12 +107,18 @@ func TimeBankServer() http.Handler {
 				"settings.html": {"settings.html", ""}, "login.html": {"login.html", ""},
 				"register.html": {"register.html", ""},
 			}
-			if page, ok := pages[filepath.Base(r.URL.Path)]; ok {
+			base := filepath.Base(r.URL.Path)
+			if page, ok := pages[base]; ok && r.URL.Path == "/"+base {
 				servePage(w, r, page[0], page[1])
 				return
 			}
 		}
-		w.Header().Set("Cache-Control", "no-cache")
-		files.ServeHTTP(w, r)
+		if strings.HasPrefix(r.URL.Path, "/static/") {
+			w.Header().Set("Cache-Control", "no-cache")
+			w.Header().Set("X-Content-Type-Options", "nosniff")
+			staticFiles.ServeHTTP(w, r)
+			return
+		}
+		http.NotFound(w, r)
 	})
 }

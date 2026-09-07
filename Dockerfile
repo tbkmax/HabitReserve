@@ -29,7 +29,7 @@ USER appuser
 
 # Copy only the compiled binary and static assets (if needed)
 COPY --from=builder /app/bin/server /app/server
-COPY --from=builder /app/html /app/html
+COPY --from=builder /app/web /app/web
 
 EXPOSE 8080
 

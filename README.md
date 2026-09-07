@@ -33,6 +33,20 @@ go run ./cmd/server
 
 The server will start at **`http://localhost:8080`**.
 
+### Frontend layout
+
+The browser UI follows a small production-oriented structure without requiring a frontend framework:
+
+```text
+web/
+├── pages/          # Server-rendered HTML page bodies
+└── static/
+    ├── css/        # Shared and page-specific styles
+    └── js/         # Shared and page-specific browser code
+```
+
+Application navigation is injected by the Go server from one shared definition. Only `/static/` is publicly exposed; source pages and design documentation are not served directly.
+
 ### 2. Run Tests
 
 ```bash

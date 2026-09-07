@@ -71,7 +71,7 @@ Here’s a clear **todo list** for the **Database + User / Register** part:
 ### 3.6.1 Build the Time bank to be enough for publish
 - [x] Let time data in same user stay same even user open it in multiple places (stay sync (consider about if it will affect the server performance if a lot of user, and choose best one))
 - [x] if it is new register the local time will directly became the new user's time data, for login just remember to display the correct time data
-- [x] add logout under the settings when click right top's icon with red color (or what color mention in DESIGN.txt in html/TimeBank)
+- [x] add logout under the settings when click right top's icon with red color (or what color is mentioned in doc/timebank_design.txt)
 
 
 ### 4. Real-world readiness
@@ -106,8 +106,29 @@ Here’s a clear **todo list** for the **Database + User / Register** part:
 - [x] add the friends page which can show real time progress of friends, and by click friends can shows their profile
 - [x] create a default demo friend for all user that have some fake data (in database level) (but in frontend should mark it as demo)
 - [x] have friend delete feature (even for demo friends)
-- [x] for the adding friends feature is in same tab in friends which it will have searching bar in top and without typing it will display the friends we have and typing will led to searching for new friends and this will also possible to display the friends user already have, but for non-friends search result it will show the icon of sending friends request and show profile, and if it is friends already will have show profile and a icon that show it is already friends, it is sending requirements to became friends, which should be accept to became friends. the looking of friends tab is like card type of each user (user icon + username + show profile button + add friend button/already friend unclickable button) (for the design look what in html/TimeBank/DESIGN.txt)
+- [x] for the adding friends feature is in same tab in friends which it will have searching bar in top and without typing it will display the friends we have and typing will led to searching for new friends and this will also possible to display the friends user already have, but for non-friends search result it will show the icon of sending friends request and show profile, and if it is friends already will have show profile and a icon that show it is already friends, it is sending requirements to became friends, which should be accept to became friends. the looking of friends tab is like card type of each user (user icon + username + show profile button + add friend button/already friend unclickable button) (for the design look at doc/timebank_design.txt)
 
 #### 6.3
 - [ ] add setting pages, that can: change pw, change username, change email, set on or off for allow to add friends
+- [ ] add ranking system that base on total time (work time - play time), try to design this ranking system possible to display in real time, and this ranking should be display in profile page in very clear places and update in real time. for counting total time should not consider about the time that timer still not stop. Also need to consider about if user reset. Also consider about the efficient of the server
 - [ ] have leader board page, that have 3 sub tab of: work time, play time, total time
+- [ ] This leader board page will display the overall ranking from all user (no matter it is public or private, the different of friend only and private is that other user can't go to their profile and add friends)
+- [ ] in this leader board it is like game ranking that will display each page 50 user and can change page, each one user in this rank will been show there work_time/play_time/total_time (this should all count there overall time not today or this week or this month)
+- [ ] make sure page follows doc/DESIGN.txt
+- [ ] write a extremely simple and backend server relate documentation that require to now into doc folder relate to this task
+
+#### 6.4
+- [ ] Remove /hello and documentation relate to it
+- [ ] create a DM system, that will based on user setting of visibility of private/public/friend_only to chat with other user
+- [ ] this chat system should have feature that check user is read or not, and for not continuos conversation should have simple time stamp
+- [ ] have real time typing indication like Discord
+- [ ] This chat should not be a tab, should be a pop up screen when user open it
+- [ ] user can start a chat in friend tab (add a button to start open DM screen)
+- [ ] make sure page follows doc/DESIGN.txt
+- [ ] write a extremely simple and backend server relate documentation that require to now into doc folder relate to this task
+
+#### 6.5
+- [ ] create a forum tab 
+
+#### 6.6
+- [ ] add change language in left of top right's user icon, now only English option

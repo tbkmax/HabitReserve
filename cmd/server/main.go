@@ -43,10 +43,6 @@ func main() {
 	srv := server.New(cfg, wrappedHandler)
 	srv.Start()
 
-	// Test Database
-	// slog.Info("Start test Database")
-	// database.TestDatabase()  // verify: This works
-
 	// 3. Wait for interrupt signal
 	sigChan := make(chan os.Signal, 1)
 	signal.Notify(sigChan, os.Interrupt, syscall.SIGTERM)

@@ -97,7 +97,7 @@ Do this before feature work so import errors are easy to identify.
 For Option A, delete:
 
 ```text
-html/TimeBank/
+web/
 internal/handler/timebank.go
 internal/handler/timebank_test.go
 internal/handler/timebank_events.go
@@ -113,12 +113,11 @@ internal/database/migrations/000003_add_profile_banner.up.sql
 internal/database/migrations/000004_create_time_bank_states.up.sql
 doc/time_bank_sync.md
 doc/users_data_table.md
-html/TimeBank/DESIGN.txt
+doc/timebank_design.txt
 TODO.md
 ```
 
-`html/TimeBank/DESIGN.txt` is already removed with its parent directory; it is
-shown to make clear that the design is product-specific.
+`doc/timebank_design.txt` is product-specific and can be removed separately.
 
 The `/hello` example is optional. Delete `internal/handler/hello.go` and
 `hello_test.go` when it is no longer useful.
