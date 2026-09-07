@@ -1,6 +1,7 @@
 package handler_test
 
 import (
+	"bytes"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -44,6 +45,12 @@ func TestCleanChartsRoute(t *testing.T) {
 
 	if rr.Code != http.StatusOK {
 		t.Fatalf("got status %d, want %d", rr.Code, http.StatusOK)
+	}
+	if !bytes.Contains(rr.Body.Bytes(), []byte(`href="/friends"`)) {
+		t.Fatalf("charts page does not contain Friends navigation")
+	}
+	if rr.Header().Get("Cache-Control") != "no-cache" {
+		t.Fatalf("Cache-Control = %q, want no-cache", rr.Header().Get("Cache-Control"))
 	}
 }
 

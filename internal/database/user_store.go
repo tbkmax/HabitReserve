@@ -48,8 +48,8 @@ func (s *UserStore) Create(ctx context.Context, email, passwordHash string, init
 	if _, err := tx.Exec(ctx, `INSERT INTO time_bank_states
 		(user_id, balance_seconds, mode, activity_mode, activity_elapsed_seconds, activity_started_at)
 		VALUES ($1, $2, $3, NULLIF($4, ''), $5,
-			CASE WHEN $4 = '' THEN NULL ELSE NOW() - make_interval(secs => $5::double precision) END)`, value.ID, initial.BalanceSeconds,
-		initial.Mode, initial.ActivityMode, initial.ActivityElapsedSeconds); err != nil {
+			CASE WHEN $4 = '' THEN NULL ELSE NOW() - make_interval(secs => $6) END)`, value.ID, initial.BalanceSeconds,
+		initial.Mode, initial.ActivityMode, initial.ActivityElapsedSeconds, float64(initial.ActivityElapsedSeconds)); err != nil {
 		return user.User{}, fmt.Errorf("create time bank state: %w", err)
 	}
 	for _, session := range initial.Sessions {

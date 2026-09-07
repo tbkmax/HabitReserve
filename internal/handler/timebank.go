@@ -23,30 +23,41 @@ func getStaticDir() string {
 
 // Charts serves the charts.html page.
 func Charts(w http.ResponseWriter, r *http.Request) {
-	http.ServeFile(w, r, filepath.Join(getStaticDir(), "charts.html"))
+	servePage(w, r, "charts.html")
 }
 
 func LoginPage(w http.ResponseWriter, r *http.Request) {
-	http.ServeFile(w, r, filepath.Join(getStaticDir(), "login.html"))
+	servePage(w, r, "login.html")
 }
 
 func RegisterPage(w http.ResponseWriter, r *http.Request) {
-	http.ServeFile(w, r, filepath.Join(getStaticDir(), "register.html"))
+	servePage(w, r, "register.html")
 }
 
 func ProfilePage(w http.ResponseWriter, r *http.Request) {
-	http.ServeFile(w, r, filepath.Join(getStaticDir(), "profile.html"))
+	servePage(w, r, "profile.html")
 }
 
 func SettingsPage(w http.ResponseWriter, r *http.Request) {
-	http.ServeFile(w, r, filepath.Join(getStaticDir(), "settings.html"))
+	servePage(w, r, "settings.html")
 }
 
 func FriendsPage(w http.ResponseWriter, r *http.Request) {
-	http.ServeFile(w, r, filepath.Join(getStaticDir(), "friends.html"))
+	servePage(w, r, "friends.html")
+}
+
+func servePage(w http.ResponseWriter, r *http.Request, name string) {
+	w.Header().Set("Cache-Control", "no-cache")
+	http.ServeFile(w, r, filepath.Join(getStaticDir(), name))
 }
 
 // TimeBankServer returns an http.Handler that serves the TimeBank static files.
 func TimeBankServer() http.Handler {
-	return http.FileServer(http.Dir(getStaticDir()))
+	files := http.FileServer(http.Dir(getStaticDir()))
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/" || filepath.Ext(r.URL.Path) == ".html" {
+			w.Header().Set("Cache-Control", "no-cache")
+		}
+		files.ServeHTTP(w, r)
+	})
 }
