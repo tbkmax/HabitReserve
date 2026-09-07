@@ -46,7 +46,7 @@ func TestCleanChartsRoute(t *testing.T) {
 	if rr.Code != http.StatusOK {
 		t.Fatalf("got status %d, want %d", rr.Code, http.StatusOK)
 	}
-	if !bytes.Contains(rr.Body.Bytes(), []byte(`href="/friends"`)) {
+	if !bytes.Contains(rr.Body.Bytes(), []byte(`href="/friends?v=`)) {
 		t.Fatalf("charts page does not contain Friends navigation")
 	}
 	if rr.Header().Get("Cache-Control") != "no-store, max-age=0" {
@@ -63,6 +63,29 @@ func TestAccountPages(t *testing.T) {
 			mux.ServeHTTP(rr, req)
 			if rr.Code != http.StatusOK {
 				t.Fatalf("%s returned status %d, want 200", path, rr.Code)
+			}
+		})
+	}
+}
+
+func TestApplicationPagesShareNavigation(t *testing.T) {
+	mux := handler.NewMux()
+	for _, path := range []string{"/", "/charts", "/friends", "/me", "/settings"} {
+		t.Run(path, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodGet, path, nil)
+			rr := httptest.NewRecorder()
+			mux.ServeHTTP(rr, req)
+			body := rr.Body.Bytes()
+			if bytes.Count(body, []byte(`class="app-sidebar"`)) != 1 {
+				t.Fatalf("%s does not contain exactly one shared app sidebar", path)
+			}
+			for _, destination := range []string{`href="/"`, `href="/charts?v=`, `href="/friends?v=`} {
+				if !bytes.Contains(body, []byte(destination)) {
+					t.Fatalf("%s navigation is missing %s", path, destination)
+				}
+			}
+			if bytes.Contains(body, []byte("APP_NAVIGATION")) {
+				t.Fatalf("%s still contains the unrendered navigation marker", path)
 			}
 		})
 	}
