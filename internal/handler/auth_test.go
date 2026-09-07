@@ -73,6 +73,13 @@ func (m *memoryUsers) ApplyTimeBankAction(_ context.Context, id int64, action st
 	return state, nil
 }
 
+func (m *memoryUsers) TimeBankStats(_ context.Context, id int64) (user.TimeBankStats, error) {
+	if _, ok := m.timeBanks[id]; !ok {
+		return user.TimeBankStats{}, user.ErrNotFound
+	}
+	return user.TimeBankStats{History: []user.BalancePoint{}}, nil
+}
+
 func (m *memoryUsers) StopAllTimeBanks(_ context.Context) error {
 	for id, state := range m.timeBanks {
 		if state.Mode == "working" || state.Mode == "playing" {

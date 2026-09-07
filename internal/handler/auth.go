@@ -10,6 +10,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	appauth "app/internal/auth"
@@ -34,10 +35,11 @@ type credentials struct {
 	Password             string `json:"password"`
 	PasswordConfirmation string `json:"password_confirmation"`
 	TimeBank             *struct {
-		BalanceSeconds         int64  `json:"balance_seconds"`
-		Mode                   string `json:"mode"`
-		ActivityMode           string `json:"activity_mode"`
-		ActivityElapsedSeconds int64  `json:"activity_elapsed_seconds"`
+		BalanceSeconds         int64                  `json:"balance_seconds"`
+		Mode                   string                 `json:"mode"`
+		ActivityMode           string                 `json:"activity_mode"`
+		ActivityElapsedSeconds int64                  `json:"activity_elapsed_seconds"`
+		Sessions               []user.TimeBankSession `json:"sessions,omitempty"`
 	} `json:"time_bank,omitempty"`
 }
 
@@ -72,6 +74,7 @@ func (h *AuthHandler) Register(w http.ResponseWriter, r *http.Request) {
 			BalanceSeconds: input.TimeBank.BalanceSeconds, Mode: input.TimeBank.Mode,
 			ActivityMode:           input.TimeBank.ActivityMode,
 			ActivityElapsedSeconds: input.TimeBank.ActivityElapsedSeconds,
+			Sessions:               input.TimeBank.Sessions,
 		}
 		if err := validateInitialTimeBank(initial); err != nil {
 			writeError(w, http.StatusBadRequest, err.Error())
@@ -218,7 +221,16 @@ func (h *AuthHandler) Me(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "could not load profile")
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"user": found, "profile": profile})
+	result := map[string]any{"user": found, "profile": profile}
+	if r.URL.Query().Get("include") == "stats" {
+		stats, err := h.users.TimeBankStats(r.Context(), id)
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "could not load profile activity")
+			return
+		}
+		result["stats"] = stats
+	}
+	writeJSON(w, http.StatusOK, result)
 }
 
 func (h *AuthHandler) Settings(w http.ResponseWriter, r *http.Request) {
@@ -303,7 +315,12 @@ func (h *AuthHandler) PublicProfile(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusForbidden, "this profile is not public")
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"profile": profile, "is_owner": isOwner})
+	stats, err := h.users.TimeBankStats(r.Context(), id)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "could not load profile activity")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"profile": profile, "stats": stats, "is_owner": isOwner})
 }
 
 func (h *AuthHandler) optionalUserID(r *http.Request) (int64, bool) {
@@ -377,6 +394,20 @@ func validateInitialTimeBank(value user.TimeBankInitial) error {
 	}
 	if value.Mode != "idle" && value.ActivityMode != value.Mode {
 		return errors.New("local activity mode must match a running timer")
+	}
+	if len(value.Sessions) > 2000 {
+		return errors.New("local time bank has too many sessions to import")
+	}
+	for _, session := range value.Sessions {
+		if session.Mode != "working" && session.Mode != "playing" {
+			return errors.New("local time bank session mode is invalid")
+		}
+		actualDuration := int64(session.EndedAt.Sub(session.StartedAt) / time.Second)
+		if session.DurationSeconds <= 0 || session.DurationSeconds > maximumSeconds || session.StartedAt.IsZero() ||
+			session.StartedAt.Before(time.Now().Add(-10*365*24*time.Hour)) || session.EndedAt.After(time.Now().Add(time.Minute)) ||
+			actualDuration != session.DurationSeconds {
+			return errors.New("local time bank session is invalid")
+		}
 	}
 	return nil
 }

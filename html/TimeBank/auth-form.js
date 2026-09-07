@@ -7,7 +7,7 @@
     function localTimeBank() {
 		const fallback = { balance_seconds: 0, mode: 'idle', activity_mode: '', activity_elapsed_seconds: 0 };
 		try {
-			const saved = JSON.parse(localStorage.getItem('timeBankData_v3'));
+            const saved = JSON.parse(localStorage.getItem('timeBankGuestData_v1'));
 			if (!saved || !Number.isFinite(saved.timeBank)) return fallback;
 			let balance = Math.floor(saved.timeBank);
 			let activityElapsed = Number.isFinite(saved.activityElapsed) ? Math.max(0, Math.floor(saved.activityElapsed)) : 0;
@@ -18,10 +18,31 @@
 				balance += mode === 'working' ? elapsed : -elapsed;
 				activityElapsed += elapsed;
 			}
-			return { balance_seconds: balance, mode, activity_mode: activityMode, activity_elapsed_seconds: activityElapsed };
+			return { balance_seconds: balance, mode, activity_mode: activityMode, activity_elapsed_seconds: activityElapsed, sessions: localSessions() };
 		} catch (_) {
 			return fallback;
 		}
+	}
+
+	function localSessions() {
+		try {
+			const points = JSON.parse(localStorage.getItem('timeBankGuestHistory_v1'));
+			if (!Array.isArray(points)) return [];
+			const timeline = points.slice();
+			const last = timeline[timeline.length - 1];
+			if (last && (last.m === 'working' || last.m === 'playing')) {
+				timeline.push({ t: Date.now(), m: 'idle', b: last.b });
+			}
+			const sessions = [];
+			for (let index = 0; index < timeline.length - 1; index++) {
+				const start = timeline[index];
+				const end = timeline[index + 1];
+				if (!start || !end || (start.m !== 'working' && start.m !== 'playing') || !Number.isFinite(start.t) || !Number.isFinite(end.t)) continue;
+				const duration = Math.floor((end.t - start.t) / 1000);
+				if (duration > 0) sessions.push({ mode: start.m, started_at: new Date(start.t).toISOString(), ended_at: new Date(end.t).toISOString(), duration_seconds: duration });
+			}
+			return sessions.slice(-2000);
+		} catch (_) { return []; }
 	}
 
     form.addEventListener('submit', async event => {

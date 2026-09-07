@@ -15,8 +15,8 @@
     const btnResetActivity = document.getElementById('btnResetActivity');
 
     // ─── State ───
-    const STORAGE_KEY = 'timeBankData_v3';
-    const HISTORY_KEY = 'timeBankHistory_v1';
+    const STORAGE_KEY = 'timeBankGuestData_v1';
+    const HISTORY_KEY = 'timeBankGuestHistory_v1';
     const HISTORY_LIMIT = 2000;
     let timeBank = 0; // total banked seconds (can be negative)
     let mode = 'idle'; // 'idle' | 'working' | 'playing'
@@ -92,7 +92,7 @@
             activityMode = null;
             activityElapsed = 0;
         }
-        lastTickTimestamp = mode === 'idle' ? null : Date.now();
+		lastTickTimestamp = mode === 'idle' ? null : Date.now();
         saveState();
     }
 
@@ -106,8 +106,7 @@
 		activityElapsed = Number.isFinite(state.activity_elapsed_seconds)
 			? Math.max(0, Math.floor(state.activity_elapsed_seconds)) : 0;
 		lastTickTimestamp = mode === 'idle' ? null : Date.now();
-		saveState();
-		recordHistoryPoint();
+		if (!signedIn) { saveState(); recordHistoryPoint(); }
 		updateDisplay();
 		if (mode !== 'idle') startInterval();
 		if (announce && stateChannel) stateChannel.postMessage(state);
@@ -443,7 +442,7 @@
             stopInterval();
             mode = 'idle';
             saveState();
-            recordHistoryPoint();
+		if (!signedIn) recordHistoryPoint();
             updateDisplay();
             return;
         }
@@ -573,8 +572,7 @@
             }
             lastTickTimestamp = Date.now();
         }
-		if (!signedIn) saveState();
-        recordHistoryPoint();
+		if (!signedIn) { saveState(); recordHistoryPoint(); }
         if (timerInterval) clearInterval(timerInterval);
 		if (syncInterval) clearInterval(syncInterval);
 		if (eventSource) eventSource.close();

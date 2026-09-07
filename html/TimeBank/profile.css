@@ -73,6 +73,16 @@
 .profile-stat span { display: block; color: var(--mute); font: 400 10px/16px var(--mono); letter-spacing: 1px; text-transform: uppercase; }
 .profile-stat strong { display: block; margin-top: 12px; font: 400 24px/28px var(--mono); }
 .profile-note { margin: 16px 0 0; color: var(--mute); font-size: 13px; }
+.period-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 20px; }
+.period-stats div { padding: 14px; background: var(--canvas-soft); border-radius: var(--radius); }
+.period-stats span, .profile-chart-legend { color: var(--mute); font: 400 10px/16px var(--mono); letter-spacing: 1px; text-transform: uppercase; }
+.period-stats strong { display: block; margin-top: 6px; font: 400 16px/24px var(--mono); }
+.profile-chart-section { margin-top: 24px; }
+#profileChart { display: block; width: 100%; height: 280px; margin-top: 24px; }
+.profile-chart-legend { display: flex; gap: 20px; margin-top: 12px; }
+.profile-chart-legend span::before { content: ''; display: inline-block; width: 20px; height: 2px; margin: 0 8px 3px 0; background: currentColor; }
+.profile-chart-legend .work { color: #a0c3ec; }
+.profile-chart-legend .play { color: #ff7a17; }
 
 .profile-empty { display: grid; place-items: center; min-height: 55vh; text-align: center; }
 .profile-empty h1 { margin: 12px 0; font-size: 40px; font-weight: 400; }
@@ -88,4 +98,5 @@
     .profile-heading h1 { font-size: 30px; line-height: 36px; }
     .profile-actions { width: 100%; }
     .profile-grid { grid-template-columns: 1fr; }
+    .period-stats { grid-template-columns: 1fr; }
 }

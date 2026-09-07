@@ -46,10 +46,18 @@ func (s *UserStore) Create(ctx context.Context, email, passwordHash string, init
 		return user.User{}, fmt.Errorf("create user settings: %w", err)
 	}
 	if _, err := tx.Exec(ctx, `INSERT INTO time_bank_states
-		(user_id, balance_seconds, mode, activity_mode, activity_elapsed_seconds)
-		VALUES ($1, $2, $3, NULLIF($4, ''), $5)`, value.ID, initial.BalanceSeconds,
+		(user_id, balance_seconds, mode, activity_mode, activity_elapsed_seconds, activity_started_at)
+		VALUES ($1, $2, $3, NULLIF($4, ''), $5,
+			CASE WHEN $4 = '' THEN NULL ELSE NOW() - make_interval(secs => $5::double precision) END)`, value.ID, initial.BalanceSeconds,
 		initial.Mode, initial.ActivityMode, initial.ActivityElapsedSeconds); err != nil {
 		return user.User{}, fmt.Errorf("create time bank state: %w", err)
+	}
+	for _, session := range initial.Sessions {
+		if _, err := tx.Exec(ctx, `INSERT INTO time_bank_sessions
+			(user_id, mode, started_at, ended_at, duration_seconds) VALUES ($1, $2, $3, $4, $5)`,
+			value.ID, session.Mode, session.StartedAt, session.EndedAt, session.DurationSeconds); err != nil {
+			return user.User{}, fmt.Errorf("import time bank session: %w", err)
+		}
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return user.User{}, fmt.Errorf("commit create user: %w", err)
@@ -59,7 +67,7 @@ func (s *UserStore) Create(ctx context.Context, email, passwordHash string, init
 
 func (s *UserStore) TimeBank(ctx context.Context, id int64) (user.TimeBankState, error) {
 	return s.timeBankQuery(ctx, `SELECT balance_seconds, mode, COALESCE(activity_mode, ''),
-		activity_elapsed_seconds, anchor_at, version FROM time_bank_states WHERE user_id = $1`, id)
+		activity_elapsed_seconds, anchor_at, COALESCE(activity_started_at, anchor_at), version FROM time_bank_states WHERE user_id = $1`, id)
 }
 
 func (s *UserStore) ApplyTimeBankAction(ctx context.Context, id int64, action string) (user.TimeBankState, error) {
@@ -70,9 +78,9 @@ func (s *UserStore) ApplyTimeBankAction(ctx context.Context, id int64, action st
 	defer func() { _ = tx.Rollback(ctx) }()
 	var state user.TimeBankState
 	err = tx.QueryRow(ctx, `SELECT balance_seconds, mode, COALESCE(activity_mode, ''),
-		activity_elapsed_seconds, anchor_at, version FROM time_bank_states
+		activity_elapsed_seconds, anchor_at, COALESCE(activity_started_at, anchor_at), version FROM time_bank_states
 		WHERE user_id = $1 FOR UPDATE`, id).Scan(&state.BalanceSeconds, &state.Mode,
-		&state.ActivityMode, &state.ActivityElapsedSeconds, &state.AnchorAt, &state.Version)
+		&state.ActivityMode, &state.ActivityElapsedSeconds, &state.AnchorAt, &state.ActivityStartedAt, &state.Version)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return user.TimeBankState{}, user.ErrNotFound
 	}
@@ -92,17 +100,31 @@ func (s *UserStore) ApplyTimeBankAction(ctx context.Context, id int64, action st
 		state.BalanceSeconds -= elapsed
 		state.ActivityElapsedSeconds += elapsed
 	}
+	if elapsed > 0 && (state.Mode == "working" || state.Mode == "playing") {
+		if _, err := tx.Exec(ctx, `INSERT INTO time_bank_sessions
+			(user_id, mode, started_at, ended_at, duration_seconds) VALUES ($1, $2, $3, $4, $5)`,
+			id, state.Mode, state.AnchorAt, now, elapsed); err != nil {
+			return user.TimeBankState{}, fmt.Errorf("record time bank session: %w", err)
+		}
+	}
 	switch action {
 	case "work", "play":
 		next := map[string]string{"work": "working", "play": "playing"}[action]
 		if state.ActivityMode != next {
 			state.ActivityMode = next
 			state.ActivityElapsedSeconds = 0
+			state.ActivityStartedAt = now
 		}
 		state.Mode = next
 	case "stop":
 		state.Mode = "idle"
 	case "reset_activity":
+		if !state.ActivityStartedAt.IsZero() && state.ActivityMode != "" {
+			if _, err := tx.Exec(ctx, `DELETE FROM time_bank_sessions
+				WHERE user_id=$1 AND mode=$2 AND started_at >= $3`, id, state.ActivityMode, state.ActivityStartedAt); err != nil {
+				return user.TimeBankState{}, fmt.Errorf("reset time bank sessions: %w", err)
+			}
+		}
 		if state.ActivityMode == "working" {
 			state.BalanceSeconds -= state.ActivityElapsedSeconds
 		}
@@ -110,14 +132,15 @@ func (s *UserStore) ApplyTimeBankAction(ctx context.Context, id int64, action st
 			state.BalanceSeconds += state.ActivityElapsedSeconds
 		}
 		state.Mode, state.ActivityMode, state.ActivityElapsedSeconds = "idle", "", 0
+		state.ActivityStartedAt = time.Time{}
 	default:
 		return user.TimeBankState{}, fmt.Errorf("unknown time bank action")
 	}
 	state.AnchorAt, state.Version = now, state.Version+1
 	_, err = tx.Exec(ctx, `UPDATE time_bank_states SET balance_seconds=$2, mode=$3,
 		activity_mode=NULLIF($4, ''), activity_elapsed_seconds=$5, anchor_at=$6,
-		version=$7, updated_at=$6 WHERE user_id=$1`, id, state.BalanceSeconds, state.Mode,
-		state.ActivityMode, state.ActivityElapsedSeconds, state.AnchorAt, state.Version)
+		activity_started_at=$7, version=$8, updated_at=$6 WHERE user_id=$1`, id, state.BalanceSeconds, state.Mode,
+		state.ActivityMode, state.ActivityElapsedSeconds, state.AnchorAt, nullTime(state.ActivityStartedAt), state.Version)
 	if err != nil {
 		return user.TimeBankState{}, fmt.Errorf("update time bank state: %w", err)
 	}
@@ -133,9 +156,12 @@ func (s *UserStore) StopAllTimeBanks(ctx context.Context) error {
 	const query = `WITH running AS (
 		SELECT user_id, mode,
 			GREATEST(0, FLOOR(EXTRACT(EPOCH FROM (CURRENT_TIMESTAMP - anchor_at))))::BIGINT AS elapsed,
-			CURRENT_TIMESTAMP AS stopped_at
+			anchor_at AS started_at, CURRENT_TIMESTAMP AS stopped_at
 		FROM time_bank_states
 		WHERE mode IN ('working', 'playing')
+	), recorded AS (
+		INSERT INTO time_bank_sessions (user_id, mode, started_at, ended_at, duration_seconds)
+		SELECT user_id, mode, started_at, stopped_at, elapsed FROM running WHERE elapsed > 0
 	)
 	UPDATE time_bank_states AS state
 	SET balance_seconds = state.balance_seconds + CASE
@@ -158,7 +184,7 @@ func (s *UserStore) StopAllTimeBanks(ctx context.Context) error {
 func (s *UserStore) timeBankQuery(ctx context.Context, query string, id int64) (user.TimeBankState, error) {
 	var state user.TimeBankState
 	err := s.pool.QueryRow(ctx, query, id).Scan(&state.BalanceSeconds, &state.Mode,
-		&state.ActivityMode, &state.ActivityElapsedSeconds, &state.AnchorAt, &state.Version)
+		&state.ActivityMode, &state.ActivityElapsedSeconds, &state.AnchorAt, &state.ActivityStartedAt, &state.Version)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return user.TimeBankState{}, user.ErrNotFound
 	}
@@ -177,6 +203,109 @@ func (s *UserStore) timeBankQuery(ctx context.Context, query string, id int64) (
 	}
 	state.AnchorAt = now
 	return state, nil
+}
+
+func nullTime(value time.Time) any {
+	if value.IsZero() {
+		return nil
+	}
+	return value
+}
+
+func (s *UserStore) TimeBankStats(ctx context.Context, id int64) (user.TimeBankStats, error) {
+	var activeAnchor time.Time
+	if err := s.pool.QueryRow(ctx, `SELECT anchor_at FROM time_bank_states WHERE user_id=$1`, id).Scan(&activeAnchor); errors.Is(err, pgx.ErrNoRows) {
+		return user.TimeBankStats{}, user.ErrNotFound
+	} else if err != nil {
+		return user.TimeBankStats{}, fmt.Errorf("query active time bank anchor: %w", err)
+	}
+	state, err := s.TimeBank(ctx, id)
+	if err != nil {
+		return user.TimeBankStats{}, err
+	}
+	rows, err := s.pool.Query(ctx, `SELECT mode, started_at, ended_at, duration_seconds
+		FROM time_bank_sessions WHERE user_id=$1 ORDER BY started_at`, id)
+	if err != nil {
+		return user.TimeBankStats{}, fmt.Errorf("query time bank sessions: %w", err)
+	}
+	defer rows.Close()
+	sessions := make([]user.TimeBankSession, 0)
+	for rows.Next() {
+		var session user.TimeBankSession
+		if err := rows.Scan(&session.Mode, &session.StartedAt, &session.EndedAt, &session.DurationSeconds); err != nil {
+			return user.TimeBankStats{}, fmt.Errorf("scan time bank session: %w", err)
+		}
+		sessions = append(sessions, session)
+	}
+	if err := rows.Err(); err != nil {
+		return user.TimeBankStats{}, fmt.Errorf("read time bank sessions: %w", err)
+	}
+	if state.Mode == "working" || state.Mode == "playing" {
+		duration := int64(time.Since(activeAnchor) / time.Second)
+		if duration > 0 {
+			sessions = append(sessions, user.TimeBankSession{Mode: state.Mode, StartedAt: activeAnchor,
+				EndedAt: time.Now().UTC(), DurationSeconds: duration})
+		}
+	}
+	return calculateTimeBankStats(state.BalanceSeconds, sessions, time.Now().UTC()), nil
+}
+
+func calculateTimeBankStats(currentBalance int64, sessions []user.TimeBankSession, now time.Time) user.TimeBankStats {
+	dayStart := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)
+	weekStart := dayStart.AddDate(0, 0, -int((int(dayStart.Weekday())+6)%7))
+	monthStart := time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, time.UTC)
+	stats := user.TimeBankStats{History: make([]user.BalancePoint, 0, len(sessions)+1)}
+	var net int64
+	for _, session := range sessions {
+		stats.SessionCount++
+		if session.Mode == "working" {
+			stats.WorkSeconds += session.DurationSeconds
+			net += session.DurationSeconds
+		} else {
+			stats.PlaySeconds += session.DurationSeconds
+			net -= session.DurationSeconds
+		}
+		addPeriod := func(period *user.TimePeriodStats, start time.Time) {
+			overlapStart := session.StartedAt
+			if overlapStart.Before(start) {
+				overlapStart = start
+			}
+			seconds := int64(session.EndedAt.Sub(overlapStart) / time.Second)
+			if seconds < 0 {
+				seconds = 0
+			}
+			if seconds > session.DurationSeconds {
+				seconds = session.DurationSeconds
+			}
+			if session.Mode == "working" {
+				period.WorkSeconds += seconds
+			} else {
+				period.PlaySeconds += seconds
+			}
+			period.TotalSeconds = period.WorkSeconds + period.PlaySeconds
+		}
+		addPeriod(&stats.Day, dayStart)
+		addPeriod(&stats.Week, weekStart)
+		addPeriod(&stats.Month, monthStart)
+	}
+	stats.TotalSeconds = stats.WorkSeconds + stats.PlaySeconds
+	balance := currentBalance - net
+	if len(sessions) > 0 {
+		stats.History = append(stats.History, user.BalancePoint{Timestamp: sessions[0].StartedAt, BalanceSeconds: balance, Mode: "idle"})
+	}
+	for _, session := range sessions {
+		stats.History = append(stats.History, user.BalancePoint{Timestamp: session.StartedAt, BalanceSeconds: balance, Mode: session.Mode})
+		if session.Mode == "working" {
+			balance += session.DurationSeconds
+		} else {
+			balance -= session.DurationSeconds
+		}
+		stats.History = append(stats.History, user.BalancePoint{Timestamp: session.EndedAt, BalanceSeconds: balance, Mode: "idle"})
+	}
+	if len(stats.History) > 2000 {
+		stats.History = stats.History[len(stats.History)-2000:]
+	}
+	return stats
 }
 
 func (s *UserStore) ByEmail(ctx context.Context, email string) (user.User, error) {

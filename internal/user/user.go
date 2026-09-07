@@ -55,6 +55,7 @@ type TimeBankState struct {
 	ActivityMode           string    `json:"activity_mode,omitempty"`
 	ActivityElapsedSeconds int64     `json:"activity_elapsed_seconds"`
 	AnchorAt               time.Time `json:"anchor_at"`
+	ActivityStartedAt      time.Time `json:"-"`
 	Version                int64     `json:"version"`
 }
 
@@ -63,6 +64,37 @@ type TimeBankInitial struct {
 	Mode                   string
 	ActivityMode           string
 	ActivityElapsedSeconds int64
+	Sessions               []TimeBankSession
+}
+
+type TimeBankSession struct {
+	Mode            string    `json:"mode"`
+	StartedAt       time.Time `json:"started_at"`
+	EndedAt         time.Time `json:"ended_at"`
+	DurationSeconds int64     `json:"duration_seconds"`
+}
+
+type TimePeriodStats struct {
+	WorkSeconds  int64 `json:"work_seconds"`
+	PlaySeconds  int64 `json:"play_seconds"`
+	TotalSeconds int64 `json:"total_seconds"`
+}
+
+type BalancePoint struct {
+	Timestamp      time.Time `json:"timestamp"`
+	BalanceSeconds int64     `json:"balance_seconds"`
+	Mode           string    `json:"mode"`
+}
+
+type TimeBankStats struct {
+	SessionCount int64           `json:"session_count"`
+	WorkSeconds  int64           `json:"work_seconds"`
+	PlaySeconds  int64           `json:"play_seconds"`
+	TotalSeconds int64           `json:"total_seconds"`
+	Day          TimePeriodStats `json:"day"`
+	Week         TimePeriodStats `json:"week"`
+	Month        TimePeriodStats `json:"month"`
+	History      []BalancePoint  `json:"history"`
 }
 
 type Store interface {
@@ -73,5 +105,6 @@ type Store interface {
 	UpdateSettings(ctx context.Context, id int64, update SettingsUpdate) (Profile, error)
 	TimeBank(ctx context.Context, id int64) (TimeBankState, error)
 	ApplyTimeBankAction(ctx context.Context, id int64, action string) (TimeBankState, error)
+	TimeBankStats(ctx context.Context, id int64) (TimeBankStats, error)
 	StopAllTimeBanks(ctx context.Context) error
 }

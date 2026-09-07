@@ -1,6 +1,6 @@
 (function() {
-    const STORAGE_KEY = 'timeBankData_v3';
-    const HISTORY_KEY = 'timeBankHistory_v1';
+    const STORAGE_KEY = 'timeBankGuestData_v1';
+    const HISTORY_KEY = 'timeBankGuestHistory_v1';
     const HISTORY_LIMIT = 2000;
     const RANGE_MS = {
         day: 24 * 60 * 60 * 1000,
@@ -85,7 +85,6 @@
 			activityElapsed: Number.isFinite(state.activity_elapsed_seconds) ? Math.max(0, Math.floor(state.activity_elapsed_seconds)) : 0,
 			lastTickTimestamp: Date.now(),
 		};
-		try { localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...baseState, updatedAt: Date.now() })); } catch (_) {}
 		drawChart();
 	}
 
@@ -96,6 +95,16 @@
 			if (!response.ok) return;
 			const result = await response.json();
 			applyServerState(result.time_bank);
+			try {
+				const profileResponse = await window.TimeBankAuth.api('/api/me?include=stats');
+				if (profileResponse.ok) {
+					const profileResult = await profileResponse.json();
+					history = (profileResult.stats?.history || []).map(point => ({
+						t: Date.parse(point.timestamp), b: point.balance_seconds, m: point.mode,
+					})).filter(point => Number.isFinite(point.t) && Number.isFinite(point.b));
+					drawChart();
+				}
+			} catch (_) {}
 			startEventStream();
 		} catch (_) {}
 	}
