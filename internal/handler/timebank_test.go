@@ -49,8 +49,8 @@ func TestCleanChartsRoute(t *testing.T) {
 	if !bytes.Contains(rr.Body.Bytes(), []byte(`href="/friends"`)) {
 		t.Fatalf("charts page does not contain Friends navigation")
 	}
-	if rr.Header().Get("Cache-Control") != "no-cache" {
-		t.Fatalf("Cache-Control = %q, want no-cache", rr.Header().Get("Cache-Control"))
+	if rr.Header().Get("Cache-Control") != "no-store, max-age=0" {
+		t.Fatalf("Cache-Control = %q, want no-store", rr.Header().Get("Cache-Control"))
 	}
 }
 

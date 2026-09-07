@@ -47,7 +47,7 @@ func FriendsPage(w http.ResponseWriter, r *http.Request) {
 }
 
 func servePage(w http.ResponseWriter, r *http.Request, name string) {
-	w.Header().Set("Cache-Control", "no-cache")
+	w.Header().Set("Cache-Control", "no-store, max-age=0")
 	http.ServeFile(w, r, filepath.Join(getStaticDir(), name))
 }
 
@@ -56,7 +56,7 @@ func TimeBankServer() http.Handler {
 	files := http.FileServer(http.Dir(getStaticDir()))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/" || filepath.Ext(r.URL.Path) == ".html" {
-			w.Header().Set("Cache-Control", "no-cache")
+			w.Header().Set("Cache-Control", "no-store, max-age=0")
 		}
 		files.ServeHTTP(w, r)
 	})
