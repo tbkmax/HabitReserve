@@ -87,6 +87,11 @@ func TestApplicationPagesShareNavigation(t *testing.T) {
 			if !bytes.Contains(body, []byte(`href="/leaderboard?v=`)) {
 				t.Fatalf("%s navigation is missing leaderboard", path)
 			}
+			friendsPosition := bytes.Index(body, []byte(`href="/friends?v=`))
+			leaderboardPosition := bytes.Index(body, []byte(`href="/leaderboard?v=`))
+			if friendsPosition < 0 || leaderboardPosition <= friendsPosition {
+				t.Fatalf("%s does not place leaderboard below Friends", path)
+			}
 			if bytes.Contains(body, []byte("APP_NAVIGATION")) {
 				t.Fatalf("%s still contains the unrendered navigation marker", path)
 			}
@@ -106,6 +111,18 @@ func TestFrontendAssetsAndPrivateSources(t *testing.T) {
 		if rr.Header().Get("X-Content-Type-Options") != "nosniff" {
 			t.Fatalf("%s is missing nosniff", path)
 		}
+	}
+	accountRequest := httptest.NewRequest(http.MethodGet, "/static/js/account-nav.js", nil)
+	accountResponse := httptest.NewRecorder()
+	mux.ServeHTTP(accountResponse, accountRequest)
+	if bytes.Contains(accountResponse.Body.Bytes(), []byte(`<a href="/friends">Friends</a>`)) {
+		t.Fatal("account dropdown still contains Friends")
+	}
+	profileRequest := httptest.NewRequest(http.MethodGet, "/profile/1", nil)
+	profileResponse := httptest.NewRecorder()
+	mux.ServeHTTP(profileResponse, profileRequest)
+	if !bytes.Contains(profileResponse.Body.Bytes(), []byte(`id="profileRank"`)) || !bytes.Contains(profileResponse.Body.Bytes(), []byte(`href="/leaderboard"`)) {
+		t.Fatal("profile page is missing its visible ranking panel")
 	}
 	for _, path := range []string{"/navigation.css", "/DESIGN.txt", "/timebank_design.txt", "/nested/charts.html"} {
 		req := httptest.NewRequest(http.MethodGet, path, nil)

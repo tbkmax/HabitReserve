@@ -154,7 +154,7 @@ type Store interface {
 	UpdateSettings(ctx context.Context, id int64, update SettingsUpdate) (Profile, error)
 	UpdateAccount(ctx context.Context, id int64, update AccountUpdate) (User, error)
 	Ranking(ctx context.Context, id int64) (Ranking, error)
-	Leaderboard(ctx context.Context, metric string, page, pageSize int) (LeaderboardPage, error)
+	Leaderboard(ctx context.Context, metric, direction string, page, pageSize int) (LeaderboardPage, error)
 	TimeBank(ctx context.Context, id int64) (TimeBankState, error)
 	ApplyTimeBankAction(ctx context.Context, id int64, action string) (TimeBankState, error)
 	TimeBankStats(ctx context.Context, id int64) (TimeBankStats, error)

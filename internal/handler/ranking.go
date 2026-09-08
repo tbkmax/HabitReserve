@@ -57,6 +57,14 @@ func (h *AuthHandler) Leaderboard(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "metric must be work, play, or total")
 		return
 	}
+	direction := r.URL.Query().Get("direction")
+	if direction == "" {
+		direction = "desc"
+	}
+	if direction != "asc" && direction != "desc" {
+		writeError(w, http.StatusBadRequest, "direction must be asc or desc")
+		return
+	}
 	page := 1
 	if raw := r.URL.Query().Get("page"); raw != "" {
 		parsed, err := strconv.Atoi(raw)
@@ -66,7 +74,7 @@ func (h *AuthHandler) Leaderboard(w http.ResponseWriter, r *http.Request) {
 		}
 		page = parsed
 	}
-	result, err := h.users.Leaderboard(r.Context(), metric, page, 50)
+	result, err := h.users.Leaderboard(r.Context(), metric, direction, page, 50)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "could not load leaderboard")
 		return

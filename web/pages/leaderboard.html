@@ -18,11 +18,21 @@
     <!-- APP_NAVIGATION -->
     <main class="page-shell leaderboard-shell">
         <header class="leaderboard-header"><p class="eyebrow">Global standings</p><h1 class="page-title">Leaderboard</h1><p>Completed sessions from every Time Bank member. Running timers appear only after they stop.</p></header>
-        <nav class="ranking-tabs" aria-label="Leaderboard metric">
-            <button class="ranking-tab active" type="button" data-metric="total">Total time</button>
-            <button class="ranking-tab" type="button" data-metric="work">Work time</button>
-            <button class="ranking-tab" type="button" data-metric="play">Play time</button>
-        </nav>
+        <div class="ranking-controls">
+            <nav class="ranking-tabs" aria-label="Leaderboard metric">
+                <button class="ranking-tab active" type="button" data-metric="total">Total time</button>
+                <button class="ranking-tab" type="button" data-metric="work">Work time</button>
+                <button class="ranking-tab" type="button" data-metric="play">Play time</button>
+            </nav>
+            <div class="ranking-order" aria-label="Sort direction">
+                <button class="ranking-order-button" type="button" data-direction="asc" aria-label="Sort ascending" aria-pressed="false">
+                    <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M7 17V5m0 0-4 4m4-4 4 4M14 7h7m-7 5h5m-5 5h3"/></svg>
+                </button>
+                <button class="ranking-order-button active" type="button" data-direction="desc" aria-label="Sort descending" aria-pressed="true">
+                    <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M7 7v12m0 0-4-4m4 4 4-4M14 7h7m-7 5h5m-5 5h3"/></svg>
+                </button>
+            </div>
+        </div>
         <p class="leaderboard-status" id="leaderboardStatus" role="status">Loading standings…</p>
         <div class="leaderboard-table-wrap">
             <table class="leaderboard-table"><thead><tr><th>Rank</th><th>Member</th><th>Work</th><th>Play</th><th>Total</th></tr></thead><tbody id="leaderboardRows"></tbody></table>

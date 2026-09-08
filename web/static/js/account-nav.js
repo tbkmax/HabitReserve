@@ -51,8 +51,8 @@
             </button>
             <div class="account-menu" hidden>
                 <div class="account-menu-label">${signedIn ? escapeHTML(name) : 'Continue as guest'}</div>
-                ${signedIn
-					? `<a href="/profile/${data.profile.user_id}">Profile</a><a href="/friends">Friends</a><a href="/settings">Settings</a><button class="account-logout" type="button">Log out</button>`
+				${signedIn
+					? `<a href="/profile/${data.profile.user_id}">Profile</a><a href="/settings">Settings</a><button class="account-logout" type="button">Log out</button>`
                     : '<a href="/register">Register</a><a href="/login">Log in</a>'}
             </div>`;
         const trigger = root.querySelector('.account-trigger');

@@ -6,7 +6,7 @@ The authenticated settings APIs are:
 - `PATCH /api/me/settings` changes the username/profile and `allow_friend_requests`.
 - `PATCH /api/me/account` changes email and optionally password. The current password is always required.
 
-The public leaderboard API is `GET /api/leaderboard?metric=total&page=1`. `metric` can be `work`, `play`, or `total`; pages contain 50 users. Total ranking is completed work seconds minus completed play seconds.
+The public leaderboard API is `GET /api/leaderboard?metric=total&direction=desc&page=1`. `metric` can be `work`, `play`, or `total`, and `direction` can be `asc` or `desc`; pages contain 50 users. Total ranking is completed work seconds minus completed play seconds, so it can be negative.
 
 `leaderboard_stats` stores completed-session totals so leaderboard reads do not scan session history. A running timer is excluded until an action closes its current session. Resetting the current activity deletes its session fragments and recalculates that user's stored totals.
 

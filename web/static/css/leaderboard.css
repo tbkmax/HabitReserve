@@ -1,9 +1,15 @@
 .leaderboard-shell { width: min(1120px, calc(100% - 48px)); }
 .leaderboard-header { max-width: 720px; }
 .leaderboard-header > p:last-child { margin: 20px 0 0; color: var(--body); }
-.ranking-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 40px; }
+.ranking-controls { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin-top: 40px; }
+.ranking-tabs { display: flex; flex-wrap: wrap; gap: 8px; }
 .ranking-tab { min-height: 40px; padding: 8px 16px; color: var(--mute); background: transparent; border: 1px solid var(--hairline); border-radius: var(--pill); cursor: pointer; }
 .ranking-tab.active { color: var(--canvas); background: var(--ink); border-color: var(--ink); }
+.ranking-order { display: flex; gap: 8px; }
+.ranking-order-button { width: 40px; height: 40px; display: grid; flex: 0 0 40px; place-items: center; padding: 0; color: var(--mute); background: transparent; border: 1px solid rgba(255, 255, 255, .25); border-radius: var(--pill); cursor: pointer; }
+.ranking-order-button svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.ranking-order-button.active { color: var(--canvas); background: var(--ink); border-color: var(--ink); }
+.ranking-order-button:focus-visible, .ranking-tab:focus-visible { outline: 2px solid rgba(255, 255, 255, .6); outline-offset: 3px; }
 .leaderboard-status { min-height: 24px; margin: 24px 0 12px; color: var(--mute); font: 400 12px/20px var(--mono); text-transform: uppercase; letter-spacing: 1px; }
 .leaderboard-table-wrap { overflow-x: auto; border: 1px solid var(--hairline); border-radius: var(--radius); }
 .leaderboard-table { width: 100%; border-collapse: collapse; background: var(--canvas-card); }
@@ -16,8 +22,9 @@
 .rank-member.locked { color: var(--body); }
 .rank-avatar { width: 36px; height: 36px; display: grid; place-items: center; color: #0a0a0a; background: var(--member-accent); border-radius: 9999px; font: 400 13px/1 var(--mono); }
 .privacy-mark { color: var(--mute); font: 400 10px/16px var(--mono); letter-spacing: .8px; text-transform: uppercase; }
-.rank-time { font-family: var(--mono); }
+.rank-time { min-width: 10ch; font-family: var(--mono); font-variant-numeric: tabular-nums; }
+.rank-time.negative { color: #f43f5e; }
 .pagination { display: flex; align-items: center; justify-content: center; gap: 16px; margin-top: 24px; }
 .pagination span { color: var(--mute); font: 400 12px/16px var(--mono); }
 .pagination button:disabled { opacity: .4; cursor: default; }
-@media (max-width: 720px) { .leaderboard-shell { width: min(100% - 32px, 1120px); } .leaderboard-table th, .leaderboard-table td { padding: 12px; } }
+@media (max-width: 720px) { .leaderboard-shell { width: min(100% - 32px, 1120px); } .ranking-controls { align-items: flex-start; flex-direction: column; } .leaderboard-table th, .leaderboard-table td { padding: 12px; } }

@@ -553,23 +553,27 @@ func (s *UserStore) Ranking(ctx context.Context, id int64) (user.Ranking, error)
 	return value, nil
 }
 
-func (s *UserStore) Leaderboard(ctx context.Context, metric string, page, pageSize int) (user.LeaderboardPage, error) {
+func (s *UserStore) Leaderboard(ctx context.Context, metric, direction string, page, pageSize int) (user.LeaderboardPage, error) {
 	expression := "work_seconds-play_seconds"
 	if metric == "work" {
 		expression = "work_seconds"
 	} else if metric == "play" {
 		expression = "play_seconds"
 	}
+	order := "DESC"
+	if direction == "asc" {
+		order = "ASC"
+	}
 	query := `SELECT user_id, display_name, accent_color, profile_visibility, rank,
 		work_seconds, play_seconds, work_seconds-play_seconds
 		FROM (
 			SELECT ranking.user_id, settings.display_name, settings.accent_color, settings.profile_visibility,
 				ranking.work_seconds, ranking.play_seconds,
-				RANK() OVER (ORDER BY ` + expression + ` DESC) AS rank
+				RANK() OVER (ORDER BY ` + expression + ` ` + order + `) AS rank
 			FROM leaderboard_stats ranking
 			JOIN user_settings settings ON settings.user_id=ranking.user_id
 		) ranked
-		ORDER BY ` + expression + ` DESC, user_id ASC LIMIT $1 OFFSET $2`
+		ORDER BY ` + expression + ` ` + order + `, user_id ASC LIMIT $1 OFFSET $2`
 	result := user.LeaderboardPage{Entries: make([]user.LeaderboardEntry, 0), Page: page, PageSize: pageSize}
 	if err := s.pool.QueryRow(ctx, `SELECT COUNT(*) FROM leaderboard_stats`).Scan(&result.TotalUsers); err != nil {
 		return user.LeaderboardPage{}, fmt.Errorf("count leaderboard: %w", err)

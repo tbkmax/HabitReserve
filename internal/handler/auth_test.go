@@ -242,7 +242,7 @@ func (m *memoryUsers) Ranking(_ context.Context, id int64) (user.Ranking, error)
 	return user.Ranking{Rank: 1, ScoreSeconds: state.BalanceSeconds}, nil
 }
 
-func (m *memoryUsers) Leaderboard(_ context.Context, _ string, page, pageSize int) (user.LeaderboardPage, error) {
+func (m *memoryUsers) Leaderboard(_ context.Context, _, _ string, page, pageSize int) (user.LeaderboardPage, error) {
 	entries := make([]user.LeaderboardEntry, 0, len(m.byID))
 	for id := int64(1); id < m.nextID; id++ {
 		profile, ok := m.profiles[id]
@@ -359,6 +359,10 @@ func TestRegisterLoginAndMe(t *testing.T) {
 	if !bytes.Contains(response.Body.Bytes(), []byte("person@example.com")) {
 		t.Fatalf("me response missing user: %s", response.Body.String())
 	}
+	response = requestJSON(t, mux, http.MethodGet, "/api/me?include=stats", nil, login.Token)
+	if response.Code != http.StatusOK || !bytes.Contains(response.Body.Bytes(), []byte(`"ranking":`)) || !bytes.Contains(response.Body.Bytes(), []byte(`"rank":1`)) {
+		t.Fatalf("profile response missing ranking: status=%d body=%s", response.Code, response.Body.String())
+	}
 
 	cookieRequest := httptest.NewRequest(http.MethodGet, "/api/me", nil)
 	cookieRequest.AddCookie(cookies[0])
@@ -414,6 +418,12 @@ func TestLeaderboardIsPublicAndPaged(t *testing.T) {
 	mux.ServeHTTP(response, request)
 	if response.Code != http.StatusBadRequest {
 		t.Fatalf("invalid metric status=%d", response.Code)
+	}
+	request = httptest.NewRequest(http.MethodGet, "/api/leaderboard?direction=sideways", nil)
+	response = httptest.NewRecorder()
+	mux.ServeHTTP(response, request)
+	if response.Code != http.StatusBadRequest {
+		t.Fatalf("invalid direction status=%d", response.Code)
 	}
 }
 
