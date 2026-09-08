@@ -16,13 +16,13 @@
                 }
                 throw new Error(result.error || 'Profile could not be loaded.');
             }
-            render(result.profile, result.stats || {}, ownPage || result.is_owner);
+            render(result.profile, result.stats || {}, result.ranking || {}, ownPage || result.is_owner);
         } catch (error) {
             showError('Profile unavailable', error.message);
         }
     }
 
-    function render(profile, stats, isOwner) {
+    function render(profile, stats, ranking, isOwner) {
         document.title = `${profile.display_name} · Time Bank`;
         document.documentElement.style.setProperty('--profile-accent', profile.accent_color);
         document.getElementById('profileCover').dataset.banner = profile.banner_preset;
@@ -40,6 +40,8 @@
 		document.getElementById('profileDay').textContent = formatDuration(stats.day?.total_seconds);
 		document.getElementById('profileWeek').textContent = formatDuration(stats.week?.total_seconds);
 		document.getElementById('profileMonth').textContent = formatDuration(stats.month?.total_seconds);
+		document.getElementById('profileRank').textContent = ranking.rank ? `#${ranking.rank}` : '—';
+		document.getElementById('profileScore').textContent = `${ranking.score_seconds >= 0 ? '+' : '−'}${formatDuration(Math.abs(ranking.score_seconds || 0))}`;
         content.hidden = false;
         empty.hidden = true;
 		drawChart(stats.history || []);
@@ -87,4 +89,6 @@
     }
 
     load();
+	const rankingEvents = new EventSource('/api/ranking/events');
+	rankingEvents.addEventListener('ranking', load);
 })();

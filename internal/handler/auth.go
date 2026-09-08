@@ -25,10 +25,11 @@ type AuthHandler struct {
 	tokens         *appauth.TokenManager
 	timeBankEvents *timeBankEventHub
 	friendEvents   *friendEventHub
+	rankingEvents  *rankingEventHub
 }
 
 func NewAuthHandler(users user.Store, tokens *appauth.TokenManager) *AuthHandler {
-	return &AuthHandler{users: users, tokens: tokens, timeBankEvents: newTimeBankEventHub(), friendEvents: newFriendEventHub()}
+	return &AuthHandler{users: users, tokens: tokens, timeBankEvents: newTimeBankEventHub(), friendEvents: newFriendEventHub(), rankingEvents: newRankingEventHub()}
 }
 
 type credentials struct {
@@ -138,6 +139,7 @@ func (h *AuthHandler) TimeBank(w http.ResponseWriter, r *http.Request) {
 	}
 	h.timeBankEvents.publish(id, state)
 	h.publishFriendProgress(r.Context(), id, state)
+	h.rankingEvents.publish()
 	writeJSON(w, http.StatusOK, map[string]any{"time_bank": state})
 }
 
@@ -231,6 +233,12 @@ func (h *AuthHandler) Me(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		result["stats"] = stats
+		ranking, err := h.users.Ranking(r.Context(), id)
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "could not load ranking")
+			return
+		}
+		result["ranking"] = ranking
 	}
 	writeJSON(w, http.StatusOK, result)
 }
@@ -247,7 +255,12 @@ func (h *AuthHandler) Settings(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusInternalServerError, "could not load settings")
 			return
 		}
-		writeJSON(w, http.StatusOK, map[string]any{"profile": profile})
+		found, err := h.users.ByID(r.Context(), id)
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "could not load account")
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"profile": profile, "user": found})
 		return
 	}
 	if r.Method != http.MethodPatch {
@@ -256,12 +269,13 @@ func (h *AuthHandler) Settings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var input struct {
-		DisplayName  string          `json:"display_name"`
-		Bio          string          `json:"bio"`
-		CountryCode  string          `json:"country_code"`
-		AccentColor  string          `json:"accent_color"`
-		BannerPreset string          `json:"banner_preset"`
-		Visibility   user.Visibility `json:"visibility"`
+		DisplayName         string          `json:"display_name"`
+		Bio                 string          `json:"bio"`
+		CountryCode         string          `json:"country_code"`
+		AccentColor         string          `json:"accent_color"`
+		BannerPreset        string          `json:"banner_preset"`
+		Visibility          user.Visibility `json:"visibility"`
+		AllowFriendRequests bool            `json:"allow_friend_requests"`
 	}
 	if err := decodeJSON(w, r, &input); err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
@@ -277,18 +291,80 @@ func (h *AuthHandler) Settings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	profile, err := h.users.UpdateSettings(r.Context(), id, user.SettingsUpdate{
-		DisplayName:  input.DisplayName,
-		Bio:          input.Bio,
-		CountryCode:  input.CountryCode,
-		AccentColor:  input.AccentColor,
-		BannerPreset: input.BannerPreset,
-		Visibility:   input.Visibility,
+		DisplayName:         input.DisplayName,
+		Bio:                 input.Bio,
+		CountryCode:         input.CountryCode,
+		AccentColor:         input.AccentColor,
+		BannerPreset:        input.BannerPreset,
+		Visibility:          input.Visibility,
+		AllowFriendRequests: input.AllowFriendRequests,
 	})
+	if errors.Is(err, user.ErrDisplayNameExists) {
+		writeError(w, http.StatusConflict, "username is already in use")
+		return
+	}
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "could not save settings")
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"profile": profile})
+}
+
+func (h *AuthHandler) Account(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPatch {
+		methodNotAllowed(w, http.MethodPatch)
+		return
+	}
+	id, ok := r.Context().Value(userIDContextKey{}).(int64)
+	if !ok {
+		writeError(w, http.StatusUnauthorized, "authentication required")
+		return
+	}
+	var input struct {
+		Email           string `json:"email"`
+		CurrentPassword string `json:"current_password"`
+		NewPassword     string `json:"new_password"`
+	}
+	if err := decodeJSON(w, r, &input); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	found, err := h.users.ByID(r.Context(), id)
+	if err != nil {
+		writeError(w, http.StatusUnauthorized, "user no longer exists")
+		return
+	}
+	if !appauth.CheckPassword(found.PasswordHash, input.CurrentPassword) {
+		writeError(w, http.StatusUnauthorized, "current password is incorrect")
+		return
+	}
+	email := strings.ToLower(strings.TrimSpace(input.Email))
+	if err := validateEmail(email); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	passwordHash := ""
+	if input.NewPassword != "" {
+		if err := validatePassword(input.NewPassword); err != nil {
+			writeError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		passwordHash, err = appauth.HashPassword(input.NewPassword)
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "could not update account")
+			return
+		}
+	}
+	updated, err := h.users.UpdateAccount(r.Context(), id, user.AccountUpdate{Email: email, PasswordHash: passwordHash})
+	if errors.Is(err, user.ErrEmailExists) {
+		writeError(w, http.StatusConflict, "email already exists")
+		return
+	}
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "could not update account")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"user": updated})
 }
 
 func (h *AuthHandler) PublicProfile(w http.ResponseWriter, r *http.Request) {
@@ -332,7 +408,12 @@ func (h *AuthHandler) PublicProfile(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "could not load profile activity")
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"profile": profile, "stats": stats, "is_owner": isOwner})
+	ranking, err := h.users.Ranking(r.Context(), id)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "could not load ranking")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"profile": profile, "stats": stats, "ranking": ranking, "is_owner": isOwner})
 }
 
 func (h *AuthHandler) optionalUserID(r *http.Request) (int64, bool) {

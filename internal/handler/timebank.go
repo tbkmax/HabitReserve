@@ -8,7 +8,7 @@ import (
 	"strings"
 )
 
-const frontendVersion = "20260907.2"
+const frontendVersion = "20260907.3"
 
 // getWebDir resolves the frontend root in development, tests, and the container.
 func getWebDir() string {
@@ -50,6 +50,10 @@ func FriendsPage(w http.ResponseWriter, r *http.Request) {
 	servePage(w, r, "friends.html", "friends")
 }
 
+func LeaderboardPage(w http.ResponseWriter, r *http.Request) {
+	servePage(w, r, "leaderboard.html", "leaderboard")
+}
+
 func servePage(w http.ResponseWriter, r *http.Request, name, active string) {
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
 		w.Header().Set("Allow", "GET, HEAD")
@@ -88,6 +92,7 @@ func appNavigation(active string) string {
 		link("home", "/", "Home") +
 		link("charts", "/charts?v="+frontendVersion, "Charts") +
 		link("friends", "/friends?v="+frontendVersion, "Friends") +
+		link("leaderboard", "/leaderboard?v="+frontendVersion, "Leaderboard") +
 		`</nav></aside>`
 }
 
@@ -104,7 +109,8 @@ func TimeBankServer() http.Handler {
 			pages := map[string][2]string{
 				"index.html": {"index.html", "home"}, "charts.html": {"charts.html", "charts"},
 				"friends.html": {"friends.html", "friends"}, "profile.html": {"profile.html", ""},
-				"settings.html": {"settings.html", ""}, "login.html": {"login.html", ""},
+				"leaderboard.html": {"leaderboard.html", "leaderboard"},
+				"settings.html":    {"settings.html", ""}, "login.html": {"login.html", ""},
 				"register.html": {"register.html", ""},
 			}
 			base := filepath.Base(r.URL.Path)

@@ -42,7 +42,7 @@ func (m *memoryUsers) Create(_ context.Context, email, passwordHash string, init
 	m.byID[created.ID] = created
 	m.profiles[created.ID] = user.Profile{
 		UserID: created.ID, DisplayName: "Person", AccentColor: "#a0c3ec",
-		BannerPreset: "midnight", Visibility: user.VisibilityPublic, JoinedAt: created.CreatedAt, UpdatedAt: created.CreatedAt,
+		BannerPreset: "midnight", Visibility: user.VisibilityPublic, AllowFriendRequests: true, JoinedAt: created.CreatedAt, UpdatedAt: created.CreatedAt,
 	}
 	m.timeBanks[created.ID] = user.TimeBankState{BalanceSeconds: initial.BalanceSeconds, Mode: initial.Mode,
 		ActivityMode: initial.ActivityMode, ActivityElapsedSeconds: initial.ActivityElapsedSeconds,
@@ -113,7 +113,7 @@ func (m *memoryUsers) Friends(_ context.Context, id int64, query string) ([]user
 			status = "incoming"
 		}
 		state := m.timeBanks[otherID]
-		values = append(values, user.Friend{UserID: otherID, DisplayName: profile.DisplayName, AccentColor: profile.AccentColor, Relationship: status, BalanceSeconds: state.BalanceSeconds, Mode: state.Mode, AnchorAt: state.AnchorAt})
+		values = append(values, user.Friend{UserID: otherID, DisplayName: profile.DisplayName, AccentColor: profile.AccentColor, Relationship: status, BalanceSeconds: state.BalanceSeconds, Mode: state.Mode, AnchorAt: state.AnchorAt, AllowFriendRequests: profile.AllowFriendRequests})
 	}
 	return values, nil
 }
@@ -124,6 +124,9 @@ func (m *memoryUsers) RequestFriend(_ context.Context, requesterID, addresseeID 
 	}
 	if _, ok := m.byID[addresseeID]; !ok {
 		return user.ErrNotFound
+	}
+	if !m.profiles[addresseeID].AllowFriendRequests {
+		return user.ErrForbidden
 	}
 	pair := memoryPair(requesterID, addresseeID)
 	if _, exists := m.friendships[pair]; exists {
@@ -197,14 +200,68 @@ func (m *memoryUsers) UpdateSettings(_ context.Context, id int64, update user.Se
 	if !ok {
 		return user.Profile{}, user.ErrNotFound
 	}
+	for otherID, existing := range m.profiles {
+		if otherID != id && strings.EqualFold(existing.DisplayName, update.DisplayName) {
+			return user.Profile{}, user.ErrDisplayNameExists
+		}
+	}
 	profile.DisplayName = update.DisplayName
 	profile.Bio = update.Bio
 	profile.CountryCode = update.CountryCode
 	profile.AccentColor = update.AccentColor
 	profile.BannerPreset = update.BannerPreset
 	profile.Visibility = update.Visibility
+	profile.AllowFriendRequests = update.AllowFriendRequests
 	m.profiles[id] = profile
 	return profile, nil
+}
+
+func (m *memoryUsers) UpdateAccount(_ context.Context, id int64, update user.AccountUpdate) (user.User, error) {
+	value, ok := m.byID[id]
+	if !ok {
+		return user.User{}, user.ErrNotFound
+	}
+	for otherID, existing := range m.byID {
+		if otherID != id && existing.Email == update.Email {
+			return user.User{}, user.ErrEmailExists
+		}
+	}
+	value.Email = update.Email
+	if update.PasswordHash != "" {
+		value.PasswordHash = update.PasswordHash
+	}
+	m.byID[id] = value
+	return value, nil
+}
+
+func (m *memoryUsers) Ranking(_ context.Context, id int64) (user.Ranking, error) {
+	if _, ok := m.byID[id]; !ok {
+		return user.Ranking{}, user.ErrNotFound
+	}
+	state := m.timeBanks[id]
+	return user.Ranking{Rank: 1, ScoreSeconds: state.BalanceSeconds}, nil
+}
+
+func (m *memoryUsers) Leaderboard(_ context.Context, _ string, page, pageSize int) (user.LeaderboardPage, error) {
+	entries := make([]user.LeaderboardEntry, 0, len(m.byID))
+	for id := int64(1); id < m.nextID; id++ {
+		profile, ok := m.profiles[id]
+		if !ok {
+			continue
+		}
+		state := m.timeBanks[id]
+		entries = append(entries, user.LeaderboardEntry{UserID: id, DisplayName: profile.DisplayName, AccentColor: profile.AccentColor, Visibility: profile.Visibility, Rank: int64(len(entries) + 1), TotalSeconds: state.BalanceSeconds})
+	}
+	total := int64(len(entries))
+	start := (page - 1) * pageSize
+	end := start + pageSize
+	if start > len(entries) {
+		start = len(entries)
+	}
+	if end > len(entries) {
+		end = len(entries)
+	}
+	return user.LeaderboardPage{Entries: entries[start:end], Page: page, PageSize: pageSize, TotalUsers: total, TotalPages: int((total + int64(pageSize) - 1) / int64(pageSize))}, nil
 }
 
 func (m *memoryUsers) ByEmail(_ context.Context, email string) (user.User, error) {
@@ -309,6 +366,54 @@ func TestRegisterLoginAndMe(t *testing.T) {
 	mux.ServeHTTP(cookieResponse, cookieRequest)
 	if cookieResponse.Code != http.StatusOK {
 		t.Fatalf("cookie-authenticated me status = %d, want 200", cookieResponse.Code)
+	}
+}
+
+func TestAccountEmailPasswordAndFriendPermissionSettings(t *testing.T) {
+	mux := authMux()
+	registration := map[string]string{"email": "before@example.com", "password": "correct horse", "password_confirmation": "correct horse"}
+	requestJSON(t, mux, http.MethodPost, "/api/register", registration, "")
+	loginResponse := requestJSON(t, mux, http.MethodPost, "/api/login", map[string]string{"email": "before@example.com", "password": "correct horse"}, "")
+	var login struct {
+		Token string `json:"token"`
+	}
+	if err := json.Unmarshal(loginResponse.Body.Bytes(), &login); err != nil {
+		t.Fatal(err)
+	}
+
+	settings := map[string]any{"display_name": "Clocksmith", "bio": "", "country_code": "", "accent_color": "#a0c3ec", "banner_preset": "midnight", "visibility": "public", "allow_friend_requests": false}
+	response := requestJSON(t, mux, http.MethodPatch, "/api/me/settings", settings, login.Token)
+	if response.Code != http.StatusOK || !bytes.Contains(response.Body.Bytes(), []byte(`"allow_friend_requests":false`)) {
+		t.Fatalf("settings status=%d body=%s", response.Code, response.Body.String())
+	}
+	response = requestJSON(t, mux, http.MethodPatch, "/api/me/account", map[string]string{"email": "after@example.com", "current_password": "wrong password", "new_password": "new password"}, login.Token)
+	if response.Code != http.StatusUnauthorized {
+		t.Fatalf("wrong current password status=%d", response.Code)
+	}
+	response = requestJSON(t, mux, http.MethodPatch, "/api/me/account", map[string]string{"email": "after@example.com", "current_password": "correct horse", "new_password": "new password"}, login.Token)
+	if response.Code != http.StatusOK {
+		t.Fatalf("account update status=%d body=%s", response.Code, response.Body.String())
+	}
+	response = requestJSON(t, mux, http.MethodPost, "/api/login", map[string]string{"email": "after@example.com", "password": "new password"}, "")
+	if response.Code != http.StatusOK {
+		t.Fatalf("new login status=%d body=%s", response.Code, response.Body.String())
+	}
+}
+
+func TestLeaderboardIsPublicAndPaged(t *testing.T) {
+	mux := authMux()
+	requestJSON(t, mux, http.MethodPost, "/api/register", map[string]string{"email": "ranked@example.com", "password": "correct horse", "password_confirmation": "correct horse"}, "")
+	request := httptest.NewRequest(http.MethodGet, "/api/leaderboard?metric=total&page=1", nil)
+	response := httptest.NewRecorder()
+	mux.ServeHTTP(response, request)
+	if response.Code != http.StatusOK || !bytes.Contains(response.Body.Bytes(), []byte(`"page_size":50`)) || !bytes.Contains(response.Body.Bytes(), []byte(`"display_name":"Person"`)) {
+		t.Fatalf("leaderboard status=%d body=%s", response.Code, response.Body.String())
+	}
+	request = httptest.NewRequest(http.MethodGet, "/api/leaderboard?metric=invalid", nil)
+	response = httptest.NewRecorder()
+	mux.ServeHTTP(response, request)
+	if response.Code != http.StatusBadRequest {
+		t.Fatalf("invalid metric status=%d", response.Code)
 	}
 }
 

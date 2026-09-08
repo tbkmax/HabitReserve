@@ -56,7 +56,7 @@ func TestCleanChartsRoute(t *testing.T) {
 
 func TestAccountPages(t *testing.T) {
 	mux := handler.NewMux()
-	for _, path := range []string{"/login", "/register", "/me", "/profile/123", "/settings", "/friends"} {
+	for _, path := range []string{"/login", "/register", "/me", "/profile/123", "/settings", "/friends", "/leaderboard"} {
 		t.Run(path, func(t *testing.T) {
 			req := httptest.NewRequest(http.MethodGet, path, nil)
 			rr := httptest.NewRecorder()
@@ -70,7 +70,7 @@ func TestAccountPages(t *testing.T) {
 
 func TestApplicationPagesShareNavigation(t *testing.T) {
 	mux := handler.NewMux()
-	for _, path := range []string{"/", "/charts", "/friends", "/me", "/settings"} {
+	for _, path := range []string{"/", "/charts", "/friends", "/leaderboard", "/me", "/settings"} {
 		t.Run(path, func(t *testing.T) {
 			req := httptest.NewRequest(http.MethodGet, path, nil)
 			rr := httptest.NewRecorder()
@@ -83,6 +83,9 @@ func TestApplicationPagesShareNavigation(t *testing.T) {
 				if !bytes.Contains(body, []byte(destination)) {
 					t.Fatalf("%s navigation is missing %s", path, destination)
 				}
+			}
+			if !bytes.Contains(body, []byte(`href="/leaderboard?v=`)) {
+				t.Fatalf("%s navigation is missing leaderboard", path)
 			}
 			if bytes.Contains(body, []byte("APP_NAVIGATION")) {
 				t.Fatalf("%s still contains the unrendered navigation marker", path)

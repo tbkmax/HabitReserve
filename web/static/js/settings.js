@@ -3,6 +3,8 @@
     const message = document.getElementById('settingsMessage');
     const pageMessage = document.getElementById('settingsMessageFallback');
     const avatar = document.getElementById('avatarPreview');
+    const accountForm = document.getElementById('accountForm');
+    const accountMessage = document.getElementById('accountMessage');
 
     async function load() {
         try {
@@ -20,11 +22,14 @@
             form.accent_color.value = profile.accent_color;
             form.banner_preset.value = profile.banner_preset;
             form.visibility.value = profile.visibility;
+            form.allow_friend_requests.checked = profile.allow_friend_requests;
+            accountForm.email.value = result.user.email;
             avatar.textContent = profile.display_name.trim().charAt(0) || '?';
             avatar.style.backgroundColor = profile.accent_color;
             document.getElementById('bannerPreview').dataset.banner = profile.banner_preset;
             document.getElementById('viewProfile').href = `/profile/${profile.user_id}`;
             form.hidden = false;
+            accountForm.hidden = false;
         } catch (error) {
             pageMessage.textContent = error.message;
         }
@@ -34,6 +39,7 @@
         event.preventDefault();
         message.textContent = '';
         const values = Object.fromEntries(new FormData(form));
+        values.allow_friend_requests = form.allow_friend_requests.checked;
         try {
             const response = await window.TimeBankAuth.api('/api/me/settings', { method: 'PATCH', body: JSON.stringify(values) });
             const result = await response.json();
@@ -47,6 +53,18 @@
             message.style.color = '#ff7a17';
             message.textContent = error.message;
         }
+    });
+
+    accountForm.addEventListener('submit', async event => {
+        event.preventDefault(); accountMessage.textContent = '';
+        const values = Object.fromEntries(new FormData(accountForm));
+        try {
+            const response = await window.TimeBankAuth.api('/api/me/account', { method: 'PATCH', body: JSON.stringify(values) });
+            const result = await response.json();
+            if (!response.ok) throw new Error(result.error || 'Could not update account.');
+            accountMessage.style.color = '#a0c3ec'; accountMessage.textContent = 'Account updated.';
+            accountForm.current_password.value = ''; accountForm.new_password.value = '';
+        } catch (error) { accountMessage.style.color = '#ff7a17'; accountMessage.textContent = error.message; }
     });
 
     form.accent_color.addEventListener('input', () => { avatar.style.backgroundColor = form.accent_color.value; });

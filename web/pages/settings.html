@@ -17,17 +17,18 @@
 <body class="app-with-sidebar">
     <!-- APP_NAVIGATION -->
     <main class="page-shell">
-        <header class="settings-header"><p class="eyebrow">Account</p><h1 class="page-title">Settings</h1><p class="settings-intro">Shape what people see on your Time Bank profile and choose who can view it.</p></header>
+        <header class="settings-header"><p class="eyebrow">Account</p><h1 class="page-title">Settings</h1><p class="settings-intro">Manage your sign-in details, username, profile, and who can connect with you.</p></header>
         <div class="settings-layout">
             <form class="settings-card" id="settingsForm" hidden>
                 <h2>Public profile</h2>
-                <div class="form-field"><label for="displayName">Display name</label><input id="displayName" name="display_name" minlength="2" maxlength="40" required></div>
+                <div class="form-field"><label for="displayName">Username</label><input id="displayName" name="display_name" minlength="2" maxlength="40" required autocomplete="username"></div>
                 <div class="form-field"><label for="bio">Bio</label><textarea id="bio" name="bio" maxlength="280" placeholder="A short introduction"></textarea></div>
                 <div class="form-field"><label for="countryCode">Country code</label><input id="countryCode" name="country_code" minlength="2" maxlength="2" pattern="[A-Za-z]{2}" placeholder="US"></div>
                 <div class="form-field"><label for="accentColor">Profile accent</label><div class="color-row"><input id="accentColor" name="accent_color" type="color"><input aria-label="Accent color value" value="Used across your profile" disabled></div></div>
                 <div class="form-field"><label for="bannerPreset">Profile banner</label><select id="bannerPreset" name="banner_preset"><option value="midnight">Midnight</option><option value="sunset">Sunset</option><option value="dusk">Dusk</option><option value="breeze">Breeze</option></select><div class="banner-preview" id="bannerPreview" data-banner="midnight" aria-label="Banner preview"></div><p class="settings-note">Choose a built-in banner now. Custom image uploads will use the CDN pipeline documented in the project TODO.</p></div>
                 <div class="form-field"><label for="visibility">Profile visibility</label><select id="visibility" name="visibility"><option value="public">Public</option><option value="private">Private</option><option value="friends_only">Friends only</option></select></div>
                 <p class="settings-note">Friends-only profiles can be viewed by accepted friends and by you.</p>
+                <label class="toggle-field" for="allowFriendRequests"><input id="allowFriendRequests" name="allow_friend_requests" type="checkbox"><span><strong>Allow friend requests</strong><small>When off, people cannot send you new friend requests.</small></span></label>
                 <p class="form-message" id="settingsMessage" role="status"></p>
                 <div class="settings-actions"><button class="button primary" type="submit">Save changes</button><a class="button" id="viewProfile" href="/me">View profile</a></div>
             </form>
@@ -37,6 +38,14 @@
                 <button class="button" id="logoutButton" type="button">Log out</button>
             </aside>
         </div>
+        <form class="settings-card account-security" id="accountForm" hidden>
+            <div><p class="eyebrow">Sign-in</p><h2>Account security</h2></div>
+            <div class="form-field"><label for="accountEmail">Email</label><input id="accountEmail" name="email" type="email" maxlength="254" required autocomplete="email"></div>
+            <div class="form-field"><label for="currentPassword">Current password</label><input id="currentPassword" name="current_password" type="password" minlength="8" maxlength="72" required autocomplete="current-password"><p class="settings-note">Required to change your email or password.</p></div>
+            <div class="form-field"><label for="newPassword">New password</label><input id="newPassword" name="new_password" type="password" minlength="8" maxlength="72" autocomplete="new-password" placeholder="Leave blank to keep the current password"></div>
+            <p class="form-message" id="accountMessage" role="status"></p>
+            <div class="settings-actions"><button class="button primary" type="submit">Update account</button></div>
+        </form>
         <p class="form-message" id="settingsMessageFallback"></p>
     </main>
 </body>

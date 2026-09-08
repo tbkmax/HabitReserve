@@ -109,13 +109,13 @@ Here’s a clear **todo list** for the **Database + User / Register** part:
 - [x] for the adding friends feature is in same tab in friends which it will have searching bar in top and without typing it will display the friends we have and typing will led to searching for new friends and this will also possible to display the friends user already have, but for non-friends search result it will show the icon of sending friends request and show profile, and if it is friends already will have show profile and a icon that show it is already friends, it is sending requirements to became friends, which should be accept to became friends. the looking of friends tab is like card type of each user (user icon + username + show profile button + add friend button/already friend unclickable button) (for the design look at doc/timebank_design.txt)
 
 #### 6.3
-- [ ] add setting pages, that can: change pw, change username, change email, set on or off for allow to add friends
-- [ ] add ranking system that base on total time (work time - play time), try to design this ranking system possible to display in real time, and this ranking should be display in profile page in very clear places and update in real time. for counting total time should not consider about the time that timer still not stop. Also need to consider about if user reset. Also consider about the efficient of the server
-- [ ] have leader board page, that have 3 sub tab of: work time, play time, total time
-- [ ] This leader board page will display the overall ranking from all user (no matter it is public or private, the different of friend only and private is that other user can't go to their profile and add friends)
-- [ ] in this leader board it is like game ranking that will display each page 50 user and can change page, each one user in this rank will been show there work_time/play_time/total_time (this should all count there overall time not today or this week or this month)
-- [ ] make sure page follows doc/DESIGN.txt
-- [ ] write a extremely simple and backend server relate documentation that require to now into doc folder relate to this task
+- [x] add setting pages, that can: change pw, change username, change email, set on or off for allow to add friends
+- [x] add ranking system that base on total time (work time - play time), try to design this ranking system possible to display in real time, and this ranking should be display in profile page in very clear places and update in real time. for counting total time should not consider about the time that timer still not stop. Also need to consider about if user reset. Also consider about the efficient of the server
+- [x] have leader board page, that have 3 sub tab of: work time, play time, total time
+- [x] This leader board page will display the overall ranking from all user (no matter it is public or private, the different of friend only and private is that other user can't go to their profile and add friends)
+- [x] in this leader board it is like game ranking that will display each page 50 user and can change page, each one user in this rank will been show there work_time/play_time/total_time (this should all count there overall time not today or this week or this month)
+- [x] make sure page follows doc/DESIGN.txt
+- [x] write a extremely simple and backend server relate documentation that require to now into doc folder relate to this task
 
 #### 6.4
 - [ ] Remove /hello and documentation relate to it
@@ -129,6 +129,8 @@ Here’s a clear **todo list** for the **Database + User / Register** part:
 
 #### 6.5
 - [ ] create a forum tab 
+- [ ] 
 
 #### 6.6
 - [ ] add change language in left of top right's user icon, now only English option
+- [ ] 

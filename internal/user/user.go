@@ -7,10 +7,11 @@ import (
 )
 
 var (
-	ErrEmailExists = errors.New("email already exists")
-	ErrNotFound    = errors.New("user not found")
-	ErrConflict    = errors.New("relationship already exists")
-	ErrForbidden   = errors.New("operation not allowed")
+	ErrEmailExists       = errors.New("email already exists")
+	ErrDisplayNameExists = errors.New("display name already exists")
+	ErrNotFound          = errors.New("user not found")
+	ErrConflict          = errors.New("relationship already exists")
+	ErrForbidden         = errors.New("operation not allowed")
 )
 
 type User struct {
@@ -29,26 +30,59 @@ const (
 )
 
 type Profile struct {
-	UserID          int64      `json:"user_id"`
-	DisplayName     string     `json:"display_name"`
-	Bio             string     `json:"bio"`
-	CountryCode     string     `json:"country_code,omitempty"`
-	AvatarObjectKey string     `json:"-"`
-	BannerObjectKey string     `json:"-"`
-	BannerPreset    string     `json:"banner_preset"`
-	AccentColor     string     `json:"accent_color"`
-	Visibility      Visibility `json:"visibility"`
-	JoinedAt        time.Time  `json:"joined_at"`
-	UpdatedAt       time.Time  `json:"updated_at"`
+	UserID              int64      `json:"user_id"`
+	DisplayName         string     `json:"display_name"`
+	Bio                 string     `json:"bio"`
+	CountryCode         string     `json:"country_code,omitempty"`
+	AvatarObjectKey     string     `json:"-"`
+	BannerObjectKey     string     `json:"-"`
+	BannerPreset        string     `json:"banner_preset"`
+	AccentColor         string     `json:"accent_color"`
+	Visibility          Visibility `json:"visibility"`
+	AllowFriendRequests bool       `json:"allow_friend_requests"`
+	JoinedAt            time.Time  `json:"joined_at"`
+	UpdatedAt           time.Time  `json:"updated_at"`
 }
 
 type SettingsUpdate struct {
-	DisplayName  string
-	Bio          string
-	CountryCode  string
-	AccentColor  string
-	BannerPreset string
-	Visibility   Visibility
+	DisplayName         string
+	Bio                 string
+	CountryCode         string
+	AccentColor         string
+	BannerPreset        string
+	Visibility          Visibility
+	AllowFriendRequests bool
+}
+
+type AccountUpdate struct {
+	Email        string
+	PasswordHash string
+}
+
+type Ranking struct {
+	Rank         int64 `json:"rank"`
+	ScoreSeconds int64 `json:"score_seconds"`
+	WorkSeconds  int64 `json:"work_seconds"`
+	PlaySeconds  int64 `json:"play_seconds"`
+}
+
+type LeaderboardEntry struct {
+	UserID       int64      `json:"user_id"`
+	DisplayName  string     `json:"display_name"`
+	AccentColor  string     `json:"accent_color"`
+	Visibility   Visibility `json:"visibility"`
+	Rank         int64      `json:"rank"`
+	WorkSeconds  int64      `json:"work_seconds"`
+	PlaySeconds  int64      `json:"play_seconds"`
+	TotalSeconds int64      `json:"total_seconds"`
+}
+
+type LeaderboardPage struct {
+	Entries    []LeaderboardEntry `json:"entries"`
+	Page       int                `json:"page"`
+	PageSize   int                `json:"page_size"`
+	TotalUsers int64              `json:"total_users"`
+	TotalPages int                `json:"total_pages"`
 }
 
 type TimeBankState struct {
@@ -100,15 +134,16 @@ type TimeBankStats struct {
 }
 
 type Friend struct {
-	UserID         int64     `json:"user_id"`
-	DisplayName    string    `json:"display_name"`
-	AccentColor    string    `json:"accent_color"`
-	BannerPreset   string    `json:"banner_preset"`
-	IsDemo         bool      `json:"is_demo"`
-	Relationship   string    `json:"relationship"`
-	BalanceSeconds int64     `json:"balance_seconds"`
-	Mode           string    `json:"mode"`
-	AnchorAt       time.Time `json:"anchor_at"`
+	UserID              int64     `json:"user_id"`
+	DisplayName         string    `json:"display_name"`
+	AccentColor         string    `json:"accent_color"`
+	BannerPreset        string    `json:"banner_preset"`
+	IsDemo              bool      `json:"is_demo"`
+	Relationship        string    `json:"relationship"`
+	BalanceSeconds      int64     `json:"balance_seconds"`
+	Mode                string    `json:"mode"`
+	AnchorAt            time.Time `json:"anchor_at"`
+	AllowFriendRequests bool      `json:"allow_friend_requests"`
 }
 
 type Store interface {
@@ -117,6 +152,9 @@ type Store interface {
 	ByID(ctx context.Context, id int64) (User, error)
 	ProfileByID(ctx context.Context, id int64) (Profile, error)
 	UpdateSettings(ctx context.Context, id int64, update SettingsUpdate) (Profile, error)
+	UpdateAccount(ctx context.Context, id int64, update AccountUpdate) (User, error)
+	Ranking(ctx context.Context, id int64) (Ranking, error)
+	Leaderboard(ctx context.Context, metric string, page, pageSize int) (LeaderboardPage, error)
 	TimeBank(ctx context.Context, id int64) (TimeBankState, error)
 	ApplyTimeBankAction(ctx context.Context, id int64, action string) (TimeBankState, error)
 	TimeBankStats(ctx context.Context, id int64) (TimeBankStats, error)

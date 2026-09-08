@@ -22,6 +22,7 @@
         if (person.relationship === 'friend') return `<button class="button" disabled aria-label="Already friends with ${escapeHTML(person.display_name)}">✓ Friends</button><button class="button friend-remove" data-action="delete">Remove</button>`;
         if (person.relationship === 'incoming') return '<button class="button primary" data-action="accept">Accept request</button><button class="button friend-remove" data-action="delete">Decline</button>';
         if (person.relationship === 'outgoing') return '<button class="button" disabled>Request sent</button><button class="button friend-remove" data-action="delete">Cancel</button>';
+        if (!person.allow_friend_requests) return '<button class="button" disabled title="This user is not accepting requests">Requests off</button>';
         return '<button class="button" data-action="add" title="Send friend request">＋ Add friend</button>';
     }
 

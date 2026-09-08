@@ -116,6 +116,10 @@ func (h *AuthHandler) FriendAction(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if len(parts) == 1 && r.Method == http.MethodPost {
+		if id == otherID {
+			writeError(w, http.StatusBadRequest, "you cannot add yourself")
+			return
+		}
 		err = h.users.RequestFriend(r.Context(), id, otherID)
 		if errors.Is(err, user.ErrNotFound) {
 			writeError(w, http.StatusNotFound, "user not found")
@@ -126,7 +130,7 @@ func (h *AuthHandler) FriendAction(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if errors.Is(err, user.ErrForbidden) {
-			writeError(w, http.StatusBadRequest, "you cannot add yourself")
+			writeError(w, http.StatusForbidden, "this user is not accepting friend requests")
 			return
 		}
 		if err != nil {

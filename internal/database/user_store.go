@@ -59,6 +59,13 @@ func (s *UserStore) Create(ctx context.Context, email, passwordHash string, init
 			return user.User{}, fmt.Errorf("import time bank session: %w", err)
 		}
 	}
+	if _, err := tx.Exec(ctx, `INSERT INTO leaderboard_stats (user_id, work_seconds, play_seconds)
+		SELECT $1,
+			COALESCE(SUM(duration_seconds) FILTER (WHERE mode='working'), 0),
+			COALESCE(SUM(duration_seconds) FILTER (WHERE mode='playing'), 0)
+		FROM time_bank_sessions WHERE user_id=$1`, value.ID); err != nil {
+		return user.User{}, fmt.Errorf("create leaderboard stats: %w", err)
+	}
 	if _, err := tx.Exec(ctx, `INSERT INTO friendships (user_id, friend_id, requested_by, status)
 		SELECT LEAST($1, id), GREATEST($1, id), id, 'accepted' FROM users
 		WHERE is_demo = TRUE AND id <> $1 ON CONFLICT (user_id, friend_id) DO NOTHING`, value.ID); err != nil {
@@ -111,6 +118,13 @@ func (s *UserStore) ApplyTimeBankAction(ctx context.Context, id int64, action st
 			id, state.Mode, state.AnchorAt, now, elapsed); err != nil {
 			return user.TimeBankState{}, fmt.Errorf("record time bank session: %w", err)
 		}
+		column := "play_seconds"
+		if state.Mode == "working" {
+			column = "work_seconds"
+		}
+		if _, err := tx.Exec(ctx, `UPDATE leaderboard_stats SET `+column+`=`+column+`+$2, updated_at=$3 WHERE user_id=$1`, id, elapsed, now); err != nil {
+			return user.TimeBankState{}, fmt.Errorf("update leaderboard stats: %w", err)
+		}
 	}
 	switch action {
 	case "work", "play":
@@ -135,6 +149,12 @@ func (s *UserStore) ApplyTimeBankAction(ctx context.Context, id int64, action st
 		}
 		if state.ActivityMode == "playing" {
 			state.BalanceSeconds += state.ActivityElapsedSeconds
+		}
+		if _, err := tx.Exec(ctx, `UPDATE leaderboard_stats SET
+			work_seconds=COALESCE((SELECT SUM(duration_seconds) FROM time_bank_sessions WHERE user_id=$1 AND mode='working'), 0),
+			play_seconds=COALESCE((SELECT SUM(duration_seconds) FROM time_bank_sessions WHERE user_id=$1 AND mode='playing'), 0),
+			updated_at=$2 WHERE user_id=$1`, id, now); err != nil {
+			return user.TimeBankState{}, fmt.Errorf("recalculate leaderboard stats: %w", err)
 		}
 		state.Mode, state.ActivityMode, state.ActivityElapsedSeconds = "idle", "", 0
 		state.ActivityStartedAt = time.Time{}
@@ -182,6 +202,12 @@ func (s *UserStore) StopAllTimeBanks(ctx context.Context) error {
 	WHERE state.user_id = running.user_id`
 	if _, err := s.pool.Exec(ctx, query); err != nil {
 		return fmt.Errorf("stop all time banks: %w", err)
+	}
+	if _, err := s.pool.Exec(ctx, `UPDATE leaderboard_stats AS ranking SET
+		work_seconds=COALESCE((SELECT SUM(duration_seconds) FROM time_bank_sessions WHERE user_id=ranking.user_id AND mode='working'), 0),
+		play_seconds=COALESCE((SELECT SUM(duration_seconds) FROM time_bank_sessions WHERE user_id=ranking.user_id AND mode='playing'), 0),
+		updated_at=CURRENT_TIMESTAMP`); err != nil {
+		return fmt.Errorf("refresh leaderboard stats: %w", err)
 	}
 	return nil
 }
@@ -325,7 +351,8 @@ func (s *UserStore) Friends(ctx context.Context, id int64, search string) ([]use
 				WHEN state.mode = 'playing' THEN -GREATEST(0, FLOOR(EXTRACT(EPOCH FROM (CURRENT_TIMESTAMP - state.anchor_at))))::BIGINT
 				ELSE 0 END
 			ELSE 0 END,
-		CASE WHEN relation.status = 'accepted' THEN state.mode ELSE 'idle' END, CURRENT_TIMESTAMP
+		CASE WHEN relation.status = 'accepted' THEN state.mode ELSE 'idle' END, CURRENT_TIMESTAMP,
+		settings.allow_friend_requests
 	FROM users u
 	JOIN user_settings settings ON settings.user_id = u.id
 	JOIN time_bank_states state ON state.user_id = u.id
@@ -350,7 +377,7 @@ func (s *UserStore) Friends(ctx context.Context, id int64, search string) ([]use
 	for rows.Next() {
 		var friend user.Friend
 		if err := rows.Scan(&friend.UserID, &friend.DisplayName, &friend.AccentColor, &friend.BannerPreset,
-			&friend.IsDemo, &friend.Relationship, &friend.BalanceSeconds, &friend.Mode, &friend.AnchorAt); err != nil {
+			&friend.IsDemo, &friend.Relationship, &friend.BalanceSeconds, &friend.Mode, &friend.AnchorAt, &friend.AllowFriendRequests); err != nil {
 			return nil, fmt.Errorf("scan friend: %w", err)
 		}
 		friends = append(friends, friend)
@@ -375,7 +402,8 @@ func (s *UserStore) RequestFriend(ctx context.Context, requesterID, addresseeID 
 	firstID, secondID := orderedPair(requesterID, addresseeID)
 	command, err := s.pool.Exec(ctx, `INSERT INTO friendships (user_id, friend_id, requested_by, status)
 		SELECT $1, $2, $3, CASE WHEN is_demo THEN 'accepted' ELSE 'pending' END
-		FROM users WHERE id=$4
+		FROM users JOIN user_settings ON user_settings.user_id=users.id
+		WHERE users.id=$4 AND (users.is_demo OR user_settings.allow_friend_requests)
 		ON CONFLICT (user_id, friend_id) DO NOTHING`, firstID, secondID, requesterID, addresseeID)
 	if err != nil {
 		return fmt.Errorf("request friend: %w", err)
@@ -387,6 +415,13 @@ func (s *UserStore) RequestFriend(ctx context.Context, requesterID, addresseeID 
 		}
 		if !exists {
 			return user.ErrNotFound
+		}
+		var allowed bool
+		if err := s.pool.QueryRow(ctx, `SELECT is_demo OR allow_friend_requests FROM users JOIN user_settings ON user_settings.user_id=users.id WHERE users.id=$1`, addresseeID).Scan(&allowed); err != nil {
+			return fmt.Errorf("check friend permission: %w", err)
+		}
+		if !allowed {
+			return user.ErrForbidden
 		}
 		return user.ErrConflict
 	}
@@ -457,7 +492,7 @@ func (s *UserStore) ByEmail(ctx context.Context, email string) (user.User, error
 func (s *UserStore) ProfileByID(ctx context.Context, id int64) (user.Profile, error) {
 	const query = `SELECT u.id, s.display_name, s.bio, COALESCE(s.country_code, ''),
 		COALESCE(s.avatar_object_key, ''), COALESCE(s.banner_object_key, ''),
-		s.banner_preset, s.accent_color, s.profile_visibility,
+		s.banner_preset, s.accent_color, s.profile_visibility, s.allow_friend_requests,
 		u.created_at, s.updated_at
 		FROM users u JOIN user_settings s ON s.user_id = u.id WHERE u.id = $1`
 	return s.queryProfile(ctx, query, id)
@@ -466,13 +501,97 @@ func (s *UserStore) ProfileByID(ctx context.Context, id int64) (user.Profile, er
 func (s *UserStore) UpdateSettings(ctx context.Context, id int64, update user.SettingsUpdate) (user.Profile, error) {
 	const query = `UPDATE user_settings SET display_name = $2, bio = $3,
 		country_code = NULLIF($4, ''), accent_color = $5, profile_visibility = $6,
-		banner_preset = $7,
+		banner_preset = $7, allow_friend_requests = $8,
 		updated_at = NOW() WHERE user_id = $1
 		RETURNING user_id, display_name, bio, COALESCE(country_code, ''),
 		COALESCE(avatar_object_key, ''), COALESCE(banner_object_key, ''),
-		banner_preset, accent_color, profile_visibility,
+		banner_preset, accent_color, profile_visibility, allow_friend_requests,
 		(SELECT created_at FROM users WHERE id = $1), updated_at`
-	return s.queryProfile(ctx, query, id, update.DisplayName, update.Bio, update.CountryCode, update.AccentColor, update.Visibility, update.BannerPreset)
+	profile, err := s.queryProfile(ctx, query, id, update.DisplayName, update.Bio, update.CountryCode, update.AccentColor, update.Visibility, update.BannerPreset, update.AllowFriendRequests)
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) && pgErr.Code == "23505" {
+		return user.Profile{}, user.ErrDisplayNameExists
+	}
+	return profile, err
+}
+
+func (s *UserStore) UpdateAccount(ctx context.Context, id int64, update user.AccountUpdate) (user.User, error) {
+	const query = `UPDATE users SET email=$2,
+		password_hash=COALESCE(NULLIF($3, ''), password_hash)
+		WHERE id=$1 RETURNING id, email, password_hash, created_at`
+	var value user.User
+	err := s.pool.QueryRow(ctx, query, id, update.Email, update.PasswordHash).Scan(
+		&value.ID, &value.Email, &value.PasswordHash, &value.CreatedAt,
+	)
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) && pgErr.Code == "23505" {
+		return user.User{}, user.ErrEmailExists
+	}
+	if errors.Is(err, pgx.ErrNoRows) {
+		return user.User{}, user.ErrNotFound
+	}
+	if err != nil {
+		return user.User{}, fmt.Errorf("update account: %w", err)
+	}
+	return value, nil
+}
+
+func (s *UserStore) Ranking(ctx context.Context, id int64) (user.Ranking, error) {
+	const query = `SELECT rank, work_seconds-play_seconds, work_seconds, play_seconds FROM (
+		SELECT user_id, work_seconds, play_seconds,
+			RANK() OVER (ORDER BY work_seconds-play_seconds DESC) AS rank
+		FROM leaderboard_stats
+	) ranked WHERE user_id=$1`
+	var value user.Ranking
+	err := s.pool.QueryRow(ctx, query, id).Scan(&value.Rank, &value.ScoreSeconds, &value.WorkSeconds, &value.PlaySeconds)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return user.Ranking{}, user.ErrNotFound
+	}
+	if err != nil {
+		return user.Ranking{}, fmt.Errorf("query ranking: %w", err)
+	}
+	return value, nil
+}
+
+func (s *UserStore) Leaderboard(ctx context.Context, metric string, page, pageSize int) (user.LeaderboardPage, error) {
+	expression := "work_seconds-play_seconds"
+	if metric == "work" {
+		expression = "work_seconds"
+	} else if metric == "play" {
+		expression = "play_seconds"
+	}
+	query := `SELECT user_id, display_name, accent_color, profile_visibility, rank,
+		work_seconds, play_seconds, work_seconds-play_seconds
+		FROM (
+			SELECT ranking.user_id, settings.display_name, settings.accent_color, settings.profile_visibility,
+				ranking.work_seconds, ranking.play_seconds,
+				RANK() OVER (ORDER BY ` + expression + ` DESC) AS rank
+			FROM leaderboard_stats ranking
+			JOIN user_settings settings ON settings.user_id=ranking.user_id
+		) ranked
+		ORDER BY ` + expression + ` DESC, user_id ASC LIMIT $1 OFFSET $2`
+	result := user.LeaderboardPage{Entries: make([]user.LeaderboardEntry, 0), Page: page, PageSize: pageSize}
+	if err := s.pool.QueryRow(ctx, `SELECT COUNT(*) FROM leaderboard_stats`).Scan(&result.TotalUsers); err != nil {
+		return user.LeaderboardPage{}, fmt.Errorf("count leaderboard: %w", err)
+	}
+	rows, err := s.pool.Query(ctx, query, pageSize, (page-1)*pageSize)
+	if err != nil {
+		return user.LeaderboardPage{}, fmt.Errorf("query leaderboard: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var entry user.LeaderboardEntry
+		if err := rows.Scan(&entry.UserID, &entry.DisplayName, &entry.AccentColor, &entry.Visibility,
+			&entry.Rank, &entry.WorkSeconds, &entry.PlaySeconds, &entry.TotalSeconds); err != nil {
+			return user.LeaderboardPage{}, fmt.Errorf("scan leaderboard: %w", err)
+		}
+		result.Entries = append(result.Entries, entry)
+	}
+	if err := rows.Err(); err != nil {
+		return user.LeaderboardPage{}, fmt.Errorf("read leaderboard: %w", err)
+	}
+	result.TotalPages = int((result.TotalUsers + int64(pageSize) - 1) / int64(pageSize))
+	return result, nil
 }
 
 func (s *UserStore) queryProfile(ctx context.Context, query string, arguments ...any) (user.Profile, error) {
@@ -481,6 +600,7 @@ func (s *UserStore) queryProfile(ctx context.Context, query string, arguments ..
 		&profile.UserID, &profile.DisplayName, &profile.Bio, &profile.CountryCode,
 		&profile.AvatarObjectKey, &profile.BannerObjectKey, &profile.BannerPreset,
 		&profile.AccentColor, &profile.Visibility,
+		&profile.AllowFriendRequests,
 		&profile.JoinedAt, &profile.UpdatedAt,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
