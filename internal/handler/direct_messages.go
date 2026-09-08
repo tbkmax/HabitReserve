@@ -103,7 +103,7 @@ func (h *AuthHandler) DirectMessages(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusInternalServerError, "could not load messages")
 			return
 		}
-		writeJSON(w, http.StatusOK, map[string]any{"messages": messages, "person": profile, "can_message": allowed})
+		writeJSON(w, http.StatusOK, map[string]any{"messages": messages, "person": profile, "can_message": allowed, "current_user_id": id})
 		return
 	}
 	if len(parts) == 1 && r.Method == http.MethodPost {
@@ -166,6 +166,7 @@ func (h *AuthHandler) DirectMessageEvents(w http.ResponseWriter, r *http.Request
 	defer unsubscribe()
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("Cache-Control", "no-cache, no-transform")
+	w.Header().Set("Connection", "keep-alive")
 	w.Header().Set("X-Accel-Buffering", "no")
 	controller := http.NewResponseController(w)
 	_ = controller.SetWriteDeadline(time.Time{})

@@ -765,7 +765,7 @@ func TestDirectMessagesRespectRecipientVisibilityAndTrackReads(t *testing.T) {
 		t.Fatalf("read status=%d body=%s", response.Code, response.Body.String())
 	}
 	response = requestJSON(t, mux, http.MethodGet, "/api/dms/2", nil, firstToken)
-	if response.Code != http.StatusOK || !bytes.Contains(response.Body.Bytes(), []byte(`"read_at"`)) {
+	if response.Code != http.StatusOK || !bytes.Contains(response.Body.Bytes(), []byte(`"read_at"`)) || !bytes.Contains(response.Body.Bytes(), []byte(`"current_user_id":1`)) {
 		t.Fatalf("history missing receipt: status=%d body=%s", response.Code, response.Body.String())
 	}
 
@@ -780,6 +780,52 @@ func TestDirectMessagesRespectRecipientVisibilityAndTrackReads(t *testing.T) {
 	response = requestJSON(t, mux, http.MethodGet, "/api/dms/2", nil, firstToken)
 	if response.Code != http.StatusOK || !bytes.Contains(response.Body.Bytes(), []byte("Hello there")) {
 		t.Fatalf("existing history unavailable: status=%d body=%s", response.Code, response.Body.String())
+	}
+}
+
+func TestDirectMessageEventStreamDeliversTyping(t *testing.T) {
+	mux := authMux()
+	register := func(email string) string {
+		credentials := map[string]string{"email": email, "password": "correct horse", "password_confirmation": "correct horse"}
+		requestJSON(t, mux, http.MethodPost, "/api/register", credentials, "")
+		response := requestJSON(t, mux, http.MethodPost, "/api/login", map[string]string{"email": email, "password": "correct horse"}, "")
+		var result struct {
+			Token string `json:"token"`
+		}
+		if err := json.Unmarshal(response.Body.Bytes(), &result); err != nil {
+			t.Fatal(err)
+		}
+		return result.Token
+	}
+	senderToken := register("typing-sender@example.com")
+	recipientToken := register("typing-recipient@example.com")
+	ctx, cancel := context.WithCancel(context.Background())
+	request := httptest.NewRequest(http.MethodGet, "/api/dm-events", nil).WithContext(ctx)
+	request.Header.Set("Authorization", "Bearer "+recipientToken)
+	recorder := &streamRecorder{ResponseRecorder: httptest.NewRecorder(), flushed: make(chan struct{}, 1)}
+	done := make(chan struct{})
+	go func() { mux.ServeHTTP(recorder, request); close(done) }()
+	select {
+	case <-recorder.flushed:
+	case <-time.After(time.Second):
+		cancel()
+		t.Fatal("DM stream did not connect")
+	}
+	response := requestJSON(t, mux, http.MethodPost, "/api/dms/2/typing", nil, senderToken)
+	if response.Code != http.StatusNoContent {
+		cancel()
+		t.Fatalf("typing status=%d body=%s", response.Code, response.Body.String())
+	}
+	select {
+	case <-recorder.flushed:
+	case <-time.After(time.Second):
+		cancel()
+		t.Fatal("typing event was not delivered")
+	}
+	cancel()
+	<-done
+	if !bytes.Contains(recorder.Body.Bytes(), []byte(`"type":"typing","from_id":1`)) {
+		t.Fatalf("typing event missing: %s", recorder.Body.String())
 	}
 }
 
