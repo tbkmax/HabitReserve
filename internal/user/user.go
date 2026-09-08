@@ -134,17 +134,37 @@ type TimeBankStats struct {
 }
 
 type Friend struct {
-	UserID              int64     `json:"user_id"`
-	Rank                int64     `json:"rank"`
-	DisplayName         string    `json:"display_name"`
-	AccentColor         string    `json:"accent_color"`
-	BannerPreset        string    `json:"banner_preset"`
-	IsDemo              bool      `json:"is_demo"`
-	Relationship        string    `json:"relationship"`
-	BalanceSeconds      int64     `json:"balance_seconds"`
-	Mode                string    `json:"mode"`
-	AnchorAt            time.Time `json:"anchor_at"`
-	AllowFriendRequests bool      `json:"allow_friend_requests"`
+	UserID              int64      `json:"user_id"`
+	Rank                int64      `json:"rank"`
+	DisplayName         string     `json:"display_name"`
+	AccentColor         string     `json:"accent_color"`
+	BannerPreset        string     `json:"banner_preset"`
+	IsDemo              bool       `json:"is_demo"`
+	Relationship        string     `json:"relationship"`
+	BalanceSeconds      int64      `json:"balance_seconds"`
+	Mode                string     `json:"mode"`
+	AnchorAt            time.Time  `json:"anchor_at"`
+	AllowFriendRequests bool       `json:"allow_friend_requests"`
+	Visibility          Visibility `json:"visibility"`
+}
+
+type DMConversation struct {
+	UserID        int64      `json:"user_id"`
+	DisplayName   string     `json:"display_name"`
+	AccentColor   string     `json:"accent_color"`
+	Visibility    Visibility `json:"visibility"`
+	LastMessage   string     `json:"last_message"`
+	LastMessageAt time.Time  `json:"last_message_at"`
+	UnreadCount   int64      `json:"unread_count"`
+}
+
+type DirectMessage struct {
+	ID          int64      `json:"id"`
+	SenderID    int64      `json:"sender_id"`
+	RecipientID int64      `json:"recipient_id"`
+	Body        string     `json:"body"`
+	CreatedAt   time.Time  `json:"created_at"`
+	ReadAt      *time.Time `json:"read_at,omitempty"`
 }
 
 type Store interface {
@@ -165,5 +185,10 @@ type Store interface {
 	DeleteFriend(ctx context.Context, id, otherID int64) error
 	FriendIDs(ctx context.Context, id int64) ([]int64, error)
 	AreFriends(ctx context.Context, firstID, secondID int64) (bool, error)
+	CanDirectMessage(ctx context.Context, senderID, recipientID int64) (bool, error)
+	DMConversations(ctx context.Context, id int64) ([]DMConversation, error)
+	DirectMessages(ctx context.Context, id, otherID int64, beforeID int64, limit int) ([]DirectMessage, error)
+	CreateDirectMessage(ctx context.Context, senderID, recipientID int64, body string) (DirectMessage, error)
+	MarkDirectMessagesRead(ctx context.Context, recipientID, senderID int64) error
 	StopAllTimeBanks(ctx context.Context) error
 }

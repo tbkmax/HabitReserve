@@ -21,6 +21,7 @@ type memoryUsers struct {
 	profiles    map[int64]user.Profile
 	timeBanks   map[int64]user.TimeBankState
 	friendships map[[2]int64]memoryFriendship
+	messages    []user.DirectMessage
 }
 
 type memoryFriendship struct {
@@ -113,7 +114,7 @@ func (m *memoryUsers) Friends(_ context.Context, id int64, query string) ([]user
 			status = "incoming"
 		}
 		state := m.timeBanks[otherID]
-		values = append(values, user.Friend{UserID: otherID, Rank: 1, DisplayName: profile.DisplayName, AccentColor: profile.AccentColor, Relationship: status, BalanceSeconds: state.BalanceSeconds, Mode: state.Mode, AnchorAt: state.AnchorAt, AllowFriendRequests: profile.AllowFriendRequests})
+		values = append(values, user.Friend{UserID: otherID, Rank: 1, DisplayName: profile.DisplayName, AccentColor: profile.AccentColor, Relationship: status, BalanceSeconds: state.BalanceSeconds, Mode: state.Mode, AnchorAt: state.AnchorAt, AllowFriendRequests: profile.AllowFriendRequests, Visibility: profile.Visibility})
 	}
 	return values, nil
 }
@@ -174,6 +175,52 @@ func (m *memoryUsers) FriendIDs(_ context.Context, id int64) ([]int64, error) {
 func (m *memoryUsers) AreFriends(_ context.Context, firstID, secondID int64) (bool, error) {
 	relation, ok := m.friendships[memoryPair(firstID, secondID)]
 	return ok && relation.accepted, nil
+}
+
+func (m *memoryUsers) CanDirectMessage(_ context.Context, senderID, recipientID int64) (bool, error) {
+	profile, ok := m.profiles[recipientID]
+	if !ok {
+		return false, user.ErrNotFound
+	}
+	friends, _ := m.AreFriends(context.Background(), senderID, recipientID)
+	return senderID != recipientID && (profile.Visibility == user.VisibilityPublic || profile.Visibility == user.VisibilityFriendsOnly && friends), nil
+}
+
+func (m *memoryUsers) DMConversations(_ context.Context, id int64) ([]user.DMConversation, error) {
+	return []user.DMConversation{}, nil
+}
+
+func (m *memoryUsers) DirectMessages(_ context.Context, id, otherID int64, _ int64, _ int) ([]user.DirectMessage, error) {
+	values := make([]user.DirectMessage, 0)
+	for _, message := range m.messages {
+		if message.SenderID == id && message.RecipientID == otherID || message.SenderID == otherID && message.RecipientID == id {
+			values = append(values, message)
+		}
+	}
+	return values, nil
+}
+
+func (m *memoryUsers) CreateDirectMessage(ctx context.Context, senderID, recipientID int64, body string) (user.DirectMessage, error) {
+	allowed, err := m.CanDirectMessage(ctx, senderID, recipientID)
+	if err != nil {
+		return user.DirectMessage{}, err
+	}
+	if !allowed {
+		return user.DirectMessage{}, user.ErrForbidden
+	}
+	message := user.DirectMessage{ID: int64(len(m.messages) + 1), SenderID: senderID, RecipientID: recipientID, Body: body, CreatedAt: time.Now().UTC()}
+	m.messages = append(m.messages, message)
+	return message, nil
+}
+
+func (m *memoryUsers) MarkDirectMessagesRead(_ context.Context, recipientID, senderID int64) error {
+	now := time.Now().UTC()
+	for index := range m.messages {
+		if m.messages[index].RecipientID == recipientID && m.messages[index].SenderID == senderID {
+			m.messages[index].ReadAt = &now
+		}
+	}
+	return nil
 }
 
 func (m *memoryUsers) StopAllTimeBanks(_ context.Context) error {
@@ -687,6 +734,52 @@ func TestProfileSettingsAndPrivacy(t *testing.T) {
 	response = requestJSON(t, mux, http.MethodGet, "/api/profiles/1", nil, login.Token)
 	if response.Code != http.StatusOK || !bytes.Contains(response.Body.Bytes(), []byte("Clocksmith")) {
 		t.Fatalf("owner profile status = %d; body=%s", response.Code, response.Body.String())
+	}
+}
+
+func TestDirectMessagesRespectRecipientVisibilityAndTrackReads(t *testing.T) {
+	mux := authMux()
+	register := func(email string) string {
+		credentials := map[string]string{"email": email, "password": "correct horse", "password_confirmation": "correct horse"}
+		if response := requestJSON(t, mux, http.MethodPost, "/api/register", credentials, ""); response.Code != http.StatusCreated {
+			t.Fatalf("register %s: %d %s", email, response.Code, response.Body.String())
+		}
+		response := requestJSON(t, mux, http.MethodPost, "/api/login", map[string]string{"email": email, "password": "correct horse"}, "")
+		var result struct {
+			Token string `json:"token"`
+		}
+		if err := json.Unmarshal(response.Body.Bytes(), &result); err != nil {
+			t.Fatal(err)
+		}
+		return result.Token
+	}
+	firstToken := register("sender@example.com")
+	secondToken := register("recipient@example.com")
+
+	response := requestJSON(t, mux, http.MethodPost, "/api/dms/2", map[string]string{"body": "Hello there"}, firstToken)
+	if response.Code != http.StatusCreated {
+		t.Fatalf("public DM status=%d body=%s", response.Code, response.Body.String())
+	}
+	response = requestJSON(t, mux, http.MethodPost, "/api/dms/1/read", nil, secondToken)
+	if response.Code != http.StatusNoContent {
+		t.Fatalf("read status=%d body=%s", response.Code, response.Body.String())
+	}
+	response = requestJSON(t, mux, http.MethodGet, "/api/dms/2", nil, firstToken)
+	if response.Code != http.StatusOK || !bytes.Contains(response.Body.Bytes(), []byte(`"read_at"`)) {
+		t.Fatalf("history missing receipt: status=%d body=%s", response.Code, response.Body.String())
+	}
+
+	privateSettings := map[string]any{"display_name": "Recipient", "bio": "", "country_code": "", "accent_color": "#a0c3ec", "banner_preset": "midnight", "visibility": "private", "allow_friend_requests": true}
+	if response = requestJSON(t, mux, http.MethodPatch, "/api/me/settings", privateSettings, secondToken); response.Code != http.StatusOK {
+		t.Fatalf("private settings status=%d body=%s", response.Code, response.Body.String())
+	}
+	response = requestJSON(t, mux, http.MethodPost, "/api/dms/2", map[string]string{"body": "Blocked"}, firstToken)
+	if response.Code != http.StatusForbidden {
+		t.Fatalf("private DM status=%d, want 403; body=%s", response.Code, response.Body.String())
+	}
+	response = requestJSON(t, mux, http.MethodGet, "/api/dms/2", nil, firstToken)
+	if response.Code != http.StatusOK || !bytes.Contains(response.Body.Bytes(), []byte("Hello there")) {
+		t.Fatalf("existing history unavailable: status=%d body=%s", response.Code, response.Body.String())
 	}
 }
 

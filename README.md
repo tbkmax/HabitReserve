@@ -73,7 +73,6 @@ make exe
 | `GET` | `/` | TimeBank static dashboard | `index.html` |
 | `GET` | `/charts` | TimeBank charts view | `charts.html` |
 | `GET` | `/health` | Health check endpoint | `OK` (Status 200) |
-| `GET` | `/hello` | Greeting demo endpoint | `Hello, World!` (Status 200) |
 
 ---
 

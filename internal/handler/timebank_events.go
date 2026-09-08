@@ -34,6 +34,7 @@ func (h *AuthHandler) CloseEventStreams() {
 	h.timeBankEvents.close()
 	h.friendEvents.close()
 	h.rankingEvents.close()
+	h.dmEvents.close()
 }
 
 func (h *timeBankEventHub) subscribe(userID int64) (<-chan user.TimeBankState, func()) {

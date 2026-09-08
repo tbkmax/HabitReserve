@@ -5,6 +5,17 @@
     let people = [];
     let timer = null;
     let eventSource = null;
+	let dmEvents = null;
+	let activeDM = null;
+	let typingSentAt = 0;
+	let typingTimer = null;
+	const dmBackdrop = document.getElementById('dmBackdrop');
+	const dmMessages = document.getElementById('dmMessages');
+	const dmTitle = document.getElementById('dmTitle');
+	const dmInput = document.getElementById('dmInput');
+	const dmForm = document.getElementById('dmForm');
+	const dmError = document.getElementById('dmError');
+	const dmTyping = document.getElementById('dmTyping');
 
     function formatTime(value) {
         const negative = value < 0;
@@ -19,11 +30,13 @@
     }
 
     function actionMarkup(person) {
-        if (person.relationship === 'friend') return `<button class="button" disabled aria-label="Already friends with ${escapeHTML(person.display_name)}">✓ Friends</button><button class="button friend-remove" data-action="delete">Remove</button>`;
-        if (person.relationship === 'incoming') return '<button class="button primary" data-action="accept">Accept request</button><button class="button friend-remove" data-action="delete">Decline</button>';
-        if (person.relationship === 'outgoing') return '<button class="button" disabled>Request sent</button><button class="button friend-remove" data-action="delete">Cancel</button>';
-        if (!person.allow_friend_requests) return '<button class="button" disabled title="This user is not accepting requests">Requests off</button>';
-        return '<button class="button" data-action="add" title="Send friend request">＋ Add friend</button>';
+		const canMessage = person.visibility === 'public' || (person.visibility === 'friends_only' && person.relationship === 'friend');
+		const message = canMessage ? '<button class="button" data-action="message">Message</button>' : '';
+		if (person.relationship === 'friend') return `${message}<button class="button" disabled aria-label="Already friends with ${escapeHTML(person.display_name)}">✓ Friends</button><button class="button friend-remove" data-action="delete">Remove</button>`;
+		if (person.relationship === 'incoming') return `${message}<button class="button primary" data-action="accept">Accept request</button><button class="button friend-remove" data-action="delete">Decline</button>`;
+		if (person.relationship === 'outgoing') return `${message}<button class="button" disabled>Request sent</button><button class="button friend-remove" data-action="delete">Cancel</button>`;
+		if (!person.allow_friend_requests) return `${message}<button class="button" disabled title="This user is not accepting requests">Requests off</button>`;
+		return `${message}<button class="button" data-action="add" title="Send friend request">＋ Add friend</button>`;
     }
 
     function render() {
@@ -56,6 +69,7 @@
     }
 
     async function act(userID, action) {
+		if (action === 'message') { openDM(userID); return; }
         const path = action === 'accept' ? `/api/friends/${userID}/accept` : `/api/friends/${userID}`;
         const method = action === 'delete' ? 'DELETE' : 'POST';
         try {
@@ -92,7 +106,59 @@
         });
     }
 
+	function messageTime(value) {
+		return new Intl.DateTimeFormat([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }).format(new Date(value));
+	}
+
+	function renderMessages(messages) {
+		if (!messages.length) { dmMessages.innerHTML = '<p class="dm-empty">No messages yet. Say hello.</p>'; return; }
+		let previous = null;
+		dmMessages.innerHTML = messages.map(message => {
+			const outgoing = Number(message.recipient_id) === Number(activeDM);
+			const separated = !previous || new Date(message.created_at) - new Date(previous.created_at) > 5 * 60 * 1000;
+			previous = message;
+			return `${separated ? `<div class="dm-timestamp">${escapeHTML(messageTime(message.created_at))}</div>` : ''}<div class="dm-row ${outgoing ? 'outgoing' : 'incoming'}"><div class="dm-bubble">${escapeHTML(message.body)}</div>${outgoing ? `<span class="dm-read">${message.read_at ? 'Read' : 'Sent'}</span>` : ''}</div>`;
+		}).join('');
+		dmMessages.scrollTop = dmMessages.scrollHeight;
+	}
+
+	async function openDM(userID) {
+		activeDM = Number(userID); dmError.textContent = ''; dmTyping.textContent = ''; dmBackdrop.hidden = false; document.body.classList.add('dm-open');
+		try {
+			const response = await window.TimeBankAuth.api(`/api/dms/${activeDM}`); const result = await response.json();
+			if (!response.ok) throw new Error(result.error || 'Could not open conversation.');
+			dmTitle.textContent = result.person.display_name; renderMessages(result.messages || []);
+			dmInput.disabled = !result.can_message; dmForm.querySelector('button').disabled = !result.can_message;
+			dmInput.placeholder = result.can_message ? 'Write a message' : 'This person’s privacy setting does not allow messages';
+			await window.TimeBankAuth.api(`/api/dms/${activeDM}/read`, { method: 'POST' }); if (result.can_message) dmInput.focus();
+		} catch (error) { dmError.textContent = error.message; }
+	}
+
+	function closeDM() { activeDM = null; dmBackdrop.hidden = true; document.body.classList.remove('dm-open'); dmTyping.textContent = ''; }
+	document.getElementById('dmClose').addEventListener('click', closeDM);
+	dmBackdrop.addEventListener('click', event => { if (event.target === dmBackdrop) closeDM(); });
+	document.addEventListener('keydown', event => { if (event.key === 'Escape' && activeDM) closeDM(); });
+
+	dmForm.addEventListener('submit', async event => {
+		event.preventDefault(); const body = dmInput.value.trim(); if (!body || !activeDM) return;
+		const button = dmForm.querySelector('button'); button.disabled = true; dmError.textContent = '';
+		try { const response = await window.TimeBankAuth.api(`/api/dms/${activeDM}`, { method: 'POST', body: JSON.stringify({ body }) }); const result = await response.json(); if (!response.ok) throw new Error(result.error || 'Could not send message.'); dmInput.value = ''; }
+		catch (error) { dmError.textContent = error.message; } finally { button.disabled = dmInput.disabled; dmInput.focus(); }
+	});
+	dmInput.addEventListener('keydown', event => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); dmForm.requestSubmit(); } });
+	dmInput.addEventListener('input', () => { const now = Date.now(); if (!activeDM || now - typingSentAt < 1800) return; typingSentAt = now; window.TimeBankAuth.api(`/api/dms/${activeDM}/typing`, { method: 'POST' }).catch(() => {}); });
+
+	function startDMEvents() {
+		if (!('EventSource' in window)) return; dmEvents = new EventSource('/api/dm-events');
+		dmEvents.addEventListener('dm', event => { try {
+			const update = JSON.parse(event.data);
+			if (update.type === 'typing' && Number(update.from_id) === activeDM) { dmTyping.textContent = `${dmTitle.textContent} is typing…`; clearTimeout(typingTimer); typingTimer = setTimeout(() => { dmTyping.textContent = ''; }, 2600); }
+			if (update.type === 'message' && activeDM && (Number(update.message.sender_id) === activeDM || Number(update.message.recipient_id) === activeDM)) { openDM(activeDM); }
+			if (update.type === 'read' && Number(update.from_id) === activeDM) { dmMessages.querySelectorAll('.dm-row.outgoing .dm-read').forEach(label => { label.textContent = 'Read'; }); }
+		} catch (_) {} });
+	}
+
     function escapeHTML(value) { const element = document.createElement('span'); element.textContent = value; return element.innerHTML; }
-    window.addEventListener('pagehide', () => { if (eventSource) eventSource.close(); });
-    load(); startEvents();
+    window.addEventListener('pagehide', () => { if (eventSource) eventSource.close(); if (dmEvents) dmEvents.close(); });
+    load(); startEvents(); startDMEvents();
 })();

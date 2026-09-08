@@ -1,84 +1,3 @@
-Here’s a practical **todo list** for turning your current basic server into a solid, runnable web server (beginner-friendly order):
-
-### 1. Project basics (do these first)
-- [x] Make sure you have a proper `go.mod` (`go mod init app` or your module name)
-- [x] Put the port in a variable / environment variable instead of hard-coding `:8080`
-- [x] Add a simple `README.md` that explains how to run the project
-
-### 2. Make the server more robust
-- [x] Add **graceful shutdown** (so the server stops cleanly when you press Ctrl+C)
-- [x] Add **request timeouts** (`ReadTimeout`, `WriteTimeout`, `IdleTimeout`)
-- [x] Replace `fmt.Println` + `log.Fatal` with better logging (at least `log/slog` which is built-in)
-
-### 3. Better structure & features
-- [x] Add a **health check** endpoint (`/health` → returns `OK`)
-- [x] Add **middleware** (at least a simple request logger + panic recovery)
-- [x] Move configuration into a small `config` package or use environment variables
-- [x] Support serving **static files** (CSS, JS, images) if you need a frontend later
-
-Here’s a clear **todo list** for the **Database + User / Register** part:
-
-#### 3.5.1. Preparation
-- [x] Choose database → **PostgreSQL**
-- [x] Install PostgreSQL (Docker)
-- [x] Create a database (in Docker Compose)
-- [x] Add `DATABASE_URL` to your environment variables / `.env`
-
-#### 3.5.2. Database connection
-- [x] Add a database driver (`github.com/jackc/pgx/v5` or `database/sql` + `lib/pq`)
-- [x] Create a `database` package (or `internal/database`)
-- [x] Write a function to connect to the database
-- [x] Test that the connection works
-- [x] Make the connection close cleanly when the server shuts down
-
-#### 3.5.3. Database schema
-- [x] Create a `users` table (id, email, password_hash, created_at…) (see `doc/users_data_table.md`)
-- [x] Write the SQL migration
-- [x] Run the migration
-
-#### 3.5.4. Password handling
-- [x] Add `golang.org/x/crypto/bcrypt`
-- [x] Write helper functions: `HashPassword()` and `CheckPassword()`
-
-#### 3.5.5. User features (API)
-- [x] `POST /register`
-  - Receive email + password 2 times
-  - Validate input  
-  - Hash password  
-  - Save user to database  
-  - Return success or error
-- [x] `POST /login`
-  - Receive email + password  
-  - Check user exists  
-  - Compare password  
-  - Return a token (start with JWT) or simple success
-- [x] `GET /me` (protected route)
-  - Only works if the user is logged in  
-  - Returns current user info
-
-#### 3.5.6. Authentication middleware
-- [x] Create middleware that checks the token / session
-- [x] Protect routes that need login (example: `/me`)
-
-#### 3.5.7. Basic quality
-- [x] Return proper JSON responses (success + error)
-- [x] Add simple validation (email format, password length…)
-- [x] Write tests for register and login
-- [x] Handle common errors (email already exists, wrong password…)
-
----
-
-### 3.6.1 Build the Time bank to be enough for publish
-- [x] Let time data in same user stay same even user open it in multiple places (stay sync (consider about if it will affect the server performance if a lot of user, and choose best one))
-- [x] if it is new register the local time will directly became the new user's time data, for login just remember to display the correct time data
-- [x] add logout under the settings when click right top's icon with red color (or what color is mentioned in doc/timebank_design.txt)
-
-
-### 4. Real-world readiness
-- [x] Add proper **error responses** (JSON errors for API routes; normal web responses elsewhere)
-- [x] Decide how you want to return data (JSON for `/api/*`, HTML/plain text for web routes)
-- [x] Write a few more tests (happy path + error path)
-- [x] Add a `Makefile` or simple scripts (`make run`, `make test`)
 
 ### 5. Deployment (when you want to put it online)
 - [x] Create a `Dockerfile`
@@ -118,22 +37,44 @@ Here’s a clear **todo list** for the **Database + User / Register** part:
 - [x] write a extremely simple and backend server relate documentation that require to now into doc folder relate to this task
 
 #### 6.4
-- [ ] Remove /hello and documentation relate to it
-- [ ] create a DM system, that will based on user setting of visibility of private/public/friend_only to chat with other user
-- [ ] this chat system should have feature that check user is read or not, and for not continuos conversation should have simple time stamp
-- [ ] have real time typing indication like Discord
-- [ ] This chat should not be a tab, should be a pop up screen when user open it
-- [ ] user can start a chat in friend tab (add a button to start open DM screen)
-- [ ] make sure page follows doc/DESIGN.txt
-- [ ] write a extremely simple and backend server relate documentation that require to now into doc folder relate to this task
+- [x] Remove /hello and documentation relate to it
+- [x] create a DM system, that will based on user setting of visibility of private/public/friend_only to chat with other user
+- [x] this chat system should have feature that check user is read or not, and for not continuos conversation should have simple time stamp
+- [x] have real time typing indication like Discord
+- [x] This chat should not be a tab, should be a pop up screen when user open it
+- [x] user can start a chat in friend tab (add a button to start open DM screen)
+- [x] make sure page follows doc/DESIGN.txt
+- [x] write a extremely simple and backend server relate documentation that require to now into doc folder relate to this task
 
-#### 6.5
+#### 6.5 forum
 - [ ] create a forum tab 
 - [ ] 
+- [ ] write a extremely simple and backend server relate documentation that require to now into doc folder relate to this task
 
-#### 6.6
+#### 6.6 change language
 - [ ] add change language in left of top right's user icon, now only English option
 - [ ] 
+- [ ] write a extremely simple and backend server relate documentation that require to now into doc folder relate to this task
 
-#### 6.7
+#### 6.7 account delete feature
 - [ ] add account delete feature, can be delete in setting page, but in delete process should re-enter the user name as a final verify
+- [ ] what is in production level admin to delete user, making dashboard for it or other?
+- [ ] 
+- [ ] write a extremely simple and backend server relate documentation that require to now into doc folder relate to this task
+
+#### 6.8 username
+- [ ] make register also require to set a username, not like current one which take the user's name in email
+- [ ] 
+- [ ] write a extremely simple and backend server relate documentation that require to now into doc folder relate to this task
+
+#### 6.9 version
+- [ ] add a version (how production level do?) and create a About tab in left down that will show what about this website and version and most what should be in there
+- [ ] and in about also make it a short news like what update in about in each update (also do it in profession way)
+- [ ] but don't start to versioning right now, just make this version 0.0.1 (or other way, just make it as first version that now still creating structure)
+- [ ] 
+- [ ] write a extremely simple and backend server relate documentation that require to now into doc folder relate to this task
+
+#### 6.10 account auto delete
+- [ ] add account auto delete for not active for 1 months, and said this in register page
+- [ ] 
+- [ ] write a extremely simple and backend server relate documentation that require to now into doc folder relate to this task

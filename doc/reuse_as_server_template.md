@@ -119,8 +119,6 @@ TODO.md
 
 `doc/timebank_design.txt` is product-specific and can be removed separately.
 
-The `/hello` example is optional. Delete `internal/handler/hello.go` and
-`hello_test.go` when it is no longer useful.
 
 For Option B, delete only the TimeBank files and migration `000004`. In the
 remaining files, remove:

@@ -34,6 +34,12 @@ Browser -> Logger -> Panic recovery -> Route handler -> PostgreSQL
 | `GET` | `/api/time-bank` | Yes | Get the current timer state |
 | `POST` | `/api/time-bank` | Yes | Send `work`, `play`, `stop`, or `reset_activity` |
 | `GET` | `/api/time-bank/events` | Yes | Receive live timer changes |
+| `GET` | `/api/dms` | Yes | List direct-message conversations |
+| `GET` | `/api/dms/{user_id}` | Yes | Load the latest 50 messages with one user |
+| `POST` | `/api/dms/{user_id}` | Yes | Send a message if that user's visibility permits it |
+| `POST` | `/api/dms/{user_id}/read` | Yes | Mark messages from that user as read |
+| `POST` | `/api/dms/{user_id}/typing` | Yes | Send an ephemeral typing signal |
+| `GET` | `/api/dm-events` | Yes | Receive live message, read, and typing events |
 
 API responses use JSON. API errors have this shape:
 

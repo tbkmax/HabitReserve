@@ -22,6 +22,15 @@ func TestRootServesIndex(t *testing.T) {
 	}
 }
 
+func TestHelloRouteWasRemoved(t *testing.T) {
+	req := httptest.NewRequest(http.MethodGet, "/hello", nil)
+	response := httptest.NewRecorder()
+	handler.NewMux().ServeHTTP(response, req)
+	if response.Code != http.StatusNotFound {
+		t.Fatalf("/hello returned %d, want 404", response.Code)
+	}
+}
+
 func TestChartsPage(t *testing.T) {
 	mux := handler.NewMux()
 

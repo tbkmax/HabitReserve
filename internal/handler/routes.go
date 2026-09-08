@@ -7,7 +7,6 @@ import "net/http"
 func NewMux(authHandlers ...*AuthHandler) *http.ServeMux {
 	mux := http.NewServeMux()
 
-	mux.HandleFunc("/hello", Hello)
 	mux.HandleFunc("/charts", Charts)
 	mux.HandleFunc("/health", Health)
 	mux.HandleFunc("/login", LoginPage)
@@ -30,6 +29,9 @@ func NewMux(authHandlers ...*AuthHandler) *http.ServeMux {
 		mux.Handle("/api/friends", auth.Authenticate(http.HandlerFunc(auth.Friends)))
 		mux.Handle("/api/friends/", auth.Authenticate(http.HandlerFunc(auth.FriendAction)))
 		mux.Handle("/api/friend-events", auth.Authenticate(http.HandlerFunc(auth.FriendEvents)))
+		mux.Handle("/api/dms", auth.Authenticate(http.HandlerFunc(auth.DMConversations)))
+		mux.Handle("/api/dms/", auth.Authenticate(http.HandlerFunc(auth.DirectMessages)))
+		mux.Handle("/api/dm-events", auth.Authenticate(http.HandlerFunc(auth.DirectMessageEvents)))
 		mux.HandleFunc("/api/profiles/", auth.PublicProfile)
 		mux.HandleFunc("/api/leaderboard", auth.Leaderboard)
 		mux.HandleFunc("/api/ranking/events", auth.RankingEvents)
