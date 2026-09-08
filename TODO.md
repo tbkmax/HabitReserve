@@ -134,3 +134,6 @@ Here’s a clear **todo list** for the **Database + User / Register** part:
 #### 6.6
 - [ ] add change language in left of top right's user icon, now only English option
 - [ ] 
+
+#### 6.7
+- [ ] add account delete feature, can be delete in setting page, but in delete process should re-enter the user name as a final verify

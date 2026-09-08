@@ -113,7 +113,7 @@ func (m *memoryUsers) Friends(_ context.Context, id int64, query string) ([]user
 			status = "incoming"
 		}
 		state := m.timeBanks[otherID]
-		values = append(values, user.Friend{UserID: otherID, DisplayName: profile.DisplayName, AccentColor: profile.AccentColor, Relationship: status, BalanceSeconds: state.BalanceSeconds, Mode: state.Mode, AnchorAt: state.AnchorAt, AllowFriendRequests: profile.AllowFriendRequests})
+		values = append(values, user.Friend{UserID: otherID, Rank: 1, DisplayName: profile.DisplayName, AccentColor: profile.AccentColor, Relationship: status, BalanceSeconds: state.BalanceSeconds, Mode: state.Mode, AnchorAt: state.AnchorAt, AllowFriendRequests: profile.AllowFriendRequests})
 	}
 	return values, nil
 }
@@ -450,7 +450,7 @@ func TestFriendRequestAcceptAndDelete(t *testing.T) {
 	request.Header.Set("Authorization", "Bearer "+firstToken)
 	response = httptest.NewRecorder()
 	mux.ServeHTTP(response, request)
-	if response.Code != http.StatusOK || !bytes.Contains(response.Body.Bytes(), []byte(`"relationship":"friend"`)) {
+	if response.Code != http.StatusOK || !bytes.Contains(response.Body.Bytes(), []byte(`"relationship":"friend"`)) || !bytes.Contains(response.Body.Bytes(), []byte(`"rank":1`)) {
 		t.Fatalf("friends status=%d body=%s", response.Code, response.Body.String())
 	}
 

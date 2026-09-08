@@ -135,6 +135,7 @@ type TimeBankStats struct {
 
 type Friend struct {
 	UserID              int64     `json:"user_id"`
+	Rank                int64     `json:"rank"`
 	DisplayName         string    `json:"display_name"`
 	AccentColor         string    `json:"accent_color"`
 	BannerPreset        string    `json:"banner_preset"`

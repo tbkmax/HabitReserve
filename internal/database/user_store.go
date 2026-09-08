@@ -340,7 +340,7 @@ func calculateTimeBankStats(currentBalance int64, sessions []user.TimeBankSessio
 }
 
 func (s *UserStore) Friends(ctx context.Context, id int64, search string) ([]user.Friend, error) {
-	const base = `SELECT u.id, settings.display_name, settings.accent_color, settings.banner_preset,
+	const base = `SELECT u.id, total_ranking.rank, settings.display_name, settings.accent_color, settings.banner_preset,
 		u.is_demo, CASE
 			WHEN relation.status = 'accepted' THEN 'friend'
 			WHEN relation.requested_by = $1 THEN 'outgoing'
@@ -356,6 +356,10 @@ func (s *UserStore) Friends(ctx context.Context, id int64, search string) ([]use
 	FROM users u
 	JOIN user_settings settings ON settings.user_id = u.id
 	JOIN time_bank_states state ON state.user_id = u.id
+	JOIN (
+		SELECT user_id, RANK() OVER (ORDER BY work_seconds-play_seconds DESC) AS rank
+		FROM leaderboard_stats
+	) total_ranking ON total_ranking.user_id = u.id
 	LEFT JOIN friendships relation ON relation.user_id = LEAST($1, u.id)
 		AND relation.friend_id = GREATEST($1, u.id)
 	WHERE u.id <> $1 AND `
@@ -376,7 +380,7 @@ func (s *UserStore) Friends(ctx context.Context, id int64, search string) ([]use
 	friends := make([]user.Friend, 0)
 	for rows.Next() {
 		var friend user.Friend
-		if err := rows.Scan(&friend.UserID, &friend.DisplayName, &friend.AccentColor, &friend.BannerPreset,
+		if err := rows.Scan(&friend.UserID, &friend.Rank, &friend.DisplayName, &friend.AccentColor, &friend.BannerPreset,
 			&friend.IsDemo, &friend.Relationship, &friend.BalanceSeconds, &friend.Mode, &friend.AnchorAt, &friend.AllowFriendRequests); err != nil {
 			return nil, fmt.Errorf("scan friend: %w", err)
 		}

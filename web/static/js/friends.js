@@ -35,7 +35,7 @@
             <article class="friend-card" data-user-id="${person.user_id}" style="--friend-accent:${person.accent_color}">
                 <div class="friend-avatar" aria-hidden="true">${escapeHTML(person.display_name.trim().charAt(0) || '?')}</div>
                 <div class="friend-main">
-                    <div class="friend-name-row"><h2 class="friend-name">${escapeHTML(person.display_name)}</h2>${person.is_demo ? '<span class="demo-badge">Demo</span>' : ''}</div>
+                    <div class="friend-name-row"><div class="friend-identity"><h2 class="friend-name">${escapeHTML(person.display_name)}</h2>${person.is_demo ? '<span class="demo-badge">Demo</span>' : ''}</div><span class="friend-rank" aria-label="Total-time rank ${Number(person.rank).toLocaleString()}">#${Number(person.rank).toLocaleString()}</span></div>
                     ${person.relationship === 'friend' ? `<div class="friend-progress"><span class="friend-balance">${formatTime(currentBalance(person))}</span><span class="friend-mode ${person.mode}">${person.mode === 'working' ? 'Working' : person.mode === 'playing' ? 'Playing' : 'Ready'}</span></div>` : ''}
                     <div class="friend-actions"><a class="button" href="/profile/${person.user_id}">View profile</a>${actionMarkup(person)}</div>
                 </div>

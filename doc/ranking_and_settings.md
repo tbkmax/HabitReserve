@@ -13,3 +13,5 @@ The public leaderboard API is `GET /api/leaderboard?metric=total&direction=desc&
 Browsers subscribe to `GET /api/ranking/events`. A timer action broadcasts a small event, and open profile/leaderboard pages reload authoritative ranking data.
 
 All users appear in standings. Public usernames link to profiles; private and friends-only entries remain visible but are not linked from the leaderboard.
+
+`GET /api/friends` includes each person's current total-time `rank`, allowing friend and search cards to show the same authoritative rank used on profiles.
