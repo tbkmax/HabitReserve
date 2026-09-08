@@ -493,19 +493,21 @@ func (s *UserStore) CanDirectMessage(ctx context.Context, senderID, recipientID 
 	if senderID == recipientID {
 		return false, nil
 	}
-	var allowed bool
-	err := s.pool.QueryRow(ctx, `SELECT settings.profile_visibility = 'public' OR
-		(settings.profile_visibility = 'friends_only' AND EXISTS (
-			SELECT 1 FROM friendships f WHERE f.user_id=LEAST($1, $2)
-			AND f.friend_id=GREATEST($1, $2) AND f.status='accepted'))
-		FROM user_settings settings WHERE settings.user_id=$2`, senderID, recipientID).Scan(&allowed)
+	var visibility user.Visibility
+	err := s.pool.QueryRow(ctx, `SELECT profile_visibility FROM user_settings WHERE user_id=$1`, recipientID).Scan(&visibility)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false, user.ErrNotFound
 	}
 	if err != nil {
 		return false, fmt.Errorf("check direct message permission: %w", err)
 	}
-	return allowed, nil
+	if visibility == user.VisibilityPublic {
+		return true, nil
+	}
+	if visibility == user.VisibilityFriendsOnly {
+		return s.AreFriends(ctx, senderID, recipientID)
+	}
+	return false, nil
 }
 
 func (s *UserStore) DMConversations(ctx context.Context, id int64) ([]user.DMConversation, error) {
@@ -566,9 +568,9 @@ func (s *UserStore) DirectMessages(ctx context.Context, id, otherID int64, befor
 func (s *UserStore) CreateDirectMessage(ctx context.Context, senderID, recipientID int64, body string) (user.DirectMessage, error) {
 	var value user.DirectMessage
 	err := s.pool.QueryRow(ctx, `INSERT INTO direct_messages (sender_id, recipient_id, body)
-		SELECT $1, $2, $3 FROM user_settings settings WHERE settings.user_id=$2 AND $1<>$2 AND
+		SELECT $1::BIGINT, $2::BIGINT, $3::TEXT FROM user_settings settings WHERE settings.user_id=$2::BIGINT AND $1::BIGINT<>$2::BIGINT AND
 		(settings.profile_visibility='public' OR (settings.profile_visibility='friends_only' AND EXISTS (
-			SELECT 1 FROM friendships f WHERE f.user_id=LEAST($1, $2) AND f.friend_id=GREATEST($1, $2) AND f.status='accepted')))
+			SELECT 1 FROM friendships f WHERE f.user_id=LEAST($1::BIGINT, $2::BIGINT) AND f.friend_id=GREATEST($1::BIGINT, $2::BIGINT) AND f.status='accepted')))
 		RETURNING id, sender_id, recipient_id, body, created_at, read_at`, senderID, recipientID, body).
 		Scan(&value.ID, &value.SenderID, &value.RecipientID, &value.Body, &value.CreatedAt, &value.ReadAt)
 	if errors.Is(err, pgx.ErrNoRows) {
