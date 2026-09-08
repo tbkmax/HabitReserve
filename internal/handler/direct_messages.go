@@ -14,10 +14,19 @@ import (
 )
 
 type directMessageEvent struct {
-	Type    string              `json:"type"`
-	FromID  int64               `json:"from_id,omitempty"`
-	Message *user.DirectMessage `json:"message,omitempty"`
+	Type    string                         `json:"type"`
+	FromID  int64                          `json:"from_id,omitempty"`
+	Message *user.DirectMessage            `json:"message,omitempty"`
+	Receipt *user.DirectMessageReadReceipt `json:"receipt,omitempty"`
+	Typing  *directMessageTyping           `json:"typing,omitempty"`
 }
+
+type directMessageTyping struct {
+	Active    bool       `json:"active"`
+	ExpiresAt *time.Time `json:"expires_at,omitempty"`
+}
+
+const directMessageTypingTTL = 10 * time.Second
 
 type directMessageEventHub struct {
 	mu          sync.Mutex
@@ -74,6 +83,7 @@ func (h *AuthHandler) DMConversations(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *AuthHandler) DirectMessages(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
 	id := r.Context().Value(userIDContextKey{}).(int64)
 	parts := strings.Split(strings.Trim(strings.TrimPrefix(r.URL.Path, "/api/dms/"), "/"), "/")
 	otherID, err := strconv.ParseInt(parts[0], 10, 64)
@@ -147,20 +157,44 @@ func (h *AuthHandler) DirectMessages(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if len(parts) == 2 && parts[1] == "read" && r.Method == http.MethodPost {
-		if err := h.users.MarkDirectMessagesRead(r.Context(), id, otherID); err != nil {
+		var input struct {
+			UpToMessageID int64 `json:"up_to_message_id"`
+		}
+		if err := decodeJSON(w, r, &input); err != nil || input.UpToMessageID < 1 {
+			writeError(w, http.StatusBadRequest, "up_to_message_id must be a positive message ID")
+			return
+		}
+		receipt, err := h.users.MarkDirectMessagesRead(r.Context(), id, otherID, input.UpToMessageID)
+		if errors.Is(err, user.ErrNotFound) {
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		if err != nil {
 			writeError(w, http.StatusInternalServerError, "could not update read status")
 			return
 		}
-		h.dmEvents.publish(otherID, directMessageEvent{Type: "read", FromID: id})
-		w.WriteHeader(http.StatusNoContent)
+		h.dmEvents.publish(otherID, directMessageEvent{Type: "read", FromID: id, Receipt: &receipt})
+		writeJSON(w, http.StatusOK, map[string]any{"receipt": receipt})
 		return
 	}
 	if len(parts) == 2 && parts[1] == "typing" && r.Method == http.MethodPost {
-		if !allowed {
+		var input struct {
+			Active *bool `json:"active"`
+		}
+		if err := decodeJSON(w, r, &input); err != nil || input.Active == nil {
+			writeError(w, http.StatusBadRequest, "active must be true or false")
+			return
+		}
+		if *input.Active && !allowed {
 			writeError(w, http.StatusForbidden, "this user does not allow direct messages from you")
 			return
 		}
-		h.dmEvents.publish(otherID, directMessageEvent{Type: "typing", FromID: id})
+		typing := directMessageTyping{Active: *input.Active}
+		if typing.Active {
+			expiresAt := time.Now().UTC().Add(directMessageTypingTTL)
+			typing.ExpiresAt = &expiresAt
+		}
+		h.dmEvents.publish(otherID, directMessageEvent{Type: "typing", FromID: id, Typing: &typing})
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}

@@ -9,8 +9,12 @@
 	let activeDM = null;
 	let typingSentAt = 0;
 	let typingTimer = null;
+	let typingIdleTimer = null;
+	let typingActive = false;
 	let currentUserID = null;
 	let currentMessages = [];
+	const typingHeartbeatMs = 5000;
+	const typingIdleMs = 1600;
 	const dmBackdrop = document.getElementById('dmBackdrop');
 	const dmMessages = document.getElementById('dmMessages');
 	const dmTitle = document.getElementById('dmTitle');
@@ -118,7 +122,7 @@
 		if (!messages.length) { dmMessages.innerHTML = '<p class="dm-empty">No messages yet. Say hello.</p>'; return; }
 		let previous = null;
 		dmMessages.innerHTML = messages.map(message => {
-			const outgoing = message.is_mine === true;
+			const outgoing = window.TimeBankDM.isOutgoing(message, currentUserID);
 			const separated = !previous || new Date(message.created_at) - new Date(previous.created_at) > 5 * 60 * 1000;
 			previous = message;
 			return `${separated ? `<div class="dm-timestamp">${escapeHTML(messageTime(message.created_at))}</div>` : ''}<div class="dm-row ${outgoing ? 'outgoing' : 'incoming'}"><div class="dm-bubble">${escapeHTML(message.body)}</div>${outgoing ? `<span class="dm-read">${message.read_at ? 'Read' : 'Sent'}</span>` : ''}</div>`;
@@ -127,22 +131,33 @@
 	}
 
 	async function openDM(userID) {
-		activeDM = Number(userID); typingSentAt = 0; dmError.textContent = ''; hideTyping(); dmBackdrop.hidden = false; document.body.classList.add('dm-open');
+		activeDM = Number(userID); typingSentAt = 0; typingActive = false; dmError.textContent = ''; hideTyping(); dmBackdrop.hidden = false; document.body.classList.add('dm-open');
 		try {
-			const response = await window.TimeBankAuth.api(`/api/dms/${activeDM}`); const result = await response.json();
-			if (!response.ok) throw new Error(result.error || 'Could not open conversation.');
-			currentUserID = Number(result.current_user_id); currentMessages = result.messages || [];
-			dmTitle.textContent = result.person.display_name; renderMessages(currentMessages);
-			dmAccount.textContent = `Signed in as ${result.current_display_name}`;
-			dmInput.disabled = !result.can_message; dmForm.querySelector('button').disabled = !result.can_message;
-			dmInput.placeholder = result.can_message ? 'Write a message' : 'This person’s privacy setting does not allow messages';
-			await window.TimeBankAuth.api(`/api/dms/${activeDM}/read`, { method: 'POST' }); if (result.can_message) dmInput.focus();
+			await refreshDM(activeDM, true);
 		} catch (error) { dmError.textContent = error.message; }
 	}
 
+	async function refreshDM(conversationID, focusInput) {
+		const response = await window.TimeBankAuth.api(`/api/dms/${conversationID}`); const result = await response.json();
+		if (!response.ok) throw new Error(result.error || 'Could not open conversation.');
+		if (activeDM !== conversationID) return;
+		currentUserID = Number(result.current_user_id); currentMessages = result.messages || [];
+		dmTitle.textContent = result.person.display_name; renderMessages(currentMessages);
+		dmAccount.textContent = `Signed in as ${result.current_display_name}`;
+		dmInput.disabled = !result.can_message; dmForm.querySelector('button').disabled = !result.can_message;
+		dmInput.placeholder = result.can_message ? 'Write a message' : 'This person’s privacy setting does not allow messages';
+		await markVisibleMessagesRead();
+		if (focusInput && result.can_message) dmInput.focus();
+	}
+
 	function hideTyping() { clearTimeout(typingTimer); dmTyping.hidden = true; dmTypingName.textContent = ''; }
-	function showTyping() { dmTypingName.textContent = `${dmTitle.textContent} is typing`; dmTyping.hidden = false; clearTimeout(typingTimer); typingTimer = setTimeout(hideTyping, 2600); }
-	function closeDM() { activeDM = null; currentMessages = []; hideTyping(); dmBackdrop.hidden = true; document.body.classList.remove('dm-open'); }
+	function showTyping(typing) {
+		const duration = window.TimeBankDM.typingDisplayDuration(typing);
+		if (!duration) { hideTyping(); return; }
+		dmTypingName.textContent = `${dmTitle.textContent} is typing`; dmTyping.hidden = false;
+		clearTimeout(typingTimer); typingTimer = setTimeout(hideTyping, duration);
+	}
+	function closeDM() { stopTyping(); activeDM = null; currentMessages = []; hideTyping(); dmBackdrop.hidden = true; document.body.classList.remove('dm-open'); }
 	document.getElementById('dmClose').addEventListener('click', closeDM);
 	dmBackdrop.addEventListener('click', event => { if (event.target === dmBackdrop) closeDM(); });
 	document.addEventListener('keydown', event => { if (event.key === 'Escape' && activeDM) closeDM(); });
@@ -150,11 +165,44 @@
 	dmForm.addEventListener('submit', async event => {
 		event.preventDefault(); const body = dmInput.value.trim(); if (!body || !activeDM) return;
 		const button = dmForm.querySelector('button'); button.disabled = true; dmError.textContent = '';
+		stopTyping();
 		try { const response = await window.TimeBankAuth.api(`/api/dms/${activeDM}`, { method: 'POST', body: JSON.stringify({ body }) }); const result = await response.json(); if (!response.ok) throw new Error(result.error || 'Could not send message.'); dmInput.value = ''; addMessage(result.message); }
 		catch (error) { dmError.textContent = error.message; } finally { button.disabled = dmInput.disabled; dmInput.focus(); }
 	});
 	dmInput.addEventListener('keydown', event => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); dmForm.requestSubmit(); } });
-	dmInput.addEventListener('input', () => { const now = Date.now(); if (!activeDM || now - typingSentAt < 1800) return; typingSentAt = now; window.TimeBankAuth.api(`/api/dms/${activeDM}/typing`, { method: 'POST' }).catch(() => {}); });
+	dmInput.addEventListener('input', () => {
+		clearTimeout(typingIdleTimer);
+		if (!dmInput.value.trim()) { stopTyping(); return; }
+		const now = Date.now();
+		if (!typingActive || now - typingSentAt >= typingHeartbeatMs) sendTyping(true);
+		typingIdleTimer = setTimeout(stopTyping, typingIdleMs);
+	});
+	dmInput.addEventListener('blur', stopTyping);
+	document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') markVisibleMessagesRead().catch(() => {}); });
+
+	function sendTyping(active) {
+		if (!activeDM || (!active && !typingActive)) return;
+		typingActive = active;
+		if (active) typingSentAt = Date.now();
+		window.TimeBankAuth.api(`/api/dms/${activeDM}/typing`, { method: 'POST', body: JSON.stringify({ active }) }).catch(() => {});
+	}
+
+	function stopTyping() {
+		clearTimeout(typingIdleTimer);
+		if (typingActive) sendTyping(false);
+	}
+
+	async function markReadThrough(messageID) {
+		return window.TimeBankAuth.api(`/api/dms/${activeDM}/read`, {
+			method: 'POST', body: JSON.stringify({ up_to_message_id: Number(messageID) }),
+		});
+	}
+
+	async function markVisibleMessagesRead() {
+		if (!activeDM || document.visibilityState !== 'visible') return;
+		const readThrough = window.TimeBankDM.latestIncomingMessageID(currentMessages, activeDM);
+		if (readThrough) await markReadThrough(readThrough);
+	}
 
 	function addMessage(message) {
 		if (!message || currentMessages.some(existing => Number(existing.id) === Number(message.id))) return;
@@ -163,15 +211,16 @@
 
 	function startDMEvents() {
 		if (!('EventSource' in window)) return; dmEvents = new EventSource('/api/dm-events');
+		dmEvents.addEventListener('open', () => { if (activeDM) refreshDM(activeDM, false).catch(error => { dmError.textContent = error.message; }); });
 		dmEvents.addEventListener('dm', event => { try {
 			const update = JSON.parse(event.data);
-			if (update.type === 'typing' && Number(update.from_id) === activeDM) showTyping();
+			if (update.type === 'typing' && Number(update.from_id) === activeDM) showTyping(update.typing);
 			if (update.type === 'message' && activeDM && (Number(update.message.sender_id) === activeDM || Number(update.message.recipient_id) === activeDM)) {
 				addMessage(update.message);
-				if (Number(update.message.sender_id) === activeDM) window.TimeBankAuth.api(`/api/dms/${activeDM}/read`, { method: 'POST' }).catch(() => {});
+				if (Number(update.message.sender_id) === activeDM && document.visibilityState === 'visible') markReadThrough(update.message.id).catch(() => {});
 			}
-			if (update.type === 'read' && Number(update.from_id) === activeDM) {
-				const readAt = new Date().toISOString(); currentMessages.forEach(message => { if (Number(message.sender_id) === currentUserID) message.read_at = readAt; }); renderMessages(currentMessages);
+			if (update.type === 'read' && Number(update.from_id) === activeDM && update.receipt) {
+				window.TimeBankDM.applyReadReceipt(currentMessages, update.receipt, currentUserID); renderMessages(currentMessages);
 			}
 		} catch (_) {} });
 	}

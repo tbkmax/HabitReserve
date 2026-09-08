@@ -582,13 +582,27 @@ func (s *UserStore) CreateDirectMessage(ctx context.Context, senderID, recipient
 	return value, nil
 }
 
-func (s *UserStore) MarkDirectMessagesRead(ctx context.Context, recipientID, senderID int64) error {
-	_, err := s.pool.Exec(ctx, `UPDATE direct_messages SET read_at=NOW()
-		WHERE recipient_id=$1 AND sender_id=$2 AND read_at IS NULL`, recipientID, senderID)
-	if err != nil {
-		return fmt.Errorf("mark direct messages read: %w", err)
+func (s *UserStore) MarkDirectMessagesRead(ctx context.Context, recipientID, senderID, upToMessageID int64) (user.DirectMessageReadReceipt, error) {
+	var receipt user.DirectMessageReadReceipt
+	err := s.pool.QueryRow(ctx, `WITH updated AS (
+		UPDATE direct_messages SET read_at=NOW()
+		WHERE recipient_id=$1 AND sender_id=$2 AND id<=$3 AND read_at IS NULL
+		RETURNING id, read_at
+	), candidates AS (
+		SELECT id, read_at FROM updated
+		UNION ALL
+		SELECT id, read_at FROM direct_messages
+		WHERE recipient_id=$1 AND sender_id=$2 AND id<=$3 AND read_at IS NOT NULL
+	)
+	SELECT $1, id, read_at FROM candidates ORDER BY id DESC LIMIT 1`, recipientID, senderID, upToMessageID).
+		Scan(&receipt.ReaderID, &receipt.UpToMessageID, &receipt.ReadAt)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return user.DirectMessageReadReceipt{}, user.ErrNotFound
 	}
-	return nil
+	if err != nil {
+		return user.DirectMessageReadReceipt{}, fmt.Errorf("mark direct messages read: %w", err)
+	}
+	return receipt, nil
 }
 
 func (s *UserStore) ByEmail(ctx context.Context, email string) (user.User, error) {

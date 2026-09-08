@@ -8,7 +8,7 @@ import (
 	"strings"
 )
 
-const frontendVersion = "20260908.2"
+const frontendVersion = "20260908.3"
 
 // getWebDir resolves the frontend root in development, tests, and the container.
 func getWebDir() string {

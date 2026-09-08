@@ -213,14 +213,24 @@ func (m *memoryUsers) CreateDirectMessage(ctx context.Context, senderID, recipie
 	return message, nil
 }
 
-func (m *memoryUsers) MarkDirectMessagesRead(_ context.Context, recipientID, senderID int64) error {
+func (m *memoryUsers) MarkDirectMessagesRead(_ context.Context, recipientID, senderID, upToMessageID int64) (user.DirectMessageReadReceipt, error) {
 	now := time.Now().UTC()
+	var receipt user.DirectMessageReadReceipt
 	for index := range m.messages {
-		if m.messages[index].RecipientID == recipientID && m.messages[index].SenderID == senderID {
-			m.messages[index].ReadAt = &now
+		message := &m.messages[index]
+		if message.RecipientID == recipientID && message.SenderID == senderID && message.ID <= upToMessageID {
+			if message.ReadAt == nil {
+				message.ReadAt = &now
+			}
+			if message.ID > receipt.UpToMessageID {
+				receipt = user.DirectMessageReadReceipt{ReaderID: recipientID, UpToMessageID: message.ID, ReadAt: *message.ReadAt}
+			}
 		}
 	}
-	return nil
+	if receipt.UpToMessageID == 0 {
+		return user.DirectMessageReadReceipt{}, user.ErrNotFound
+	}
+	return receipt, nil
 }
 
 func (m *memoryUsers) StopAllTimeBanks(_ context.Context) error {
@@ -764,8 +774,8 @@ func TestDirectMessagesRespectRecipientVisibilityAndTrackReads(t *testing.T) {
 	if response.Code != http.StatusOK || !bytes.Contains(response.Body.Bytes(), []byte(`"is_mine":false`)) {
 		t.Fatalf("recipient message direction status=%d body=%s", response.Code, response.Body.String())
 	}
-	response = requestJSON(t, mux, http.MethodPost, "/api/dms/1/read", nil, secondToken)
-	if response.Code != http.StatusNoContent {
+	response = requestJSON(t, mux, http.MethodPost, "/api/dms/1/read", map[string]int64{"up_to_message_id": 1}, secondToken)
+	if response.Code != http.StatusOK || !bytes.Contains(response.Body.Bytes(), []byte(`"up_to_message_id":1`)) {
 		t.Fatalf("read status=%d body=%s", response.Code, response.Body.String())
 	}
 	response = requestJSON(t, mux, http.MethodGet, "/api/dms/2", nil, firstToken)
@@ -784,6 +794,62 @@ func TestDirectMessagesRespectRecipientVisibilityAndTrackReads(t *testing.T) {
 	response = requestJSON(t, mux, http.MethodGet, "/api/dms/2", nil, firstToken)
 	if response.Code != http.StatusOK || !bytes.Contains(response.Body.Bytes(), []byte("Hello there")) {
 		t.Fatalf("existing history unavailable: status=%d body=%s", response.Code, response.Body.String())
+	}
+}
+
+func TestDirectMessageReadReceiptStopsAtDisplayedMessage(t *testing.T) {
+	mux := authMux()
+	register := func(email string) string {
+		credentials := map[string]string{"email": email, "password": "correct horse", "password_confirmation": "correct horse"}
+		if response := requestJSON(t, mux, http.MethodPost, "/api/register", credentials, ""); response.Code != http.StatusCreated {
+			t.Fatalf("register %s: %d %s", email, response.Code, response.Body.String())
+		}
+		response := requestJSON(t, mux, http.MethodPost, "/api/login", map[string]string{"email": email, "password": "correct horse"}, "")
+		var result struct {
+			Token string `json:"token"`
+		}
+		if err := json.Unmarshal(response.Body.Bytes(), &result); err != nil {
+			t.Fatal(err)
+		}
+		return result.Token
+	}
+	senderToken := register("boundary-sender@example.com")
+	readerToken := register("boundary-reader@example.com")
+
+	for _, body := range []string{"Displayed", "Arrived during the read request"} {
+		response := requestJSON(t, mux, http.MethodPost, "/api/dms/2", map[string]string{"body": body}, senderToken)
+		if response.Code != http.StatusCreated {
+			t.Fatalf("send %q: status=%d body=%s", body, response.Code, response.Body.String())
+		}
+	}
+	response := requestJSON(t, mux, http.MethodPost, "/api/dms/1/read", map[string]int64{"up_to_message_id": 1}, readerToken)
+	if response.Code != http.StatusOK {
+		t.Fatalf("read status=%d body=%s", response.Code, response.Body.String())
+	}
+	var receiptResponse struct {
+		Receipt user.DirectMessageReadReceipt `json:"receipt"`
+	}
+	if err := json.Unmarshal(response.Body.Bytes(), &receiptResponse); err != nil {
+		t.Fatal(err)
+	}
+	if receiptResponse.Receipt.ReaderID != 2 || receiptResponse.Receipt.UpToMessageID != 1 || receiptResponse.Receipt.ReadAt.IsZero() {
+		t.Fatalf("unexpected receipt: %+v", receiptResponse.Receipt)
+	}
+
+	response = requestJSON(t, mux, http.MethodGet, "/api/dms/2", nil, senderToken)
+	var history struct {
+		Messages []user.DirectMessage `json:"messages"`
+	}
+	if err := json.Unmarshal(response.Body.Bytes(), &history); err != nil {
+		t.Fatal(err)
+	}
+	if len(history.Messages) != 2 || history.Messages[0].ReadAt == nil || history.Messages[1].ReadAt != nil {
+		t.Fatalf("receipt crossed its boundary: %+v", history.Messages)
+	}
+
+	response = requestJSON(t, mux, http.MethodPost, "/api/dms/1/read", map[string]int64{"up_to_message_id": 0}, readerToken)
+	if response.Code != http.StatusBadRequest {
+		t.Fatalf("zero read boundary status=%d, want 400; body=%s", response.Code, response.Body.String())
 	}
 }
 
@@ -815,7 +881,7 @@ func TestDirectMessageEventStreamDeliversTyping(t *testing.T) {
 		cancel()
 		t.Fatal("DM stream did not connect")
 	}
-	response := requestJSON(t, mux, http.MethodPost, "/api/dms/2/typing", nil, senderToken)
+	response := requestJSON(t, mux, http.MethodPost, "/api/dms/2/typing", map[string]bool{"active": true}, senderToken)
 	if response.Code != http.StatusNoContent {
 		cancel()
 		t.Fatalf("typing status=%d body=%s", response.Code, response.Body.String())
@@ -826,9 +892,22 @@ func TestDirectMessageEventStreamDeliversTyping(t *testing.T) {
 		cancel()
 		t.Fatal("typing event was not delivered")
 	}
+	response = requestJSON(t, mux, http.MethodPost, "/api/dms/2/typing", map[string]bool{"active": false}, senderToken)
+	if response.Code != http.StatusNoContent {
+		cancel()
+		t.Fatalf("typing stop status=%d body=%s", response.Code, response.Body.String())
+	}
+	select {
+	case <-recorder.flushed:
+	case <-time.After(time.Second):
+		cancel()
+		t.Fatal("typing stop event was not delivered")
+	}
 	cancel()
 	<-done
-	if !bytes.Contains(recorder.Body.Bytes(), []byte(`"type":"typing","from_id":1`)) {
+	if !bytes.Contains(recorder.Body.Bytes(), []byte(`"type":"typing","from_id":1`)) ||
+		!bytes.Contains(recorder.Body.Bytes(), []byte(`"active":true,"expires_at"`)) ||
+		!bytes.Contains(recorder.Body.Bytes(), []byte(`"active":false`)) {
 		t.Fatalf("typing event missing: %s", recorder.Body.String())
 	}
 
@@ -855,8 +934,8 @@ func TestDirectMessageEventStreamDeliversTyping(t *testing.T) {
 		cancelSender()
 		t.Fatal("sender did not receive message event")
 	}
-	response = requestJSON(t, mux, http.MethodPost, "/api/dms/1/read", nil, recipientToken)
-	if response.Code != http.StatusNoContent {
+	response = requestJSON(t, mux, http.MethodPost, "/api/dms/1/read", map[string]int64{"up_to_message_id": 1}, recipientToken)
+	if response.Code != http.StatusOK {
 		cancelSender()
 		t.Fatalf("read status=%d body=%s", response.Code, response.Body.String())
 	}
@@ -868,7 +947,8 @@ func TestDirectMessageEventStreamDeliversTyping(t *testing.T) {
 	}
 	cancelSender()
 	<-senderDone
-	if !bytes.Contains(senderRecorder.Body.Bytes(), []byte(`"type":"read","from_id":2`)) {
+	if !bytes.Contains(senderRecorder.Body.Bytes(), []byte(`"type":"read","from_id":2`)) ||
+		!bytes.Contains(senderRecorder.Body.Bytes(), []byte(`"up_to_message_id":1`)) {
 		t.Fatalf("read event missing: %s", senderRecorder.Body.String())
 	}
 }

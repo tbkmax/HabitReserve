@@ -168,6 +168,14 @@ type DirectMessage struct {
 	IsMine      bool       `json:"is_mine"`
 }
 
+// DirectMessageReadReceipt is a monotonic acknowledgement: ReaderID has seen
+// every message from the other participant through UpToMessageID.
+type DirectMessageReadReceipt struct {
+	ReaderID      int64     `json:"reader_id"`
+	UpToMessageID int64     `json:"up_to_message_id"`
+	ReadAt        time.Time `json:"read_at"`
+}
+
 type Store interface {
 	Create(ctx context.Context, email, passwordHash string, initial TimeBankInitial) (User, error)
 	ByEmail(ctx context.Context, email string) (User, error)
@@ -190,6 +198,6 @@ type Store interface {
 	DMConversations(ctx context.Context, id int64) ([]DMConversation, error)
 	DirectMessages(ctx context.Context, id, otherID int64, beforeID int64, limit int) ([]DirectMessage, error)
 	CreateDirectMessage(ctx context.Context, senderID, recipientID int64, body string) (DirectMessage, error)
-	MarkDirectMessagesRead(ctx context.Context, recipientID, senderID int64) error
+	MarkDirectMessagesRead(ctx context.Context, recipientID, senderID, upToMessageID int64) (DirectMessageReadReceipt, error)
 	StopAllTimeBanks(ctx context.Context) error
 }
