@@ -573,7 +573,7 @@ func (s *UserStore) Leaderboard(ctx context.Context, metric, direction string, p
 		FROM (
 			SELECT ranking.user_id, settings.display_name, settings.accent_color, settings.profile_visibility,
 				ranking.work_seconds, ranking.play_seconds,
-				RANK() OVER (ORDER BY ` + expression + ` ASC) AS rank
+				RANK() OVER (ORDER BY ` + expression + ` DESC) AS rank
 			FROM leaderboard_stats ranking
 			JOIN user_settings settings ON settings.user_id=ranking.user_id
 		) ranked
