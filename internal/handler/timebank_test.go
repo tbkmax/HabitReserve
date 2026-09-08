@@ -142,3 +142,30 @@ func TestFrontendAssetsAndPrivateSources(t *testing.T) {
 		}
 	}
 }
+
+func TestDirectMessageModalStaysAboveGlobalAccountControl(t *testing.T) {
+	mux := handler.NewMux()
+	request := httptest.NewRequest(http.MethodGet, "/static/css/friends.css", nil)
+	response := httptest.NewRecorder()
+	mux.ServeHTTP(response, request)
+	if response.Code != http.StatusOK {
+		t.Fatalf("friends stylesheet returned %d, want 200", response.Code)
+	}
+	css := response.Body.Bytes()
+	for _, rule := range [][]byte{
+		[]byte(".dm-backdrop { position: fixed; z-index: 100;"),
+		[]byte(".dm-close { width: 44px; height: 44px;"),
+		[]byte("height: 100dvh"),
+	} {
+		if !bytes.Contains(css, rule) {
+			t.Fatalf("friends stylesheet is missing mobile modal rule %q", rule)
+		}
+	}
+
+	pageRequest := httptest.NewRequest(http.MethodGet, "/friends", nil)
+	pageResponse := httptest.NewRecorder()
+	mux.ServeHTTP(pageResponse, pageRequest)
+	if !bytes.Contains(pageResponse.Body.Bytes(), []byte(`friends.css?v=20260908.4`)) {
+		t.Fatal("friends page does not cache-bust the corrected mobile stylesheet")
+	}
+}
