@@ -165,6 +165,7 @@ type DirectMessage struct {
 	Body        string     `json:"body"`
 	CreatedAt   time.Time  `json:"created_at"`
 	ReadAt      *time.Time `json:"read_at,omitempty"`
+	IsMine      bool       `json:"is_mine"`
 }
 
 type Store interface {

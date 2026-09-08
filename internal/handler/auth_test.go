@@ -757,8 +757,12 @@ func TestDirectMessagesRespectRecipientVisibilityAndTrackReads(t *testing.T) {
 	secondToken := register("recipient@example.com")
 
 	response := requestJSON(t, mux, http.MethodPost, "/api/dms/2", map[string]string{"body": "Hello there"}, firstToken)
-	if response.Code != http.StatusCreated {
+	if response.Code != http.StatusCreated || !bytes.Contains(response.Body.Bytes(), []byte(`"is_mine":true`)) {
 		t.Fatalf("public DM status=%d body=%s", response.Code, response.Body.String())
+	}
+	response = requestJSON(t, mux, http.MethodGet, "/api/dms/1", nil, secondToken)
+	if response.Code != http.StatusOK || !bytes.Contains(response.Body.Bytes(), []byte(`"is_mine":false`)) {
+		t.Fatalf("recipient message direction status=%d body=%s", response.Code, response.Body.String())
 	}
 	response = requestJSON(t, mux, http.MethodPost, "/api/dms/1/read", nil, secondToken)
 	if response.Code != http.StatusNoContent {
@@ -826,6 +830,46 @@ func TestDirectMessageEventStreamDeliversTyping(t *testing.T) {
 	<-done
 	if !bytes.Contains(recorder.Body.Bytes(), []byte(`"type":"typing","from_id":1`)) {
 		t.Fatalf("typing event missing: %s", recorder.Body.String())
+	}
+
+	senderContext, cancelSender := context.WithCancel(context.Background())
+	senderRequest := httptest.NewRequest(http.MethodGet, "/api/dm-events", nil).WithContext(senderContext)
+	senderRequest.Header.Set("Authorization", "Bearer "+senderToken)
+	senderRecorder := &streamRecorder{ResponseRecorder: httptest.NewRecorder(), flushed: make(chan struct{}, 1)}
+	senderDone := make(chan struct{})
+	go func() { mux.ServeHTTP(senderRecorder, senderRequest); close(senderDone) }()
+	select {
+	case <-senderRecorder.flushed:
+	case <-time.After(time.Second):
+		cancelSender()
+		t.Fatal("sender DM stream did not connect")
+	}
+	response = requestJSON(t, mux, http.MethodPost, "/api/dms/2", map[string]string{"body": "Read me"}, senderToken)
+	if response.Code != http.StatusCreated {
+		cancelSender()
+		t.Fatalf("message status=%d body=%s", response.Code, response.Body.String())
+	}
+	select {
+	case <-senderRecorder.flushed:
+	case <-time.After(time.Second):
+		cancelSender()
+		t.Fatal("sender did not receive message event")
+	}
+	response = requestJSON(t, mux, http.MethodPost, "/api/dms/1/read", nil, recipientToken)
+	if response.Code != http.StatusNoContent {
+		cancelSender()
+		t.Fatalf("read status=%d body=%s", response.Code, response.Body.String())
+	}
+	select {
+	case <-senderRecorder.flushed:
+	case <-time.After(time.Second):
+		cancelSender()
+		t.Fatal("read event was not delivered")
+	}
+	cancelSender()
+	<-senderDone
+	if !bytes.Contains(senderRecorder.Body.Bytes(), []byte(`"type":"read","from_id":2`)) {
+		t.Fatalf("read event missing: %s", senderRecorder.Body.String())
 	}
 }
 

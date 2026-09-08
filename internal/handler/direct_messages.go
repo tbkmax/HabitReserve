@@ -103,7 +103,15 @@ func (h *AuthHandler) DirectMessages(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusInternalServerError, "could not load messages")
 			return
 		}
-		writeJSON(w, http.StatusOK, map[string]any{"messages": messages, "person": profile, "can_message": allowed, "current_user_id": id})
+		for index := range messages {
+			messages[index].IsMine = messages[index].SenderID == id
+		}
+		currentProfile, err := h.users.ProfileByID(r.Context(), id)
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "could not load conversation")
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"messages": messages, "person": profile, "can_message": allowed, "current_user_id": id, "current_display_name": currentProfile.DisplayName})
 		return
 	}
 	if len(parts) == 1 && r.Method == http.MethodPost {
@@ -128,9 +136,13 @@ func (h *AuthHandler) DirectMessages(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusInternalServerError, "could not send message")
 			return
 		}
-		event := directMessageEvent{Type: "message", FromID: id, Message: &message}
-		h.dmEvents.publish(id, event)
-		h.dmEvents.publish(otherID, event)
+		senderMessage := message
+		senderMessage.IsMine = true
+		recipientMessage := message
+		recipientMessage.IsMine = false
+		h.dmEvents.publish(id, directMessageEvent{Type: "message", FromID: id, Message: &senderMessage})
+		h.dmEvents.publish(otherID, directMessageEvent{Type: "message", FromID: id, Message: &recipientMessage})
+		message.IsMine = true
 		writeJSON(w, http.StatusCreated, map[string]any{"message": message})
 		return
 	}

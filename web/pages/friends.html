@@ -31,9 +31,9 @@
     </main>
     <div class="dm-backdrop" id="dmBackdrop" hidden>
         <section class="dm-panel" role="dialog" aria-modal="true" aria-labelledby="dmTitle">
-            <header class="dm-header"><div><p class="eyebrow">Direct message</p><h2 id="dmTitle">Conversation</h2></div><button class="dm-close" id="dmClose" type="button" aria-label="Close conversation">×</button></header>
+            <header class="dm-header"><div><p class="eyebrow">Direct message</p><h2 id="dmTitle">Conversation</h2><p class="dm-account" id="dmAccount"></p></div><button class="dm-close" id="dmClose" type="button" aria-label="Close conversation">×</button></header>
             <div class="dm-messages" id="dmMessages" aria-live="polite"></div>
-            <p class="dm-typing" id="dmTyping" aria-live="polite"></p>
+            <div class="dm-typing" id="dmTyping" aria-live="polite" hidden><span id="dmTypingName"></span><span class="dm-typing-dots" aria-hidden="true"><i></i><i></i><i></i></span></div>
             <form class="dm-compose" id="dmForm"><textarea id="dmInput" maxlength="2000" rows="2" placeholder="Write a message" aria-label="Message"></textarea><button class="button primary" type="submit">Send</button></form>
             <p class="dm-error" id="dmError" role="alert"></p>
         </section>

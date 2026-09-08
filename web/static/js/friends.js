@@ -14,10 +14,12 @@
 	const dmBackdrop = document.getElementById('dmBackdrop');
 	const dmMessages = document.getElementById('dmMessages');
 	const dmTitle = document.getElementById('dmTitle');
+	const dmAccount = document.getElementById('dmAccount');
 	const dmInput = document.getElementById('dmInput');
 	const dmForm = document.getElementById('dmForm');
 	const dmError = document.getElementById('dmError');
 	const dmTyping = document.getElementById('dmTyping');
+	const dmTypingName = document.getElementById('dmTypingName');
 
     function formatTime(value) {
         const negative = value < 0;
@@ -116,7 +118,7 @@
 		if (!messages.length) { dmMessages.innerHTML = '<p class="dm-empty">No messages yet. Say hello.</p>'; return; }
 		let previous = null;
 		dmMessages.innerHTML = messages.map(message => {
-			const outgoing = Number(message.sender_id) === Number(currentUserID);
+			const outgoing = message.is_mine === true;
 			const separated = !previous || new Date(message.created_at) - new Date(previous.created_at) > 5 * 60 * 1000;
 			previous = message;
 			return `${separated ? `<div class="dm-timestamp">${escapeHTML(messageTime(message.created_at))}</div>` : ''}<div class="dm-row ${outgoing ? 'outgoing' : 'incoming'}"><div class="dm-bubble">${escapeHTML(message.body)}</div>${outgoing ? `<span class="dm-read">${message.read_at ? 'Read' : 'Sent'}</span>` : ''}</div>`;
@@ -125,19 +127,22 @@
 	}
 
 	async function openDM(userID) {
-		activeDM = Number(userID); typingSentAt = 0; dmError.textContent = ''; dmTyping.textContent = ''; dmBackdrop.hidden = false; document.body.classList.add('dm-open');
+		activeDM = Number(userID); typingSentAt = 0; dmError.textContent = ''; hideTyping(); dmBackdrop.hidden = false; document.body.classList.add('dm-open');
 		try {
 			const response = await window.TimeBankAuth.api(`/api/dms/${activeDM}`); const result = await response.json();
 			if (!response.ok) throw new Error(result.error || 'Could not open conversation.');
 			currentUserID = Number(result.current_user_id); currentMessages = result.messages || [];
 			dmTitle.textContent = result.person.display_name; renderMessages(currentMessages);
+			dmAccount.textContent = `Signed in as ${result.current_display_name}`;
 			dmInput.disabled = !result.can_message; dmForm.querySelector('button').disabled = !result.can_message;
 			dmInput.placeholder = result.can_message ? 'Write a message' : 'This person’s privacy setting does not allow messages';
 			await window.TimeBankAuth.api(`/api/dms/${activeDM}/read`, { method: 'POST' }); if (result.can_message) dmInput.focus();
 		} catch (error) { dmError.textContent = error.message; }
 	}
 
-	function closeDM() { activeDM = null; currentMessages = []; clearTimeout(typingTimer); dmBackdrop.hidden = true; document.body.classList.remove('dm-open'); dmTyping.textContent = ''; }
+	function hideTyping() { clearTimeout(typingTimer); dmTyping.hidden = true; dmTypingName.textContent = ''; }
+	function showTyping() { dmTypingName.textContent = `${dmTitle.textContent} is typing`; dmTyping.hidden = false; clearTimeout(typingTimer); typingTimer = setTimeout(hideTyping, 2600); }
+	function closeDM() { activeDM = null; currentMessages = []; hideTyping(); dmBackdrop.hidden = true; document.body.classList.remove('dm-open'); }
 	document.getElementById('dmClose').addEventListener('click', closeDM);
 	dmBackdrop.addEventListener('click', event => { if (event.target === dmBackdrop) closeDM(); });
 	document.addEventListener('keydown', event => { if (event.key === 'Escape' && activeDM) closeDM(); });
@@ -160,7 +165,7 @@
 		if (!('EventSource' in window)) return; dmEvents = new EventSource('/api/dm-events');
 		dmEvents.addEventListener('dm', event => { try {
 			const update = JSON.parse(event.data);
-			if (update.type === 'typing' && Number(update.from_id) === activeDM) { dmTyping.textContent = `${dmTitle.textContent} is typing…`; clearTimeout(typingTimer); typingTimer = setTimeout(() => { dmTyping.textContent = ''; }, 2600); }
+			if (update.type === 'typing' && Number(update.from_id) === activeDM) showTyping();
 			if (update.type === 'message' && activeDM && (Number(update.message.sender_id) === activeDM || Number(update.message.recipient_id) === activeDM)) {
 				addMessage(update.message);
 				if (Number(update.message.sender_id) === activeDM) window.TimeBankAuth.api(`/api/dms/${activeDM}/read`, { method: 'POST' }).catch(() => {});
