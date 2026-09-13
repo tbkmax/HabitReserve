@@ -125,6 +125,9 @@ network and a separate bridge used only for its host-loopback port; this keeps
 the database isolated while allowing an SSH tunnel to reach the dashboard. The
 initial owner is created from the bootstrap email and password when no matching
 administrator exists; later environment changes do not overwrite that account.
+An operator can deliberately apply a new password with
+`docker compose run --rm admin reset-password`; this revokes that
+administrator's existing sessions and appends an audit event.
 
 For a remote single-host deployment, do not open port 8081 in the firewall.
 Reach it through an SSH tunnel, for example by forwarding a local port to

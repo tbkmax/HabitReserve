@@ -135,6 +135,17 @@ backup and restore, an operator may explicitly set
 an impact preview, a reason, the exact username, password re-authentication,
 and CSRF validation.
 
+Bootstrap credentials create an owner only on the first startup and never
+silently replace its password. To explicitly reset that owner's password,
+place a new unique `ADMIN_BOOTSTRAP_PASSWORD` in `.env`, then run:
+
+```bash
+docker compose run --rm admin reset-password
+```
+
+The one-shot command revokes existing sessions and records the recovery action
+in the audit table.
+
 ---
 
 ## 🛠️ Makefile Commands

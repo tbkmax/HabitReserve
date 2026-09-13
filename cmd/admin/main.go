@@ -2,6 +2,9 @@ package main
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"errors"
 	"log/slog"
 	"os"
 	"os/signal"
@@ -29,6 +32,10 @@ func main() {
 	}
 
 	store := admin.NewDatabaseStore(pool)
+	if len(os.Args) > 1 && os.Args[1] == "reset-password" {
+		resetAdministratorPassword(cfg, store, pool)
+		return
+	}
 	if cfg.AdminBootstrapEmail != "" || cfg.AdminBootstrapPassword != "" {
 		if cfg.AdminBootstrapEmail == "" || len(cfg.AdminBootstrapPassword) < 12 {
 			pool.Close()
@@ -65,4 +72,32 @@ func main() {
 		slog.Error("Admin server shutdown incomplete", "error", err)
 	}
 	pool.Close()
+}
+
+func resetAdministratorPassword(cfg *config.Config, store *admin.DatabaseStore, pool interface{ Close() }) {
+	defer pool.Close()
+	if cfg.AdminBootstrapEmail == "" || len(cfg.AdminBootstrapPassword) < 12 {
+		slog.Error("Set ADMIN_BOOTSTRAP_EMAIL and a new ADMIN_BOOTSTRAP_PASSWORD of at least 12 characters before resetting")
+		os.Exit(1)
+	}
+	passwordHash, err := auth.HashPassword(cfg.AdminBootstrapPassword)
+	if err != nil {
+		slog.Error("Could not hash administrator password", "error", err)
+		os.Exit(1)
+	}
+	rawID := make([]byte, 12)
+	if _, err := rand.Read(rawID); err != nil {
+		slog.Error("Could not create password-reset request ID", "error", err)
+		os.Exit(1)
+	}
+	requestID := hex.EncodeToString(rawID)
+	if err := store.ResetAdministratorPassword(context.Background(), cfg.AdminBootstrapEmail, passwordHash, requestID); err != nil {
+		if errors.Is(err, admin.ErrNotFound) {
+			slog.Error("Administrator was not found", "email", cfg.AdminBootstrapEmail)
+		} else {
+			slog.Error("Could not reset administrator password", "error", err)
+		}
+		os.Exit(1)
+	}
+	slog.Info("Administrator password reset and existing sessions revoked", "email", cfg.AdminBootstrapEmail, "request_id", requestID)
 }

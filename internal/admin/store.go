@@ -27,6 +27,41 @@ func (s *DatabaseStore) BootstrapAdmin(ctx context.Context, email, passwordHash 
 	return nil
 }
 
+// ResetAdministratorPassword is an explicit operator-only recovery action.
+// It is called by the admin binary's one-shot reset-password command, never by
+// an HTTP route or normal service startup.
+func (s *DatabaseStore) ResetAdministratorPassword(ctx context.Context, email, passwordHash, requestID string) error {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("begin administrator password reset: %w", err)
+	}
+	defer tx.Rollback(ctx)
+
+	var administratorID int64
+	var administratorEmail string
+	err = tx.QueryRow(ctx, `UPDATE admin_users SET password_hash=$2
+		WHERE LOWER(email)=LOWER($1) AND disabled_at IS NULL
+		RETURNING id,email`, email, passwordHash).Scan(&administratorID, &administratorEmail)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrNotFound
+	}
+	if err != nil {
+		return fmt.Errorf("reset administrator password: %w", err)
+	}
+	if _, err := tx.Exec(ctx, `DELETE FROM admin_sessions WHERE admin_id=$1`, administratorID); err != nil {
+		return fmt.Errorf("revoke administrator sessions: %w", err)
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO admin_audit_events
+		(actor_admin_id,actor_label,action,target_type,target_id,target_label,result,reason,request_id)
+		VALUES (NULL,'out-of-band operator','admin.password_reset','administrator',$1,$2,'success','explicit recovery command',$3)`, administratorID, administratorEmail, requestID); err != nil {
+		return fmt.Errorf("audit administrator password reset: %w", err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return fmt.Errorf("commit administrator password reset: %w", err)
+	}
+	return nil
+}
+
 func (s *DatabaseStore) AdministratorByEmail(ctx context.Context, email string) (Administrator, error) {
 	var value Administrator
 	err := s.pool.QueryRow(ctx, `SELECT id, email, role, password_hash, created_at FROM admin_users
