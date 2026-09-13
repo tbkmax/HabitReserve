@@ -1,0 +1,136 @@
+# Admin and operations structure
+
+This document describes the expected production structure for future admin
+controls. It is a plan; the admin service and dashboard are not implemented
+yet.
+
+## Simple deployment
+
+A small deployment does not need a second machine. One VPS can run several
+Docker containers:
+
+```text
+Internet -> reverse proxy -> public Time Bank app
+
+Administrator -> SSH tunnel -> private admin service
+
+Public app ---------+
+                     +-> PostgreSQL on the private Docker network
+Admin service ------+
+```
+
+The public app is the only service exposed to normal internet traffic. The
+admin service is a separate process/container, but it may run on the same VPS.
+PostgreSQL must not publish a port to the public internet.
+
+The admin service can be moved to a second machine later if the application
+needs stronger isolation. That is an upgrade path, not a requirement for the
+first deployment.
+
+## Why the admin service is separate
+
+The admin service may reuse the Go data types and database code, but it should
+have its own entry point, routes, login policy, and database permissions. This
+reduces the chance that a public routing mistake exposes an admin operation.
+
+A hidden `/admin` URL is not security. The initial, locally testable access
+path uses an SSH tunnel. A managed VPN can be evaluated later as an optional
+production integration. The admin port should never be published directly to
+the internet.
+
+## What belongs in the dashboard
+
+The dashboard manages application data and policies:
+
+- View aggregate user and completed Time Bank statistics.
+- Search for a user and inspect their account status.
+- Suspend and restore accounts.
+- Request account deletion with a grace period.
+- Create, preview, schedule, publish, expire, or cancel system announcements.
+- Configure safe product policies, such as the inactive-account warning and
+  deletion periods.
+- View admin action history and failed background jobs.
+
+Large lists must be paginated, and totals should be calculated with database
+aggregate queries. Running timer intervals are not included in completed-time
+totals until they are settled, matching the existing ranking rules.
+
+## What stays outside the dashboard
+
+Infrastructure and secrets remain in deployment configuration:
+
+- JWT or session secrets
+- Database addresses and passwords
+- TLS certificates and public domain routing
+- Admin network exposure
+- Cloud credentials
+- Backup storage and retention
+- Docker resources and network configuration
+
+These values belong in environment variables and reviewed deployment
+configuration. A cloud secret manager may be added later, but is not required
+for local development or the initial implementation. Secrets must not be
+stored in a general application-settings table.
+
+## Minimum security requirements
+
+Admin accounts are separate privileged identities. They must be created or
+promoted through an out-of-band operator command, never through public account
+registration or ordinary user settings.
+
+Before production use, the admin service should have:
+
+- Explicit roles and permissions, denied by default.
+- Password-based sign-in, short-lived admin sessions, and password
+  re-authentication for dangerous actions.
+- Secure HTTP-only cookies, CSRF protection, and login rate limits.
+- Re-authentication for destructive or site-wide actions.
+- An append-only audit record containing the administrator, action, target,
+  time, result, request ID, and reason.
+
+Audit records must not contain passwords, session tokens, or unnecessary
+private message contents.
+
+## Safe deletion and policy changes
+
+Suspension should normally be used before permanent deletion. A deletion
+request should show what will be affected, require a reason and typed
+confirmation, and use a grace period. Final cleanup should run as an
+idempotent background job so it can safely retry and keep related database rows
+and uploaded files consistent.
+
+Inactive-account deletion also runs as a background job. Users should receive
+a warning before deletion. The dashboard must show how many accounts a policy
+change would affect and provide a dry-run report before activation. Admin
+accounts, legal holds, and recently active sessions must be protected.
+
+Backups and restore procedures must be tested before permanent deletion or
+automatic deletion is enabled.
+
+## System announcements
+
+Announcements are durable PostgreSQL records, not SSE-only messages. Each
+announcement has a lifecycle such as draft, scheduled, published, expired, or
+cancelled. The dashboard shows the audience and a rendered preview before a
+site-wide publish.
+
+SSE may tell connected browsers that an announcement changed, but browsers
+then reload the authoritative record from the server. Announcement content
+must be safely escaped when displayed.
+
+## Failure and incident expectations
+
+Failed deletion, policy, and announcement jobs remain visible and retryable.
+Repeated admin login failures and failed admin jobs must appear in local logs
+and the dashboard. External alert delivery may be added later as an optional
+production integration. If an admin account may be compromised, operators
+should be able to disable it, revoke its sessions, review the audit trail, and
+rotate affected secrets from outside the dashboard.
+
+## Optional external services
+
+The initial admin system must work and be testable with only the local Docker
+environment. Hosted MFA or SSO, a managed VPN, a cloud secret manager, and
+external alert delivery are optional production-hardening integrations. They
+are grouped into one deferred task in `TODO.md` and do not block the local
+implementation.

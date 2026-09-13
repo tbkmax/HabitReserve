@@ -46,11 +46,6 @@
 - [x] make sure page follows doc/DESIGN.txt
 - [x] write a extremely simple and backend server relate documentation that require to now into doc folder relate to this task
 
-#### 6.5 forum
-- [ ] create a forum tab 
-- [ ] 
-- [ ] write a extremely simple and backend server relate documentation that require to now into doc folder relate to this task
-
 #### 6.6 change language
 - [ ] add change language in left of top right's user icon, now only English option
 - [ ] 
@@ -58,23 +53,126 @@
 
 #### 6.7 account delete feature
 - [ ] add account delete feature, can be delete in setting page, but in delete process should re-enter the user name as a final verify
-- [ ] what is in production level admin to delete user, making dashboard for it or other?
-- [ ] 
+- [ ] read TODO 8, and prepare for let admin also can delete user (if no any permissions relate things, don't do anything and check this)
 - [ ] write a extremely simple and backend server relate documentation that require to now into doc folder relate to this task
 
-#### 6.8 username
+#### 6.8 ask for username
 - [ ] make register also require to set a username, not like current one which take the user's name in email
-- [ ] 
-- [ ] write a extremely simple and backend server relate documentation that require to now into doc folder relate to this task
-
-#### 6.9 version
-- [ ] add a version (how production level do?) and create a About tab in left down that will show what about this website and version and most what should be in there
-- [ ] and in about also make it a short news like what update in about in each update (also do it in profession way)
-- [ ] but don't start to versioning right now, just make this version 0.0.1 (or other way, just make it as first version that now still creating structure)
-- [ ] 
+- [ ] for any design change should follow what in DESIGN.txt
 - [ ] write a extremely simple and backend server relate documentation that require to now into doc folder relate to this task
 
 #### 6.10 account auto delete
 - [ ] add account auto delete for not active for 1 months, and said this in register page
-- [ ] 
+- [ ] See what it TODO.md todo 8 and after, prepare for letting admin dashboard to change this not active periods
+- [ ] Can create a white list which will not be delete overall, this is also should be possible to edit in admin dashboard
+- [ ] also there will have default demo friends (in todo 6.2) and system accnouncments in friends page (even this one should not be real user, in todo 6.11)
 - [ ] write a extremely simple and backend server relate documentation that require to now into doc folder relate to this task
+
+#### 6.11 Add default friend for system announcement
+- [ ] Add default friend for system announcement call "Announcement"
+- [ ] This friends should not be able to delete
+- [ ] User can see the message in DM, but user can't reply anything about it
+- [ ] This user should not have profile or time (It don't even need to be a actual user)
+- [ ] See what it TODO.md todo 8 and after, prepare to accept the message from admin dashboard
+- [ ] write a extremely simple and backend server relate documentation that require to now into doc folder relate to this task
+
+#### 6.12 Add Login detection and show is friends are online
+- [ ] show in friends tab's friends cards
+- [ ] have few conditions: online, offline(show how many day, more than 7 just show 7+)
+- [ ] use green color to show the word online, and gray color for offline
+- [ ] for the color and design show follow DESIGN.txt
+- [ ] write a extremely simple and backend server relate documentation that require to now into doc folder relate to this task
+
+#### 7.0 Deploy Plan
+- [ ] for: Terraform + Free Cloud Provider + Python (for generate variable and verify)
+- [ ] use Python + boto3 for monitor and devops (check EC2, CloudWatch, auto reboot services), health check and warning
+- [ ] CI/CD: GitHub Actions
+
+#### 8. Admin and operations control plan
+- [ ] Use a hybrid administration model: keep product/user operations in a private web dashboard, while infrastructure, secrets, database credentials, TLS, backups, and deployment settings remain outside the application in environment variables and reviewed deployment configuration
+- [ ] For the initial Docker deployment, use one host rather than requiring a second server: run the public app, PostgreSQL, and a separate admin service/container on a private Docker network
+- [ ] Expose only the public app through the public reverse proxy; bind the admin service to localhost or a private network and use an SSH tunnel for the locally testable/default access path
+- [ ] Do not rely on an unlinked or hard-to-guess `/admin` URL for protection, and do not publish the admin port directly to the internet
+- [ ] Reuse the Go domain/store layer where practical, but give the admin service a separate entry point, route table, authentication policy, and narrowly scoped database access so public-route mistakes cannot expose admin handlers
+
+##### 8.1 Admin identity and authorization
+- [ ] Create admin identities out of band; never allow public admin registration or promotion from ordinary account settings
+- [ ] Add explicit admin roles/permissions (for example support read-only, moderator, and owner) and deny every admin action by default unless the role permits it
+- [ ] Require a separate short-lived admin session, secure HTTP-only cookies, CSRF protection, login rate limits, and password re-authentication for destructive actions; keep this flow fully testable without an external identity service
+- [ ] Record an append-only audit event for every admin login and action, including actor, action, target, time, result, request/correlation ID, and a reason; never store passwords, tokens, or message contents unnecessarily in the audit record
+
+##### 8.2 Dashboard scope
+- [ ] Add read-only operational summaries first: user count, active/inactive account count, total completed work/play time, message counts, and recent job failures; use aggregate queries and pagination rather than loading all users
+- [ ] Add user lookup and account status controls; prefer suspend/restore and a deletion grace period over immediate permanent deletion
+- [ ] Make permanent deletion an explicit, re-authenticated action with a typed confirmation, recorded reason, preview of affected data, and asynchronous cleanup that keeps related rows and uploaded objects consistent
+- [ ] Add durable system announcements stored in PostgreSQL with draft, scheduled/published, expired, and cancelled states; use SSE only to notify connected clients to reload authoritative data
+- [ ] Limit system-message audience and content, escape rendered content, show a preview, and require confirmation before publishing to all users
+
+##### 8.3 Runtime policy versus deployment configuration
+- [ ] Treat account inactivity/auto-delete as a product policy that may be managed in the dashboard, but validate safe bounds, audit every change, and show the number of accounts currently affected before activation
+- [ ] Implement inactivity cleanup as a scheduled, idempotent background job with warning and grace periods, dry-run/report mode, retry tracking, and protection for admins, legal holds, and recently active sessions
+- [ ] Keep security- and infrastructure-critical settings outside the dashboard, including JWT/session secrets, database URL, admin network exposure, TLS, backup retention, cloud credentials, and Docker resource/network configuration; changing these requires a reviewed deployment
+- [ ] Document which settings are live-reloaded and which require restart; do not store secrets in the general application-settings table
+
+##### 8.4 Docker and production rollout
+- [ ] Add a production Compose example with no public PostgreSQL port, separate least-privilege database users where practical, internal-only admin networking, health checks, persistent volumes, and a reverse proxy exposing only the public service
+- [ ] Keep the admin service deployable on a second host later for stronger isolation, but do not require a second machine for the first small production deployment
+- [ ] Back up and test restore before enabling destructive admin actions or automatic deletion; record failed admin jobs and repeated admin login failures in local logs and the dashboard
+- [ ] Add handler/store tests for authorization, CSRF, validation, audit creation, aggregate queries, system-message lifecycle, deletion safety, and failure/retry behavior
+- [x] Write a focused document in `doc/` covering the trust boundary, Docker topology, access procedure, role permissions, auditable actions, recovery, and incident response (`doc/admin_operations.md`)
+
+##### 8.5 Admin dashboard frontend
+- [ ] Current state: no admin frontend, admin navigation, admin authentication screen, or admin API exists; create these only after the separate admin service, roles, permissions, and audit behavior in 8.1-8.4 are defined
+- [ ] Keep the dashboard frontend with the private admin service and out of the public Time Bank route table, sidebar, account menu, and static-file server; opening the public site must not reveal or provide a link to it
+- [ ] Keep the admin frontend in this repository, but separate it from the public frontend with this layout: existing public files remain in `web/pages/` and `web/static/`; admin HTML goes in `web/admin/pages/`; admin CSS and JavaScript go in `web/admin/static/css/` and `web/admin/static/js/`
+- [ ] Continue using vanilla HTML, CSS, and JavaScript with no frontend build step; a separate frontend repository is not needed unless the dashboard later has an independent team, release cycle, or technology stack
+- [ ] Add `cmd/admin/main.go` as the private admin service entry point with its own handler/router and static-file allowlist; keep `cmd/server/main.go` as the public Time Bank service and never register admin pages, APIs, or static paths in its route table
+- [ ] Serve admin browser assets through a distinct path such as `/admin-static/`, not the public `/static/` path, and keep the admin login/session JavaScript separate from `web/static/js/account-nav.js`
+- [ ] Add serving-boundary tests proving that the public service returns not found for `/admin`, every admin page, `/admin-static/`, and files below `web/admin/`, while the private admin service serves only explicitly allowed admin files
+- [ ] Build separate public and admin runtime images/targets from the same repository for production: the public image should copy only public web assets, and the admin image should contain the admin binary/assets; run both containers on the same host/private Docker network without exposing the admin container publicly
+- [ ] Share only presentation primitives that contain no authentication or privileged behavior; if common CSS tokens/components are extracted later, package or copy them deliberately so neither service must expose the other service's static directory
+- [ ] Follow `doc/DESIGN.txt` and reuse the existing visual language where practical: near-black canvas, regular-weight type, mono uppercase labels, hairline cards/tables, pill controls, clear focus states, and responsive layouts
+- [ ] Create a dedicated admin shell with the signed-in administrator and role always visible, a session-expiry warning, logout, and navigation for Overview, Users, Announcements, Policies, Jobs, and Audit log
+- [ ] Render navigation and controls according to the administrator's permissions for clarity, while still requiring the server to authorize every page load and API action; hidden or disabled buttons are not an authorization boundary
+- [ ] the design should follow what in DESIGN.txt
+
+###### 8.5.1 Sign-in and shared browser behavior
+- [ ] Add a separate password-based admin sign-in flow that works locally; do not reuse an ordinary Time Bank user session as an admin session and do not store admin tokens in `localStorage`
+- [ ] Use secure HTTP-only admin cookies, same-origin requests, and the server-provided CSRF mechanism for every state-changing request
+- [ ] Handle loading, empty, success, validation, forbidden, expired-session, network-error, and retry states consistently; redirect to admin sign-in on an expired session without losing an unsaved form without warning
+- [ ] Add an accessible confirmation dialog component that traps focus, closes safely with Escape, restores focus to its trigger, and clearly identifies the exact target and effect
+- [ ] Escape user and announcement content when rendering, avoid unsafe HTML insertion, and keep the admin Content Security Policy narrow
+
+###### 8.5.2 Overview
+- [ ] Add summary cards for total users, active/inactive users, completed work/play/total time, system announcements, and failed jobs; label completed-time totals so they are not confused with currently running timers
+- [ ] Show when dashboard data was last refreshed, provide manual refresh, and avoid second-by-second polling; later use a private event stream only for invalidation followed by an authoritative reload
+- [ ] Make every summary useful without a chart first; add small accessible charts only where they clarify a trend and always provide the same values as text
+
+###### 8.5.3 Users and account actions
+- [ ] Add a paginated user table with server-side search, status filters, and columns for username, email, created time, last activity, account status, and completed Time Bank totals
+- [ ] Add a user detail page or side panel showing account state, relevant profile/settings, activity summary, deletion/whitelist state, and recent admin actions without exposing password hashes, tokens, or unnecessary private-message content
+- [ ] Add suspend and restore controls that require a reason, show a review step, prevent duplicate submission, and display the authoritative server result
+- [ ] Add a deletion flow that first loads an impact preview, then requires the administrator's re-authentication, reason, and typed target username; show the grace-period deadline and job status, and allow cancellation when policy permits
+- [ ] Never remove a user row optimistically after a destructive request; show pending, completed, cancelled, or failed status returned by the server
+
+###### 8.5.4 Announcements
+- [ ] Add an announcement list with status and audience filters plus clear draft, scheduled, published, expired, and cancelled labels
+- [ ] Add an editor for message content, audience, publish time, and expiry time with validation, character limits, saved-draft state, and an accurate escaped preview matching the user-facing DM display
+- [ ] Require a final confirmation for publish-to-all, show the affected audience estimate, and prevent editing a published record in ways that would hide its audit history; use a new revision when necessary
+- [ ] Show delivery/publish status without claiming every user has read the message unless the backend provides authoritative receipt data
+
+###### 8.5.5 Policies, whitelist, jobs, and audit log
+- [ ] Add an inactive-account policy form for warning, grace, and deletion periods, showing the current saved policy, safe allowed range, whether it is active, and whether a restart is required
+- [ ] Add a searchable auto-delete whitelist with add/remove reason and confirmation; clearly mark protected demo/system/admin identities and prevent controls the current role cannot use
+- [ ] Before saving a policy change, run and display the backend impact preview/dry run, including affected account count and next execution time, then require re-authentication for enabling deletion or making it more aggressive
+- [ ] Add a jobs page showing job type, state, progress, created/started/finished times, retry count, and safe error summary, with permission-controlled retry or cancel actions
+- [ ] Add a read-only, paginated audit table filterable by administrator, action, target, result, request ID, and time range; provide a detail view but no browser control to edit or delete audit records
+
+###### 8.5.6 Frontend verification
+- [ ] Test admin page/static-file serving separately and verify that the public server cannot serve admin pages or assets
+- [ ] Add browser-JavaScript tests for permission-based rendering, pagination/filter state, output escaping, CSRF submission, expired sessions, confirmation dialogs, duplicate-submit prevention, and non-optimistic destructive actions
+- [ ] Manually verify keyboard-only use, screen-reader labels/status announcements, focus behavior, narrow mobile layout, large tables, slow requests, failed requests, and all read-only/disabled permission states
+- [ ] Keep a separate admin frontend cache version and update it when admin assets change; do not couple it to the public `frontendVersion` unless both asset sets changed
+
+##### 8.6 Optional external production integrations
+- [ ] After the complete admin system works and is tested locally, optionally evaluate hosted MFA/SSO, a managed VPN, a cloud secret manager, and external alert delivery as one production-hardening task; these integrations must not block local development or be required by the initial admin implementation
