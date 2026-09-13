@@ -37,3 +37,9 @@ typing is intentionally not stored. The in-process hub is suitable for one
 server process. Multiple replicas must replace it with shared fan-out such as
 Redis Pub/Sub (ephemeral typing) plus Redis Streams or database resync for
 durable events.
+
+`GET /api/dms` returns conversation summaries with an authoritative
+`unread_count` for each sender. The browser sums those counts for the Friends
+navigation mark and uses each conversation's count on that friend's Message
+button. Incoming SSE messages update the marks immediately; opening a visible
+conversation sends the bounded read receipt above and then reloads the counts.

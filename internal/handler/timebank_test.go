@@ -96,6 +96,9 @@ func TestApplicationPagesShareNavigation(t *testing.T) {
 			if !bytes.Contains(body, []byte(`href="/leaderboard?v=`)) {
 				t.Fatalf("%s navigation is missing leaderboard", path)
 			}
+			if !bytes.Contains(body, []byte(`class="sidebar-notification-mark"`)) {
+				t.Fatalf("%s navigation is missing the Friends unread-message mark", path)
+			}
 			friendsPosition := bytes.Index(body, []byte(`href="/friends?v=`))
 			leaderboardPosition := bytes.Index(body, []byte(`href="/leaderboard?v=`))
 			if friendsPosition < 0 || leaderboardPosition <= friendsPosition {
@@ -165,7 +168,7 @@ func TestDirectMessageModalStaysAboveGlobalAccountControl(t *testing.T) {
 	pageRequest := httptest.NewRequest(http.MethodGet, "/friends", nil)
 	pageResponse := httptest.NewRecorder()
 	mux.ServeHTTP(pageResponse, pageRequest)
-	if !bytes.Contains(pageResponse.Body.Bytes(), []byte(`friends.css?v=20260908.4`)) {
-		t.Fatal("friends page does not cache-bust the corrected mobile stylesheet")
+	if !bytes.Contains(pageResponse.Body.Bytes(), []byte(`friends.css?v=20260912.1`)) {
+		t.Fatal("friends page does not cache-bust the current stylesheet")
 	}
 }

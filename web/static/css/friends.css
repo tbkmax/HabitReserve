@@ -20,6 +20,8 @@
 .friend-mode.playing { color: #ff7a17; }
 .friend-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
 .friend-actions .button { min-height: 36px; padding: 6px 13px; font-size: 13px; }
+.friend-message { position: relative; }
+.friend-message .dm-notification-mark { position: absolute; top: -7px; right: -7px; min-width: 17px; height: 17px; padding: 0 4px; display: grid; place-items: center; color: #0a0a0a; background: #ff7a17; border: 2px solid var(--canvas-card); border-radius: 9999px; font: 400 9px/12px var(--mono); font-variant-numeric: tabular-nums; }
 .friend-actions button:disabled { color: var(--mute); cursor: default; opacity: .7; }
 .friend-remove { color: #ff9b50; }
 .empty-friends { grid-column: 1 / -1; padding: 48px 24px; color: var(--mute); text-align: center; background: var(--canvas-card); border: 1px solid var(--hairline); border-radius: var(--radius); }

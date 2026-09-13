@@ -8,7 +8,7 @@ import (
 	"strings"
 )
 
-const frontendVersion = "20260908.4"
+const frontendVersion = "20260912.1"
 
 // getWebDir resolves the frontend root in development, tests, and the container.
 func getWebDir() string {
@@ -83,15 +83,15 @@ func servePage(w http.ResponseWriter, r *http.Request, name, active string) {
 func appNavigation(active string) string {
 	link := func(key, href, label string) string {
 		if key == active {
-			return fmt.Sprintf(`<a class="sidebar-link active" href="%s" aria-current="page">%s</a>`, href, label)
+			return fmt.Sprintf(`<a class="sidebar-link active" data-nav-key="%s" href="%s" aria-current="page">%s</a>`, key, href, label)
 		}
-		return fmt.Sprintf(`<a class="sidebar-link" href="%s">%s</a>`, href, label)
+		return fmt.Sprintf(`<a class="sidebar-link" data-nav-key="%s" href="%s">%s</a>`, key, href, label)
 	}
 	return `<aside class="app-sidebar" aria-label="Primary navigation">` +
 		`<a class="sidebar-brand" href="/">Time Bank</a><nav class="sidebar-nav">` +
 		link("home", "/", "Home") +
 		link("charts", "/charts?v="+frontendVersion, "Charts") +
-		link("friends", "/friends?v="+frontendVersion, "Friends") +
+		link("friends", "/friends?v="+frontendVersion, `Friends<span class="sidebar-notification-mark" data-unread-count hidden aria-hidden="true"></span>`) +
 		link("leaderboard", "/leaderboard?v="+frontendVersion, "Leaderboard") +
 		`</nav></aside>`
 }

@@ -39,7 +39,10 @@
 
     function actionMarkup(person) {
 		const canMessage = person.visibility === 'public' || (person.visibility === 'friends_only' && person.relationship === 'friend');
-		const message = canMessage ? '<button class="button" data-action="message">Message</button>' : '';
+		const unread = window.TimeBankNotifications?.unreadCount(person.user_id) || 0;
+		const unreadLabel = unread ? `, ${unread} unread message${unread === 1 ? '' : 's'}` : '';
+		const mark = unread ? `<span class="dm-notification-mark" aria-hidden="true">${unread > 9 ? '9+' : unread}</span>` : '';
+		const message = canMessage ? `<button class="button friend-message" data-action="message" aria-label="Message ${escapeHTML(person.display_name)}${unreadLabel}">Message${mark}</button>` : '';
 		if (person.relationship === 'friend') return `${message}<button class="button" disabled aria-label="Already friends with ${escapeHTML(person.display_name)}">✓ Friends</button><button class="button friend-remove" data-action="delete">Remove</button>`;
 		if (person.relationship === 'incoming') return `${message}<button class="button primary" data-action="accept">Accept request</button><button class="button friend-remove" data-action="delete">Decline</button>`;
 		if (person.relationship === 'outgoing') return `${message}<button class="button" disabled>Request sent</button><button class="button friend-remove" data-action="delete">Cancel</button>`;
@@ -96,6 +99,7 @@
     });
 
     search.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(load, 250); });
+    document.addEventListener('timebank:dm-unread', render);
     setInterval(() => { if (people.some(person => person.mode !== 'idle')) render(); }, 1000);
 
     function startEvents() {
@@ -193,9 +197,11 @@
 	}
 
 	async function markReadThrough(messageID) {
-		return window.TimeBankAuth.api(`/api/dms/${activeDM}/read`, {
+		const response = await window.TimeBankAuth.api(`/api/dms/${activeDM}/read`, {
 			method: 'POST', body: JSON.stringify({ up_to_message_id: Number(messageID) }),
 		});
+		if (response.ok) window.TimeBankNotifications?.refreshUnread().catch(() => {});
+		return response;
 	}
 
 	async function markVisibleMessagesRead() {

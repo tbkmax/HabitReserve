@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"sort"
 	"strings"
 	"testing"
 	"time"
@@ -187,7 +188,34 @@ func (m *memoryUsers) CanDirectMessage(_ context.Context, senderID, recipientID 
 }
 
 func (m *memoryUsers) DMConversations(_ context.Context, id int64) ([]user.DMConversation, error) {
-	return []user.DMConversation{}, nil
+	byUser := make(map[int64]user.DMConversation)
+	for _, message := range m.messages {
+		if message.SenderID != id && message.RecipientID != id {
+			continue
+		}
+		otherID := message.SenderID
+		if otherID == id {
+			otherID = message.RecipientID
+		}
+		conversation := byUser[otherID]
+		profile := m.profiles[otherID]
+		conversation.UserID = otherID
+		conversation.DisplayName = profile.DisplayName
+		conversation.AccentColor = profile.AccentColor
+		conversation.Visibility = profile.Visibility
+		conversation.LastMessage = message.Body
+		conversation.LastMessageAt = message.CreatedAt
+		if message.RecipientID == id && message.ReadAt == nil {
+			conversation.UnreadCount++
+		}
+		byUser[otherID] = conversation
+	}
+	values := make([]user.DMConversation, 0, len(byUser))
+	for _, conversation := range byUser {
+		values = append(values, conversation)
+	}
+	sort.Slice(values, func(i, j int) bool { return values[i].LastMessageAt.After(values[j].LastMessageAt) })
+	return values, nil
 }
 
 func (m *memoryUsers) DirectMessages(_ context.Context, id, otherID int64, _ int64, _ int) ([]user.DirectMessage, error) {
@@ -856,6 +884,10 @@ func TestDirectMessagesRespectRecipientVisibilityAndTrackReads(t *testing.T) {
 	if response.Code != http.StatusOK || !bytes.Contains(response.Body.Bytes(), []byte(`"is_mine":false`)) {
 		t.Fatalf("recipient message direction status=%d body=%s", response.Code, response.Body.String())
 	}
+	response = requestJSON(t, mux, http.MethodGet, "/api/dms", nil, secondToken)
+	if response.Code != http.StatusOK || !bytes.Contains(response.Body.Bytes(), []byte(`"unread_count":1`)) {
+		t.Fatalf("recipient unread conversation status=%d body=%s", response.Code, response.Body.String())
+	}
 	response = requestJSON(t, mux, http.MethodPost, "/api/dms/1/read", map[string]int64{"up_to_message_id": 1}, secondToken)
 	if response.Code != http.StatusOK || !bytes.Contains(response.Body.Bytes(), []byte(`"up_to_message_id":1`)) {
 		t.Fatalf("read status=%d body=%s", response.Code, response.Body.String())
@@ -863,6 +895,10 @@ func TestDirectMessagesRespectRecipientVisibilityAndTrackReads(t *testing.T) {
 	response = requestJSON(t, mux, http.MethodGet, "/api/dms/2", nil, firstToken)
 	if response.Code != http.StatusOK || !bytes.Contains(response.Body.Bytes(), []byte(`"read_at"`)) || !bytes.Contains(response.Body.Bytes(), []byte(`"current_user_id":1`)) {
 		t.Fatalf("history missing receipt: status=%d body=%s", response.Code, response.Body.String())
+	}
+	response = requestJSON(t, mux, http.MethodGet, "/api/dms", nil, secondToken)
+	if response.Code != http.StatusOK || !bytes.Contains(response.Body.Bytes(), []byte(`"unread_count":0`)) {
+		t.Fatalf("read conversation count status=%d body=%s", response.Code, response.Body.String())
 	}
 
 	privateSettings := map[string]any{"display_name": "Recipient", "bio": "", "country_code": "", "accent_color": "#a0c3ec", "banner_preset": "midnight", "visibility": "private", "allow_friend_requests": true}

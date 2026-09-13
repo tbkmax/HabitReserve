@@ -83,6 +83,19 @@
 - [ ] for the color and design show follow DESIGN.txt
 - [ ] write a extremely simple and backend server relate documentation that require to now into doc folder relate to this task
 
+#### 6.13 Add a notification mark in friends tab if someone send DM to user
+- [x] Add a notification mark in friends tab if someone send DM to user
+- [x] in friends tab itself, the friends who send DM's Message button's right top should also have that mark
+- [x] the color choice and design should be follow what in DESIGN.txt
+
+#### 6.14 for user view other user's profile that is not friends also add a add friends button  
+- [ ] for user view other user's profile that is not friends also add a add friends button  
+- [ ] for the friends that same place should be change to remove friends button
+
+#### 6.15 Forgot password feature
+- [ ] add forgot password page in login
+- [ ] (but we don't have email system....)
+
 #### 7.0 Deploy Plan
 - [ ] for: Terraform + Free Cloud Provider + Python (for generate variable and verify)
 - [ ] use Python + boto3 for monitor and devops (check EC2, CloudWatch, auto reboot services), health check and warning

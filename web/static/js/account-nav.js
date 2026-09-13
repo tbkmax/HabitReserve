@@ -1,4 +1,8 @@
 (function () {
+    let currentUserID = null;
+    let dmEvents = null;
+    const unreadByUser = new Map();
+
     function token() {
         return '';
     }
@@ -16,6 +20,52 @@
     }
 
     window.TimeBankAuth = { token, setToken, api };
+
+    function unreadCount(userID) {
+        return unreadByUser.get(String(userID)) || 0;
+    }
+
+    function publishUnread() {
+        const total = Array.from(unreadByUser.values()).reduce((sum, count) => sum + count, 0);
+        const link = document.querySelector('.sidebar-link[data-nav-key="friends"]');
+        const mark = link?.querySelector('[data-unread-count]');
+        if (mark && link) {
+            mark.hidden = total === 0;
+            mark.textContent = total > 99 ? '99+' : String(total);
+            link.setAttribute('aria-label', total ? `Friends, ${total} unread message${total === 1 ? '' : 's'}` : 'Friends');
+        }
+        document.dispatchEvent(new CustomEvent('timebank:dm-unread', { detail: { total } }));
+    }
+
+    async function refreshUnread() {
+        if (!currentUserID) return;
+        const response = await api('/api/dms');
+        if (!response.ok) return;
+        const result = await response.json();
+        unreadByUser.clear();
+        (result.conversations || []).forEach(conversation => {
+            const count = Number(conversation.unread_count) || 0;
+            if (count > 0) unreadByUser.set(String(conversation.user_id), count);
+        });
+        publishUnread();
+    }
+
+    function startDMNotifications() {
+        if (!('EventSource' in window) || !document.querySelector('.sidebar-link[data-nav-key="friends"]')) return;
+        dmEvents = new EventSource('/api/dm-events');
+        dmEvents.addEventListener('open', () => refreshUnread().catch(() => {}));
+        dmEvents.addEventListener('dm', event => {
+            try {
+                const update = JSON.parse(event.data);
+                if (update.type !== 'message' || !update.message || String(update.message.recipient_id) !== String(currentUserID)) return;
+                const senderID = String(update.message.sender_id);
+                unreadByUser.set(senderID, unreadCount(senderID) + 1);
+                publishUnread();
+            } catch (_) {}
+        });
+    }
+
+    window.TimeBankNotifications = { unreadCount, refreshUnread };
 
     async function account() {
         try {
@@ -43,6 +93,7 @@
         root.classList.add('account-control');
         const data = await account();
         const signedIn = Boolean(data);
+        currentUserID = data?.user?.id || null;
         const name = data?.profile?.display_name || data?.user?.email || 'Account';
         const initial = name.trim().charAt(0).toUpperCase();
         root.innerHTML = `
@@ -80,6 +131,10 @@
                 trigger.focus();
             }
         });
+        if (signedIn) {
+            await refreshUnread();
+            startDMNotifications();
+        }
     }
 
     function escapeHTML(value) {
@@ -90,4 +145,5 @@
 
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', render);
     else render();
+    window.addEventListener('pagehide', () => { if (dmEvents) dmEvents.close(); });
 })();

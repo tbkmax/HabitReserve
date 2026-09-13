@@ -36,6 +36,7 @@
 }
 
 .sidebar-link {
+    position: relative;
     display: flex;
     align-items: center;
     min-height: 36px;
@@ -49,6 +50,24 @@
     text-decoration: none;
     transition: color 180ms ease, border-color 180ms ease, background-color 180ms ease;
 }
+
+.sidebar-notification-mark {
+    position: absolute;
+    top: 3px;
+    right: 5px;
+    min-width: 16px;
+    height: 16px;
+    padding: 0 4px;
+    color: #0a0a0a;
+    background: #ff7a17;
+    border: 2px solid #0a0a0a;
+    border-radius: 9999px;
+    font: 400 9px/12px 'JetBrains Mono', 'GeistMono', ui-monospace, monospace;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+}
+
+.sidebar-notification-mark[hidden] { display: none; }
 
 .sidebar-link:hover {
     color: #dadbdf;
