@@ -21,6 +21,7 @@ type memoryUsers struct {
 	byID        map[int64]user.User
 	profiles    map[int64]user.Profile
 	timeBanks   map[int64]user.TimeBankState
+	lastSeen    map[int64]time.Time
 	friendships map[[2]int64]memoryFriendship
 	messages    []user.DirectMessage
 }
@@ -31,7 +32,7 @@ type memoryFriendship struct {
 }
 
 func newMemoryUsers() *memoryUsers {
-	return &memoryUsers{nextID: 1, byID: make(map[int64]user.User), profiles: make(map[int64]user.Profile), timeBanks: make(map[int64]user.TimeBankState), friendships: make(map[[2]int64]memoryFriendship)}
+	return &memoryUsers{nextID: 1, byID: make(map[int64]user.User), profiles: make(map[int64]user.Profile), timeBanks: make(map[int64]user.TimeBankState), lastSeen: make(map[int64]time.Time), friendships: make(map[[2]int64]memoryFriendship)}
 }
 
 func (m *memoryUsers) Create(_ context.Context, email, passwordHash string, initial user.TimeBankInitial) (user.User, error) {
@@ -49,8 +50,17 @@ func (m *memoryUsers) Create(_ context.Context, email, passwordHash string, init
 	m.timeBanks[created.ID] = user.TimeBankState{BalanceSeconds: initial.BalanceSeconds, Mode: initial.Mode,
 		ActivityMode: initial.ActivityMode, ActivityElapsedSeconds: initial.ActivityElapsedSeconds,
 		AnchorAt: time.Now().UTC(), Version: 1}
+	m.lastSeen[created.ID] = created.CreatedAt
 	m.nextID++
 	return created, nil
+}
+
+func (m *memoryUsers) RecordActivity(_ context.Context, id int64) error {
+	if _, ok := m.byID[id]; !ok {
+		return user.ErrNotFound
+	}
+	m.lastSeen[id] = time.Now().UTC()
+	return nil
 }
 
 func (m *memoryUsers) TimeBank(_ context.Context, id int64) (user.TimeBankState, error) {
@@ -115,7 +125,15 @@ func (m *memoryUsers) Friends(_ context.Context, id int64, query string) ([]user
 			status = "incoming"
 		}
 		state := m.timeBanks[otherID]
-		values = append(values, user.Friend{UserID: otherID, Rank: 1, DisplayName: profile.DisplayName, AccentColor: profile.AccentColor, Relationship: status, BalanceSeconds: state.BalanceSeconds, Mode: state.Mode, AnchorAt: state.AnchorAt, AllowFriendRequests: profile.AllowFriendRequests, Visibility: profile.Visibility})
+		lastSeen := m.lastSeen[otherID]
+		days := int64(time.Since(lastSeen) / (24 * time.Hour))
+		if days < 0 {
+			days = 0
+		}
+		if days > 7 {
+			days = 8
+		}
+		values = append(values, user.Friend{UserID: otherID, Rank: 1, DisplayName: profile.DisplayName, AccentColor: profile.AccentColor, Relationship: status, BalanceSeconds: state.BalanceSeconds, Mode: state.Mode, AnchorAt: state.AnchorAt, AllowFriendRequests: profile.AllowFriendRequests, Visibility: profile.Visibility, Online: status == "friend" && time.Since(lastSeen) <= 2*time.Minute, LastSeenDays: days})
 	}
 	return values, nil
 }
@@ -484,6 +502,37 @@ func TestRegisterLoginAndMe(t *testing.T) {
 	}
 }
 
+func TestLoginAndPresenceRecordActivity(t *testing.T) {
+	users := newMemoryUsers()
+	hash, err := auth.HashPassword("correct horse")
+	if err != nil {
+		t.Fatal(err)
+	}
+	created, _ := users.Create(context.Background(), "present@example.com", hash, user.TimeBankInitial{Mode: "idle"})
+	users.lastSeen[created.ID] = time.Now().Add(-24 * time.Hour)
+	tokens := auth.NewTokenManager("unit-test-secret", time.Hour)
+	mux := handler.NewMux(handler.NewAuthHandler(users, tokens))
+
+	loginResponse := requestJSON(t, mux, http.MethodPost, "/api/login", map[string]string{"email": created.Email, "password": "correct horse"}, "")
+	if loginResponse.Code != http.StatusOK || time.Since(users.lastSeen[created.ID]) > time.Second {
+		t.Fatalf("login did not record recent activity: status=%d last_seen=%s", loginResponse.Code, users.lastSeen[created.ID])
+	}
+	var login struct {
+		Token string `json:"token"`
+	}
+	if err := json.Unmarshal(loginResponse.Body.Bytes(), &login); err != nil {
+		t.Fatal(err)
+	}
+	users.lastSeen[created.ID] = time.Now().Add(-24 * time.Hour)
+	response := requestJSON(t, mux, http.MethodPost, "/api/presence", nil, login.Token)
+	if response.Code != http.StatusNoContent || time.Since(users.lastSeen[created.ID]) > time.Second {
+		t.Fatalf("presence did not record recent activity: status=%d last_seen=%s", response.Code, users.lastSeen[created.ID])
+	}
+	if response := requestJSON(t, mux, http.MethodGet, "/api/presence", nil, login.Token); response.Code != http.StatusMethodNotAllowed || response.Header().Get("Allow") != http.MethodPost {
+		t.Fatalf("presence GET status=%d allow=%q", response.Code, response.Header().Get("Allow"))
+	}
+}
+
 func TestAccountEmailPasswordAndFriendPermissionSettings(t *testing.T) {
 	mux := authMux()
 	registration := map[string]string{"email": "before@example.com", "password": "correct horse", "password_confirmation": "correct horse"}
@@ -627,6 +676,28 @@ func TestFriendRequestAcceptAndDelete(t *testing.T) {
 	mux.ServeHTTP(response, request)
 	if response.Code != http.StatusNoContent {
 		t.Fatalf("delete status=%d body=%s", response.Code, response.Body.String())
+	}
+}
+
+func TestFriendsReportRecentAndCappedPresence(t *testing.T) {
+	users := newMemoryUsers()
+	viewer, _ := users.Create(context.Background(), "viewer@example.com", "hash", user.TimeBankInitial{Mode: "idle"})
+	friend, _ := users.Create(context.Background(), "friend@example.com", "hash", user.TimeBankInitial{Mode: "idle"})
+	users.friendships[memoryPair(viewer.ID, friend.ID)] = memoryFriendship{requestedBy: viewer.ID, accepted: true}
+	tokens := auth.NewTokenManager("unit-test-secret", time.Hour)
+	token, _ := tokens.Create(viewer.ID)
+	mux := handler.NewMux(handler.NewAuthHandler(users, tokens))
+
+	users.lastSeen[friend.ID] = time.Now().Add(-8 * 24 * time.Hour)
+	response := requestJSON(t, mux, http.MethodGet, "/api/friends", nil, token)
+	if response.Code != http.StatusOK || !bytes.Contains(response.Body.Bytes(), []byte(`"online":false`)) || !bytes.Contains(response.Body.Bytes(), []byte(`"last_seen_days":8`)) {
+		t.Fatalf("offline presence status=%d body=%s", response.Code, response.Body.String())
+	}
+
+	users.lastSeen[friend.ID] = time.Now().Add(-time.Minute)
+	response = requestJSON(t, mux, http.MethodGet, "/api/friends", nil, token)
+	if response.Code != http.StatusOK || !bytes.Contains(response.Body.Bytes(), []byte(`"online":true`)) || !bytes.Contains(response.Body.Bytes(), []byte(`"last_seen_days":0`)) {
+		t.Fatalf("online presence status=%d body=%s", response.Code, response.Body.String())
 	}
 }
 

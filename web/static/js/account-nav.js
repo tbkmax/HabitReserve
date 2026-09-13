@@ -1,6 +1,7 @@
 (function () {
     let currentUserID = null;
     let dmEvents = null;
+    let presenceTimer = null;
     const unreadByUser = new Map();
 
     function token() {
@@ -79,6 +80,10 @@
         }
     }
 
+    async function heartbeatPresence() {
+		await api('/api/presence', { method: 'POST' });
+	}
+
     function userIcon() {
         return '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.5"></circle><path d="M5.5 20c.6-4 2.8-6 6.5-6s5.9 2 6.5 6"></path></svg>';
     }
@@ -132,6 +137,8 @@
             }
         });
         if (signedIn) {
+			heartbeatPresence().catch(() => {});
+			presenceTimer = setInterval(() => heartbeatPresence().catch(() => {}), 60000);
             await refreshUnread();
             startDMNotifications();
         }
@@ -145,5 +152,5 @@
 
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', render);
     else render();
-    window.addEventListener('pagehide', () => { if (dmEvents) dmEvents.close(); });
+    window.addEventListener('pagehide', () => { if (dmEvents) dmEvents.close(); if (presenceTimer) clearInterval(presenceTimer); });
 })();

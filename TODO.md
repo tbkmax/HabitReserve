@@ -77,20 +77,20 @@
 - [ ] write a extremely simple and backend server relate documentation that require to now into doc folder relate to this task
 
 #### 6.12 Add Login detection and show is friends are online
-- [ ] show in friends tab's friends cards
-- [ ] have few conditions: online, offline(show how many day, more than 7 just show 7+)
-- [ ] use green color to show the word online, and gray color for offline
-- [ ] for the color and design show follow DESIGN.txt
-- [ ] write a extremely simple and backend server relate documentation that require to now into doc folder relate to this task
+- [x] show in friends tab's friends cards
+- [x] have few conditions: online, offline(show how many day, more than 7 just show 7+)
+- [x] use green color to show the word online, and gray color for offline
+- [x] for the color and design show follow DESIGN.txt
+- [x] write a extremely simple and backend server relate documentation that require to now into doc folder relate to this task
 
 #### 6.13 Add a notification mark in friends tab if someone send DM to user
 - [x] Add a notification mark in friends tab if someone send DM to user
 - [x] in friends tab itself, the friends who send DM's Message button's right top should also have that mark
 - [x] the color choice and design should be follow what in DESIGN.txt
 
-#### 6.14 for user view other user's profile that is not friends also add a add friends button  
-- [ ] for user view other user's profile that is not friends also add a add friends button  
-- [ ] for the friends that same place should be change to remove friends button
+#### 6.14 for users profile page that is not friends create a add friends button  
+- [ ] for users profile page that is not friends create a add friends button  
+- [ ] for the user profile that is already friends, that same button should be change to remove friends button
 
 #### 6.15 Forgot password feature
 - [ ] add forgot password page in login

@@ -6,6 +6,13 @@ role-aware navigation, user lookup, deletion impact preview, and guarded
 permanent account deletion. Overview, suspension, announcements, policies,
 jobs, and the audit-log viewer remain planned.
 
+## For Testing
+
+use 
+```bash
+ssh -N -L 8081:127.0.0.1:8081 username@serverIp
+```
+
 ## Simple deployment
 
 A small deployment does not need a second machine. One VPS can run several

@@ -147,6 +147,8 @@ type Friend struct {
 	AnchorAt            time.Time  `json:"anchor_at"`
 	AllowFriendRequests bool       `json:"allow_friend_requests"`
 	Visibility          Visibility `json:"visibility"`
+	Online              bool       `json:"online"`
+	LastSeenDays        int64      `json:"last_seen_days"`
 }
 
 type DMConversation struct {
@@ -181,6 +183,7 @@ type Store interface {
 	Create(ctx context.Context, email, passwordHash string, initial TimeBankInitial) (User, error)
 	ByEmail(ctx context.Context, email string) (User, error)
 	ByID(ctx context.Context, id int64) (User, error)
+	RecordActivity(ctx context.Context, id int64) error
 	ProfileByID(ctx context.Context, id int64) (Profile, error)
 	UpdateSettings(ctx context.Context, id int64, update SettingsUpdate) (Profile, error)
 	UpdateAccount(ctx context.Context, id int64, update AccountUpdate) (User, error)

@@ -50,6 +50,14 @@
 		return `${message}<button class="button" data-action="add" title="Send friend request">＋ Add friend</button>`;
     }
 
+	function presenceMarkup(person) {
+		if (person.relationship !== 'friend') return '';
+		if (person.online) return '<span class="friend-presence online">Online</span>';
+		const days = Number(person.last_seen_days) || 0;
+		const detail = days > 7 ? '7+ days ago' : days === 0 ? 'today' : `${days} day${days === 1 ? '' : 's'} ago`;
+		return `<span class="friend-presence offline">Offline · ${detail}</span>`;
+	}
+
     function render() {
         if (!people.length) {
             grid.innerHTML = `<div class="empty-friends">${search.value.trim() ? 'No usernames match this search.' : 'No friends or requests yet. Search for a username to get started.'}</div>`;
@@ -59,15 +67,15 @@
             <article class="friend-card" data-user-id="${person.user_id}" style="--friend-accent:${person.accent_color}">
                 <div class="friend-avatar" aria-hidden="true">${escapeHTML(person.display_name.trim().charAt(0) || '?')}</div>
                 <div class="friend-main">
-                    <div class="friend-name-row"><div class="friend-identity"><h2 class="friend-name">${escapeHTML(person.display_name)}</h2>${person.is_demo ? '<span class="demo-badge">Demo</span>' : ''}</div><span class="friend-rank" aria-label="Total-time rank ${Number(person.rank).toLocaleString()}">#${Number(person.rank).toLocaleString()}</span></div>
+					<div class="friend-name-row"><div><div class="friend-identity"><h2 class="friend-name">${escapeHTML(person.display_name)}</h2>${person.is_demo ? '<span class="demo-badge">Demo</span>' : ''}</div>${presenceMarkup(person)}</div><span class="friend-rank" aria-label="Total-time rank ${Number(person.rank).toLocaleString()}">#${Number(person.rank).toLocaleString()}</span></div>
                     ${person.relationship === 'friend' ? `<div class="friend-progress"><span class="friend-balance">${formatTime(currentBalance(person))}</span><span class="friend-mode ${person.mode}">${person.mode === 'working' ? 'Working' : person.mode === 'playing' ? 'Playing' : 'Ready'}</span></div>` : ''}
                     <div class="friend-actions"><a class="button" href="/profile/${person.user_id}">View profile</a>${actionMarkup(person)}</div>
                 </div>
             </article>`).join('');
     }
 
-    async function load() {
-        status.textContent = search.value.trim() ? 'Searching…' : 'Loading friends…';
+    async function load(quiet = false) {
+        if (!quiet) status.textContent = search.value.trim() ? 'Searching…' : 'Loading friends…';
         try {
             const response = await window.TimeBankAuth.api(`/api/friends?q=${encodeURIComponent(search.value.trim())}`);
             if (response.status === 401) { window.location.replace('/login'); return; }
@@ -101,6 +109,7 @@
     search.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(load, 250); });
     document.addEventListener('timebank:dm-unread', render);
     setInterval(() => { if (people.some(person => person.mode !== 'idle')) render(); }, 1000);
+	setInterval(() => load(true), 60000);
 
     function startEvents() {
         if (!('EventSource' in window)) return;

@@ -169,8 +169,29 @@ func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "could not log in")
 		return
 	}
+	if err := h.users.RecordActivity(r.Context(), found.ID); err != nil {
+		writeError(w, http.StatusInternalServerError, "could not log in")
+		return
+	}
 	h.setSessionCookie(w, r, token)
 	writeJSON(w, http.StatusOK, map[string]any{"token": token, "user": found})
+}
+
+func (h *AuthHandler) Presence(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		methodNotAllowed(w, http.MethodPost)
+		return
+	}
+	id, ok := r.Context().Value(userIDContextKey{}).(int64)
+	if !ok {
+		writeError(w, http.StatusUnauthorized, "authentication required")
+		return
+	}
+	if err := h.users.RecordActivity(r.Context(), id); err != nil {
+		writeError(w, http.StatusInternalServerError, "could not update presence")
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func (h *AuthHandler) Logout(w http.ResponseWriter, r *http.Request) {

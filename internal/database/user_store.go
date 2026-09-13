@@ -18,6 +18,17 @@ type UserStore struct{ pool *pgxpool.Pool }
 
 func NewUserStore(pool *pgxpool.Pool) *UserStore { return &UserStore{pool: pool} }
 
+func (s *UserStore) RecordActivity(ctx context.Context, id int64) error {
+	command, err := s.pool.Exec(ctx, `UPDATE users SET last_seen_at = CURRENT_TIMESTAMP WHERE id = $1`, id)
+	if err != nil {
+		return fmt.Errorf("record user activity: %w", err)
+	}
+	if command.RowsAffected() == 0 {
+		return user.ErrNotFound
+	}
+	return nil
+}
+
 func (s *UserStore) Create(ctx context.Context, email, passwordHash string, initial user.TimeBankInitial) (user.User, error) {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
@@ -352,7 +363,10 @@ func (s *UserStore) Friends(ctx context.Context, id int64, search string) ([]use
 				ELSE 0 END
 			ELSE 0 END,
 		CASE WHEN relation.status = 'accepted' THEN state.mode ELSE 'idle' END, CURRENT_TIMESTAMP,
-		settings.allow_friend_requests, settings.profile_visibility
+		settings.allow_friend_requests, settings.profile_visibility,
+		relation.status = 'accepted' AND u.last_seen_at >= CURRENT_TIMESTAMP - INTERVAL '2 minutes',
+		CASE WHEN relation.status = 'accepted' THEN LEAST(8, GREATEST(0,
+			FLOOR(EXTRACT(EPOCH FROM (CURRENT_TIMESTAMP - u.last_seen_at)) / 86400)::BIGINT)) ELSE 0 END
 	FROM users u
 	JOIN user_settings settings ON settings.user_id = u.id
 	JOIN time_bank_states state ON state.user_id = u.id
@@ -381,7 +395,8 @@ func (s *UserStore) Friends(ctx context.Context, id int64, search string) ([]use
 	for rows.Next() {
 		var friend user.Friend
 		if err := rows.Scan(&friend.UserID, &friend.Rank, &friend.DisplayName, &friend.AccentColor, &friend.BannerPreset,
-			&friend.IsDemo, &friend.Relationship, &friend.BalanceSeconds, &friend.Mode, &friend.AnchorAt, &friend.AllowFriendRequests, &friend.Visibility); err != nil {
+			&friend.IsDemo, &friend.Relationship, &friend.BalanceSeconds, &friend.Mode, &friend.AnchorAt, &friend.AllowFriendRequests, &friend.Visibility,
+			&friend.Online, &friend.LastSeenDays); err != nil {
 			return nil, fmt.Errorf("scan friend: %w", err)
 		}
 		friends = append(friends, friend)
