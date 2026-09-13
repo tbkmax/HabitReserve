@@ -50,6 +50,7 @@ services:
       retries: 10
     networks:
       - private
+      - admin-access
 
   db:
     image: postgres:16-alpine
@@ -69,6 +70,7 @@ services:
 
 networks:
   public:
+  admin-access:
   private:
     internal: true
 
