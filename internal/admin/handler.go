@@ -157,6 +157,9 @@ func (h *Handler) createAnnouncement(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "scheduled announcements require a future publish time")
 		return
 	}
+	if input.Status != "scheduled" {
+		input.PublishAt = nil
+	}
 	if input.Status == "published" && input.Confirmation != "PUBLISH TO ALL" {
 		writeError(w, http.StatusBadRequest, "type PUBLISH TO ALL to confirm")
 		return

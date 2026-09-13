@@ -124,7 +124,9 @@
     const publishing = announcementDelivery.value === 'published';
     document.getElementById('publishConfirmationLabel').hidden = !publishing;
     document.getElementById('publishConfirmation').hidden = !publishing;
-    document.getElementById('announcementPublishAt').required = announcementDelivery.value === 'scheduled';
+    const publishAt = document.getElementById('announcementPublishAt');
+    publishAt.required = announcementDelivery.value === 'scheduled';
+    publishAt.disabled = announcementDelivery.value !== 'scheduled';
   }
   async function loadAnnouncements() {
     const list = document.getElementById('announcementList'); list.textContent = 'Loading announcements…';
@@ -143,8 +145,8 @@
   announcementBody.addEventListener('input',updateAnnouncementEditor); announcementDelivery.addEventListener('change',updateAnnouncementEditor);
   document.getElementById('refreshAnnouncements').addEventListener('click',loadAnnouncements);
   announcementForm.addEventListener('submit',async event=>{
-    event.preventDefault();const button=document.getElementById('saveAnnouncement');const status=document.getElementById('announcementStatusMessage');button.disabled=true;status.textContent='';
-    try { await jsonFetch('/api/announcements',{method:'POST',body:JSON.stringify({body:announcementBody.value,status:announcementDelivery.value,publish_at:dateValue(event.currentTarget.publish_at.value),expires_at:dateValue(event.currentTarget.expires_at.value),confirmation:event.currentTarget.confirmation.value})}); status.className='form-status success';status.textContent='Announcement saved.';event.currentTarget.reset();updateAnnouncementEditor();await loadAnnouncements(); }
+    event.preventDefault();const form=event.currentTarget;const button=document.getElementById('saveAnnouncement');const status=document.getElementById('announcementStatusMessage');button.disabled=true;status.textContent='';
+    try { await jsonFetch('/api/announcements',{method:'POST',body:JSON.stringify({body:announcementBody.value,status:announcementDelivery.value,publish_at:announcementDelivery.value==='scheduled'?dateValue(form.publish_at.value):null,expires_at:dateValue(form.expires_at.value),confirmation:form.confirmation.value})}); status.className='form-status success';status.textContent='Announcement saved.';form.reset();updateAnnouncementEditor();await loadAnnouncements(); }
     catch(error){status.className='form-status';status.textContent=error.message;}finally{button.disabled=document.body.dataset.canManageAnnouncements!=='true';}
   });
 
