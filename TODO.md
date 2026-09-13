@@ -52,9 +52,9 @@
 - [ ] write a extremely simple and backend server relate documentation that require to now into doc folder relate to this task
 
 #### 6.7 account delete feature
-- [ ] add account delete feature, can be delete in setting page, but in delete process should re-enter the user name as a final verify
-- [ ] read TODO 8, and prepare for let admin also can delete user (if no any permissions relate things, don't do anything and check this)
-- [ ] write a extremely simple and backend server relate documentation that require to now into doc folder relate to this task
+- [x] add account delete feature, can be delete in setting page, but in delete process should re-enter the user name as a final verify
+- [x] read TODO 8, and prepare for let admin also can delete user (if no any permissions relate things, don't do anything and check this)
+- [x] write a extremely simple and backend server relate documentation that require to now into doc folder relate to this task
 
 #### 6.8 ask for username
 - [ ] make register also require to set a username, not like current one which take the user's name in email

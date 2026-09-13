@@ -46,6 +46,13 @@
             <p class="form-message" id="accountMessage" role="status"></p>
             <div class="settings-actions"><button class="button primary" type="submit">Update account</button></div>
         </form>
+        <form class="settings-card danger-zone" id="deleteAccountForm" hidden>
+            <div><p class="eyebrow">Danger zone</p><h2>Delete account</h2></div>
+            <p class="settings-note">This permanently deletes your profile, completed sessions, friendships, rankings, and direct messages. This cannot be undone.</p>
+            <div class="form-field"><label for="deleteUsername">Enter your username to confirm</label><input id="deleteUsername" name="username" type="text" maxlength="40" required autocomplete="off" spellcheck="false"><p class="settings-note" id="deleteUsernameHint"></p></div>
+            <p class="form-message" id="deleteAccountMessage" role="status"></p>
+            <div class="settings-actions"><button class="button danger" id="deleteAccountButton" type="submit" disabled>Delete account permanently</button></div>
+        </form>
         <p class="form-message" id="settingsMessageFallback"></p>
     </main>
 </body>

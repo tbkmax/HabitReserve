@@ -656,6 +656,41 @@ func (s *UserStore) UpdateAccount(ctx context.Context, id int64, update user.Acc
 	return value, nil
 }
 
+// DeleteAccount permanently removes an account after atomically confirming its
+// current display name. Foreign-key cascades remove all product data owned by
+// or connected to the user.
+func (s *UserStore) DeleteAccount(ctx context.Context, id int64, confirmedDisplayName string) error {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("begin account deletion: %w", err)
+	}
+	defer tx.Rollback(ctx)
+
+	var displayName string
+	err = tx.QueryRow(ctx, `SELECT display_name FROM user_settings WHERE user_id=$1 FOR UPDATE`, id).Scan(&displayName)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return user.ErrNotFound
+	}
+	if err != nil {
+		return fmt.Errorf("load account deletion confirmation: %w", err)
+	}
+	if displayName != confirmedDisplayName {
+		return user.ErrConfirmationMismatch
+	}
+
+	command, err := tx.Exec(ctx, `DELETE FROM users WHERE id=$1`, id)
+	if err != nil {
+		return fmt.Errorf("delete account: %w", err)
+	}
+	if command.RowsAffected() != 1 {
+		return user.ErrNotFound
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return fmt.Errorf("commit account deletion: %w", err)
+	}
+	return nil
+}
+
 func (s *UserStore) Ranking(ctx context.Context, id int64) (user.Ranking, error) {
 	const query = `SELECT rank, work_seconds-play_seconds, work_seconds, play_seconds FROM (
 		SELECT user_id, work_seconds, play_seconds,

@@ -178,11 +178,15 @@ func (h *AuthHandler) Logout(w http.ResponseWriter, r *http.Request) {
 		methodNotAllowed(w, http.MethodPost)
 		return
 	}
+	h.clearSessionCookie(w, r)
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (h *AuthHandler) clearSessionCookie(w http.ResponseWriter, r *http.Request) {
 	http.SetCookie(w, &http.Cookie{
 		Name: sessionCookieName, Value: "", Path: "/", MaxAge: -1,
 		HttpOnly: true, Secure: requestIsHTTPS(r), SameSite: http.SameSiteLaxMode,
 	})
-	w.WriteHeader(http.StatusNoContent)
 }
 
 func (h *AuthHandler) Authenticate(next http.Handler) http.Handler {
@@ -195,6 +199,14 @@ func (h *AuthHandler) Authenticate(next http.Handler) http.Handler {
 		claims, err := h.tokens.Parse(token)
 		if err != nil {
 			writeError(w, http.StatusUnauthorized, "invalid or expired token")
+			return
+		}
+		if _, err := h.users.ByID(r.Context(), claims.UserID); err != nil {
+			if errors.Is(err, user.ErrNotFound) {
+				writeError(w, http.StatusUnauthorized, "user no longer exists")
+				return
+			}
+			writeError(w, http.StatusInternalServerError, "could not authenticate user")
 			return
 		}
 		ctx := context.WithValue(r.Context(), userIDContextKey{}, claims.UserID)
@@ -312,13 +324,18 @@ func (h *AuthHandler) Settings(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *AuthHandler) Account(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPatch {
-		methodNotAllowed(w, http.MethodPatch)
-		return
-	}
 	id, ok := r.Context().Value(userIDContextKey{}).(int64)
 	if !ok {
 		writeError(w, http.StatusUnauthorized, "authentication required")
+		return
+	}
+	if r.Method == http.MethodDelete {
+		h.deleteAccount(w, r, id)
+		return
+	}
+	if r.Method != http.MethodPatch {
+		w.Header().Set("Allow", "PATCH, DELETE")
+		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
 	}
 	var input struct {
@@ -366,6 +383,36 @@ func (h *AuthHandler) Account(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"user": updated})
+}
+
+func (h *AuthHandler) deleteAccount(w http.ResponseWriter, r *http.Request, id int64) {
+	var input struct {
+		Username string `json:"username"`
+	}
+	if err := decodeJSON(w, r, &input); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	input.Username = strings.TrimSpace(input.Username)
+	if input.Username == "" {
+		writeError(w, http.StatusBadRequest, "username is required")
+		return
+	}
+	if err := h.users.DeleteAccount(r.Context(), id, input.Username); err != nil {
+		if errors.Is(err, user.ErrConfirmationMismatch) {
+			writeError(w, http.StatusBadRequest, "username does not match")
+			return
+		}
+		if errors.Is(err, user.ErrNotFound) {
+			writeError(w, http.StatusUnauthorized, "user no longer exists")
+			return
+		}
+		writeError(w, http.StatusInternalServerError, "could not delete account")
+		return
+	}
+	h.rankingEvents.publish()
+	h.clearSessionCookie(w, r)
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func (h *AuthHandler) PublicProfile(w http.ResponseWriter, r *http.Request) {

@@ -7,11 +7,12 @@ import (
 )
 
 var (
-	ErrEmailExists       = errors.New("email already exists")
-	ErrDisplayNameExists = errors.New("display name already exists")
-	ErrNotFound          = errors.New("user not found")
-	ErrConflict          = errors.New("relationship already exists")
-	ErrForbidden         = errors.New("operation not allowed")
+	ErrEmailExists          = errors.New("email already exists")
+	ErrDisplayNameExists    = errors.New("display name already exists")
+	ErrNotFound             = errors.New("user not found")
+	ErrConflict             = errors.New("relationship already exists")
+	ErrForbidden            = errors.New("operation not allowed")
+	ErrConfirmationMismatch = errors.New("confirmation does not match")
 )
 
 type User struct {
@@ -183,6 +184,7 @@ type Store interface {
 	ProfileByID(ctx context.Context, id int64) (Profile, error)
 	UpdateSettings(ctx context.Context, id int64, update SettingsUpdate) (Profile, error)
 	UpdateAccount(ctx context.Context, id int64, update AccountUpdate) (User, error)
+	DeleteAccount(ctx context.Context, id int64, confirmedDisplayName string) error
 	Ranking(ctx context.Context, id int64) (Ranking, error)
 	Leaderboard(ctx context.Context, metric, direction string, page, pageSize int) (LeaderboardPage, error)
 	TimeBank(ctx context.Context, id int64) (TimeBankState, error)

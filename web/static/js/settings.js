@@ -5,6 +5,10 @@
     const avatar = document.getElementById('avatarPreview');
     const accountForm = document.getElementById('accountForm');
     const accountMessage = document.getElementById('accountMessage');
+    const deleteAccountForm = document.getElementById('deleteAccountForm');
+    const deleteAccountMessage = document.getElementById('deleteAccountMessage');
+    const deleteAccountButton = document.getElementById('deleteAccountButton');
+    let currentUsername = '';
 
     async function load() {
         try {
@@ -16,6 +20,7 @@
             const result = await response.json();
             if (!response.ok) throw new Error(result.error || 'Could not load settings.');
             const profile = result.profile;
+            currentUsername = profile.display_name;
             form.display_name.value = profile.display_name;
             form.bio.value = profile.bio;
             form.country_code.value = profile.country_code || '';
@@ -30,6 +35,8 @@
             document.getElementById('viewProfile').href = `/profile/${profile.user_id}`;
             form.hidden = false;
             accountForm.hidden = false;
+            deleteAccountForm.hidden = false;
+            document.getElementById('deleteUsernameHint').textContent = `Enter ${currentUsername} exactly.`;
         } catch (error) {
             pageMessage.textContent = error.message;
         }
@@ -46,6 +53,10 @@
             if (!response.ok) throw new Error(result.error || 'Could not save settings.');
             message.style.color = '#a0c3ec';
             message.textContent = 'Settings saved.';
+            currentUsername = result.profile.display_name;
+            deleteAccountForm.username.value = '';
+            deleteAccountButton.disabled = true;
+            document.getElementById('deleteUsernameHint').textContent = `Enter ${currentUsername} exactly.`;
             avatar.textContent = result.profile.display_name.trim().charAt(0) || '?';
             avatar.style.backgroundColor = result.profile.accent_color;
             document.getElementById('bannerPreview').dataset.banner = result.profile.banner_preset;
@@ -65,6 +76,36 @@
             accountMessage.style.color = '#a0c3ec'; accountMessage.textContent = 'Account updated.';
             accountForm.current_password.value = ''; accountForm.new_password.value = '';
         } catch (error) { accountMessage.style.color = '#ff7a17'; accountMessage.textContent = error.message; }
+    });
+
+    deleteAccountForm.username.addEventListener('input', () => {
+        deleteAccountButton.disabled = deleteAccountForm.username.value.trim() !== currentUsername;
+    });
+
+    deleteAccountForm.addEventListener('submit', async event => {
+        event.preventDefault();
+        deleteAccountMessage.textContent = '';
+        const username = deleteAccountForm.username.value.trim();
+        if (username !== currentUsername) {
+            deleteAccountMessage.style.color = '#ff7a17';
+            deleteAccountMessage.textContent = 'Username does not match.';
+            return;
+        }
+        if (!window.confirm(`Permanently delete the account ${currentUsername}? This cannot be undone.`)) return;
+        deleteAccountButton.disabled = true;
+        try {
+            const response = await window.TimeBankAuth.api('/api/me/account', { method: 'DELETE', body: JSON.stringify({ username }) });
+            if (!response.ok) {
+                const result = await response.json();
+                throw new Error(result.error || 'Could not delete account.');
+            }
+            window.TimeBankAuth.setToken('');
+            window.location.replace('/');
+        } catch (error) {
+            deleteAccountMessage.style.color = '#ff7a17';
+            deleteAccountMessage.textContent = error.message;
+            deleteAccountButton.disabled = deleteAccountForm.username.value.trim() !== currentUsername;
+        }
     });
 
     form.accent_color.addEventListener('input', () => { avatar.style.backgroundColor = form.accent_color.value; });

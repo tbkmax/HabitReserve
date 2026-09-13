@@ -291,6 +291,32 @@ func (m *memoryUsers) UpdateAccount(_ context.Context, id int64, update user.Acc
 	return value, nil
 }
 
+func (m *memoryUsers) DeleteAccount(_ context.Context, id int64, confirmedDisplayName string) error {
+	profile, ok := m.profiles[id]
+	if !ok {
+		return user.ErrNotFound
+	}
+	if profile.DisplayName != confirmedDisplayName {
+		return user.ErrConfirmationMismatch
+	}
+	delete(m.byID, id)
+	delete(m.profiles, id)
+	delete(m.timeBanks, id)
+	for pair := range m.friendships {
+		if pair[0] == id || pair[1] == id {
+			delete(m.friendships, pair)
+		}
+	}
+	keptMessages := m.messages[:0]
+	for _, message := range m.messages {
+		if message.SenderID != id && message.RecipientID != id {
+			keptMessages = append(keptMessages, message)
+		}
+	}
+	m.messages = keptMessages
+	return nil
+}
+
 func (m *memoryUsers) Ranking(_ context.Context, id int64) (user.Ranking, error) {
 	if _, ok := m.byID[id]; !ok {
 		return user.Ranking{}, user.ErrNotFound
@@ -458,6 +484,62 @@ func TestAccountEmailPasswordAndFriendPermissionSettings(t *testing.T) {
 	response = requestJSON(t, mux, http.MethodPost, "/api/login", map[string]string{"email": "after@example.com", "password": "new password"}, "")
 	if response.Code != http.StatusOK {
 		t.Fatalf("new login status=%d body=%s", response.Code, response.Body.String())
+	}
+}
+
+func TestAccountDeletionRequiresExactUsername(t *testing.T) {
+	mux := authMux()
+	registration := map[string]string{"email": "delete-me@example.com", "password": "correct horse", "password_confirmation": "correct horse"}
+	if response := requestJSON(t, mux, http.MethodPost, "/api/register", registration, ""); response.Code != http.StatusCreated {
+		t.Fatalf("register status=%d body=%s", response.Code, response.Body.String())
+	}
+	loginResponse := requestJSON(t, mux, http.MethodPost, "/api/login", map[string]string{"email": "delete-me@example.com", "password": "correct horse"}, "")
+	var login struct {
+		Token string `json:"token"`
+	}
+	if err := json.Unmarshal(loginResponse.Body.Bytes(), &login); err != nil {
+		t.Fatal(err)
+	}
+
+	if response := requestJSON(t, mux, http.MethodDelete, "/api/me/account", map[string]string{}, login.Token); response.Code != http.StatusBadRequest {
+		t.Fatalf("missing username status=%d body=%s", response.Code, response.Body.String())
+	}
+	if response := requestJSON(t, mux, http.MethodDelete, "/api/me/account", map[string]string{"username": "person"}, login.Token); response.Code != http.StatusBadRequest {
+		t.Fatalf("case-mismatched username status=%d body=%s", response.Code, response.Body.String())
+	}
+	if response := requestJSON(t, mux, http.MethodDelete, "/api/me/account", map[string]string{"username": "Person", "unexpected": "field"}, login.Token); response.Code != http.StatusBadRequest {
+		t.Fatalf("unknown field status=%d body=%s", response.Code, response.Body.String())
+	}
+
+	response := requestJSON(t, mux, http.MethodDelete, "/api/me/account", map[string]string{"username": "Person"}, login.Token)
+	if response.Code != http.StatusNoContent || response.Body.Len() != 0 {
+		t.Fatalf("delete status=%d body=%s", response.Code, response.Body.String())
+	}
+	cookies := response.Result().Cookies()
+	if len(cookies) != 1 || cookies[0].Name != "timebank_session" || cookies[0].MaxAge >= 0 {
+		t.Fatalf("delete did not clear session cookie: %+v", cookies)
+	}
+	if response := requestJSON(t, mux, http.MethodGet, "/api/me", nil, login.Token); response.Code != http.StatusUnauthorized {
+		t.Fatalf("deleted account remained accessible: status=%d body=%s", response.Code, response.Body.String())
+	}
+	if response := requestJSON(t, mux, http.MethodGet, "/api/friends", nil, login.Token); response.Code != http.StatusUnauthorized {
+		t.Fatalf("deleted account token remained authorized: status=%d body=%s", response.Code, response.Body.String())
+	}
+}
+
+func TestAccountEndpointAdvertisesSupportedMethods(t *testing.T) {
+	mux := authMux()
+	requestJSON(t, mux, http.MethodPost, "/api/register", map[string]string{"email": "methods@example.com", "password": "correct horse", "password_confirmation": "correct horse"}, "")
+	loginResponse := requestJSON(t, mux, http.MethodPost, "/api/login", map[string]string{"email": "methods@example.com", "password": "correct horse"}, "")
+	var login struct {
+		Token string `json:"token"`
+	}
+	if err := json.Unmarshal(loginResponse.Body.Bytes(), &login); err != nil {
+		t.Fatal(err)
+	}
+	response := requestJSON(t, mux, http.MethodPut, "/api/me/account", nil, login.Token)
+	if response.Code != http.StatusMethodNotAllowed || response.Header().Get("Allow") != "PATCH, DELETE" {
+		t.Fatalf("method response status=%d allow=%q body=%s", response.Code, response.Header().Get("Allow"), response.Body.String())
 	}
 }
 
