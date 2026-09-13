@@ -40,9 +40,10 @@ The browser UI follows a small production-oriented structure without requiring a
 ```text
 web/
 ├── pages/          # Server-rendered HTML page bodies
-└── static/
+├── static/
     ├── css/        # Shared and page-specific styles
     └── js/         # Shared and page-specific browser code
+└── admin/          # Private admin pages and assets (served by cmd/admin only)
 ```
 
 Application navigation is injected by the Go server from one shared definition. Only `/static/` is publicly exposed; source pages and design documentation are not served directly.
@@ -102,17 +103,17 @@ PORT=3000 READ_TIMEOUT=5s go run ./cmd/server
 ### Build & Run with Docker
 
 ```bash
-# Build the Docker image
-docker build -t go-server-template .
+# Build the public Docker image
+docker build --target public -t time-bank-public .
 
 # Run container on port 8080
-docker run -p 8080:8080 go-server-template
+docker run -p 8080:8080 time-bank-public
 ```
 
 ### Run with Docker Compose (includes PostgreSQL)
 
 ```bash
-# Start server and PostgreSQL in background
+# Start the public app, private admin service, and PostgreSQL
 docker compose up -d
 
 # View application logs
@@ -122,6 +123,18 @@ docker compose logs -f app
 docker compose down
 ```
 
+The public app is available at `http://localhost:8080`. The separate admin
+service is bound only to `127.0.0.1` at `http://localhost:8081`; PostgreSQL has
+no published host port. Compose creates the first local owner from
+`ADMIN_BOOTSTRAP_EMAIL` and `ADMIN_BOOTSTRAP_PASSWORD`. Override those values
+in `.env` before first use.
+
+Permanent admin deletion is locked by default. After verifying a database
+backup and restore, an operator may explicitly set
+`ADMIN_ENABLE_PERMANENT_DELETE=true`. The dashboard requires an owner role,
+an impact preview, a reason, the exact username, password re-authentication,
+and CSRF validation.
+
 ---
 
 ## 🛠️ Makefile Commands
@@ -129,8 +142,9 @@ docker compose down
 | Command | Action |
 | :--- | :--- |
 | `make run` | Runs the server locally with `go run` |
+| `make run-admin` | Runs the private admin service locally |
 | `make test` | Executes all unit tests across all packages |
-| `make build` | Builds an optimized binary to `bin/server` |
+| `make build` | Builds the public and admin binaries |
 | `make exe` | Executes the built binary in `bin/server` |
 | `make setup` | Copies `.env.example` to `.env` if not present |
 

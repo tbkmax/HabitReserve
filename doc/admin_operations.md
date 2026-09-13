@@ -1,8 +1,10 @@
 # Admin and operations structure
 
-This document describes the expected production structure for future admin
-controls. It is a plan; the admin service and dashboard are not implemented
-yet.
+This document describes the production structure for admin controls. The first
+dashboard slice is implemented: a separate service, administrator sessions,
+role-aware navigation, user lookup, deletion impact preview, and guarded
+permanent account deletion. Overview, suspension, announcements, policies,
+jobs, and the audit-log viewer remain planned.
 
 ## Simple deployment
 
@@ -106,6 +108,26 @@ accounts, legal holds, and recently active sessions must be protected.
 
 Backups and restore procedures must be tested before permanent deletion or
 automatic deletion is enabled.
+
+The current first slice performs immediate permanent deletion because no job
+or grace-period system exists yet. It is therefore disabled unless
+`ADMIN_ENABLE_PERMANENT_DELETE=true`. An owner must load the current impact
+preview, supply a reason, type the exact username, re-enter the administrator
+password, and submit a valid CSRF token. Demo accounts are protected. The audit
+record and user deletion commit in the same database transaction.
+
+## Local access
+
+`docker compose up --build` starts the public app on port 8080 and binds the
+admin service only to `127.0.0.1:8081`. PostgreSQL is reachable only inside the
+private Compose network. The initial owner is created from the bootstrap email
+and password when no matching administrator exists; later environment changes
+do not overwrite that account.
+
+For a remote single-host deployment, do not open port 8081 in the firewall.
+Reach it through an SSH tunnel, for example by forwarding a local port to
+`127.0.0.1:8081` on the host. TLS termination, secrets, backups, and database
+credentials remain deployment concerns outside the dashboard.
 
 ## System announcements
 

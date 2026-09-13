@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Time Bank — Admin sign in</title>
+  <link rel="stylesheet" href="/admin-static/css/admin.css?v=ADMIN_FRONTEND_VERSION">
+  <script src="/admin-static/js/login.js?v=ADMIN_FRONTEND_VERSION" defer></script>
+</head>
+<body class="login-page">
+  <main class="login-layout">
+    <section class="login-intro" aria-labelledby="login-title">
+      <a class="wordmark" href="/login" aria-label="Time Bank administration">TIME BANK <span>/ ADMIN</span></a>
+      <div>
+        <p class="eyebrow">Private operations surface</p>
+        <h1 id="login-title">Operate with<br>clear intent.</h1>
+        <p class="lede">A separate control plane for protected account operations. This service is not part of the public Time Bank application.</p>
+      </div>
+      <p class="security-note"><span aria-hidden="true"></span> Restricted network access</p>
+    </section>
+    <section class="login-panel" aria-label="Administrator sign in">
+      <div class="login-card">
+        <div class="card-heading">
+          <p class="eyebrow">Administrator access</p>
+          <h2>Sign in</h2>
+          <p>Use your separate administrator identity.</p>
+        </div>
+        <form id="loginForm" novalidate>
+          <label for="email">Email</label>
+          <input id="email" name="email" type="email" autocomplete="username" required>
+          <label for="password">Password</label>
+          <input id="password" name="password" type="password" autocomplete="current-password" required>
+          <p class="form-status" id="loginStatus" role="alert" aria-live="polite"></p>
+          <button class="button button-primary full" type="submit">Continue to dashboard</button>
+        </form>
+        <p class="fine-print">Sessions are short-lived. Destructive actions require your password again.</p>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

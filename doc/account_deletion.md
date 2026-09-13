@@ -11,7 +11,11 @@ successful response is `204 No Content` and clears the session cookie.
 Authentication also checks that the token's user still exists, so previously
 issued cookie or bearer tokens stop authorizing protected requests immediately.
 
-This is only a self-service user endpoint. It does not grant administrators any
-permission. A future admin service must use the separate roles, re-authentication,
-audit, impact-preview, grace-period, and recovery design in
-`doc/admin_operations.md` and TODO 8 rather than exposing this public handler.
+The public endpoint remains self-service only and grants no administrator
+permission. The separate private admin service has its own owner-only route.
+It loads an impact preview and requires CSRF validation, a recorded reason,
+the exact username, and administrator password re-authentication. The action is
+disabled by deployment policy by default, protects the demo account, and
+records its audit event atomically with deletion. It does not yet implement the
+planned grace period or asynchronous cleanup, so operators must verify backup
+and restore before explicitly enabling it.

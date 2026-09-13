@@ -144,6 +144,14 @@ func TestFrontendAssetsAndPrivateSources(t *testing.T) {
 			t.Fatalf("private or legacy path %s returned %d, want 404", path, rr.Code)
 		}
 	}
+	for _, path := range []string{"/admin", "/overview", "/admin-static/css/admin.css", "/web/admin/pages/dashboard.html"} {
+		req := httptest.NewRequest(http.MethodGet, path, nil)
+		rr := httptest.NewRecorder()
+		mux.ServeHTTP(rr, req)
+		if rr.Code != http.StatusNotFound {
+			t.Fatalf("admin boundary path %s returned %d, want 404", path, rr.Code)
+		}
+	}
 }
 
 func TestDirectMessageModalStaysAboveGlobalAccountControl(t *testing.T) {

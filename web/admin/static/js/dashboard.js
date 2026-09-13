@@ -1,0 +1,143 @@
+(() => {
+  'use strict';
+  const pathView = location.pathname === '/' ? 'overview' : location.pathname.slice(1);
+  const view = ['overview', 'users', 'announcements', 'policies', 'jobs', 'audit'].includes(pathView) ? pathView : 'overview';
+  let csrf = '';
+  let sessionExpires = 0;
+  let page = 1;
+  let totalPages = 1;
+  let search = '';
+  let activeTarget = null;
+  let dialogTrigger = null;
+
+  document.querySelectorAll('[data-page]').forEach(item => item.hidden = item.dataset.page !== view);
+  document.querySelectorAll('[data-view]').forEach(item => { if (item.dataset.view === view) { item.classList.add('active'); item.setAttribute('aria-current', 'page'); } });
+  document.title = `Time Bank — ${view[0].toUpperCase() + view.slice(1)}`;
+
+  const jsonFetch = async (url, options = {}) => {
+    const headers = {...(options.headers || {})};
+    if (options.body) headers['Content-Type'] = 'application/json';
+    if (options.method && options.method !== 'GET') headers['X-Admin-CSRF'] = csrf;
+    const response = await fetch(url, {...options, headers});
+    if (response.status === 401) { if (document.querySelector('#deleteForm:not([hidden])') && document.querySelector('#deleteReason').value) alert('Your session expired. Copy any unsaved reason before signing in again.'); location.assign('/login'); throw new Error('Session expired'); }
+    const data = response.status === 204 ? null : await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.error || 'Request failed.');
+    return data;
+  };
+
+  async function loadSession() {
+    const data = await jsonFetch('/api/session');
+    csrf = data.csrf_token;
+    sessionExpires = new Date(data.expires_at).getTime();
+    const email = data.administrator.email;
+    document.getElementById('operatorEmail').textContent = email;
+    document.getElementById('operatorRole').textContent = data.administrator.role;
+    document.getElementById('operatorInitial').textContent = email.slice(0, 1).toUpperCase();
+    document.body.dataset.canDeleteUsers = data.permissions.delete_users ? 'true' : 'false';
+    updateSessionClock();
+  }
+
+  function updateSessionClock() {
+    const remaining = Math.max(0, sessionExpires - Date.now());
+    const minutes = Math.ceil(remaining / 60000);
+    document.getElementById('sessionChip').textContent = remaining ? `Session · ${minutes}m` : 'Session expired';
+    document.getElementById('sessionWarning').hidden = remaining > 5 * 60000 || remaining === 0;
+  }
+
+  const formatDate = value => new Intl.DateTimeFormat(undefined, {dateStyle: 'medium'}).format(new Date(value));
+  const formatDuration = seconds => {
+    const sign = seconds < 0 ? '−' : '';
+    const totalMinutes = Math.floor(Math.abs(seconds) / 60);
+    return `${sign}${Math.floor(totalMinutes / 60)}h ${totalMinutes % 60}m`;
+  };
+
+  async function loadUsers() {
+    const status = document.getElementById('userStatus');
+    const rows = document.getElementById('userRows');
+    status.hidden = false;
+    status.textContent = 'Loading account records…';
+    rows.replaceChildren();
+    try {
+      const data = await jsonFetch(`/api/users?page=${page}&page_size=20&search=${encodeURIComponent(search)}`);
+      totalPages = Math.max(1, data.total_pages);
+      document.getElementById('userCount').textContent = `${data.total_users} account${data.total_users === 1 ? '' : 's'}`;
+      document.getElementById('pageLabel').textContent = `Page ${data.page} of ${totalPages}`;
+      document.getElementById('previousPage').disabled = data.page <= 1;
+      document.getElementById('nextPage').disabled = data.page >= totalPages;
+      if (!data.users.length) { status.textContent = search ? 'No accounts match this search.' : 'No accounts yet.'; return; }
+      status.hidden = true;
+      for (const user of data.users) {
+        const row = document.createElement('tr');
+        const identity = document.createElement('td');
+        const block = document.createElement('div'); block.className = 'user-identity';
+        const avatar = document.createElement('span'); avatar.className = 'table-avatar'; avatar.textContent = user.username.slice(0, 1).toUpperCase();
+        const labels = document.createElement('span'); const name = document.createElement('strong'); name.textContent = user.username; const email = document.createElement('small'); email.textContent = user.email; labels.append(name, email); block.append(avatar, labels); identity.append(block);
+        const created = document.createElement('td'); created.textContent = formatDate(user.created_at);
+        const activity = document.createElement('td'); activity.textContent = formatDate(user.last_activity);
+        const state = document.createElement('td'); const badge = document.createElement('span'); badge.className = `status-badge${user.is_demo ? ' protected' : ''}`; badge.textContent = user.is_demo ? 'Protected demo' : user.status; state.append(badge);
+        const work = document.createElement('td'); work.textContent = formatDuration(user.work_seconds);
+        const play = document.createElement('td'); play.textContent = formatDuration(user.play_seconds);
+        const actions = document.createElement('td'); const button = document.createElement('button'); button.className = 'row-action'; button.type = 'button'; button.textContent = 'Review'; button.disabled = user.is_demo || document.body.dataset.canDeleteUsers !== 'true'; button.addEventListener('click', () => openDelete(user, button)); actions.append(button);
+        row.append(identity, created, activity, state, work, play, actions); rows.append(row);
+      }
+    } catch (error) { status.hidden = false; status.textContent = `${error.message} Use Search to retry.`; }
+  }
+
+  async function openDelete(user, trigger) {
+    activeTarget = user;
+    dialogTrigger = trigger;
+    const backdrop = document.getElementById('deleteBackdrop');
+    const form = document.getElementById('deleteForm');
+    const grid = document.getElementById('impactGrid');
+    const policy = document.getElementById('deletionPolicy');
+    document.getElementById('deleteTitle').textContent = `Delete ${user.username}?`;
+    document.getElementById('deleteDescription').textContent = 'Loading the authoritative impact preview…';
+    document.getElementById('requiredUsername').textContent = user.username;
+    document.getElementById('deleteStatus').textContent = '';
+    form.reset(); form.hidden = true; grid.hidden = true; policy.hidden = true; backdrop.hidden = false; document.body.classList.add('dialog-open');
+    document.getElementById('deleteClose').focus();
+    try {
+      const preview = await jsonFetch(`/api/users/${user.id}/deletion-preview`);
+      document.getElementById('deleteDescription').textContent = 'This action removes the account and connected product data. It cannot be undone from this dashboard.';
+      grid.replaceChildren();
+      [['Time Bank sessions', preview.session_count], ['Friendships', preview.friendship_count], ['Direct messages', preview.message_count]].forEach(([label, value]) => { const item = document.createElement('div'); const count = document.createElement('strong'); count.textContent = value; const text = document.createElement('span'); text.textContent = label; item.append(count, text); grid.append(item); });
+      grid.hidden = false;
+      policy.textContent = preview.deletion_enabled ? 'Permanent deletion is enabled by deployment policy.' : 'Permanent deletion is locked by deployment policy. Set ADMIN_ENABLE_PERMANENT_DELETE=true only after backup and restore verification.';
+      policy.className = `policy-block${preview.deletion_enabled ? ' enabled' : ''}`; policy.hidden = false;
+      form.hidden = false;
+      document.getElementById('confirmDelete').disabled = !preview.deletion_enabled;
+    } catch (error) { document.getElementById('deleteDescription').textContent = error.message; }
+  }
+
+  function closeDelete() {
+    document.getElementById('deleteBackdrop').hidden = true; document.body.classList.remove('dialog-open'); activeTarget = null;
+    if (dialogTrigger) dialogTrigger.focus();
+  }
+
+  document.getElementById('logoutButton').addEventListener('click', async () => { try { await jsonFetch('/api/session', {method: 'DELETE'}); } finally { location.assign('/login'); } });
+  document.getElementById('menuButton').addEventListener('click', event => { const open = document.body.classList.toggle('menu-open'); event.currentTarget.setAttribute('aria-expanded', String(open)); });
+  document.getElementById('userSearchForm').addEventListener('submit', event => { event.preventDefault(); search = event.currentTarget.search.value.trim(); page = 1; loadUsers(); });
+  document.getElementById('previousPage').addEventListener('click', () => { if (page > 1) { page--; loadUsers(); } });
+  document.getElementById('nextPage').addEventListener('click', () => { if (page < totalPages) { page++; loadUsers(); } });
+  document.getElementById('deleteClose').addEventListener('click', closeDelete);
+  document.getElementById('deleteCancel').addEventListener('click', closeDelete);
+  document.getElementById('deleteBackdrop').addEventListener('click', event => { if (event.target === event.currentTarget) closeDelete(); });
+  document.getElementById('deleteForm').addEventListener('submit', async event => {
+    event.preventDefault(); if (!activeTarget) return;
+    const button = document.getElementById('confirmDelete'); const status = document.getElementById('deleteStatus');
+    button.disabled = true; button.textContent = 'Deleting…'; status.textContent = '';
+    try {
+      const data = await jsonFetch(`/api/users/${activeTarget.id}`, {method: 'DELETE', body: JSON.stringify({username: event.currentTarget.username.value, reason: event.currentTarget.reason.value, password: event.currentTarget.password.value})});
+      status.className = 'form-status success'; status.textContent = `Deletion ${data.status}. Request ${data.request_id}.`;
+      setTimeout(() => { closeDelete(); loadUsers(); }, 900);
+    } catch (error) { status.className = 'form-status'; status.textContent = error.message; button.disabled = false; }
+    finally { button.textContent = 'Delete account permanently'; }
+  });
+  document.addEventListener('keydown', event => {
+    const dialog = document.querySelector('.dialog'); if (document.getElementById('deleteBackdrop').hidden) return;
+    if (event.key === 'Escape') { event.preventDefault(); closeDelete(); return; }
+    if (event.key === 'Tab') { const focusable = [...dialog.querySelectorAll('button:not([disabled]),input:not([disabled]),textarea:not([disabled])')].filter(node => !node.closest('[hidden]')); if (!focusable.length) return; const first = focusable[0], last = focusable[focusable.length - 1]; if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); } else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); } }
+  });
+
+  loadSession().then(() => { if (view === 'users') loadUsers(); setInterval(updateSessionClock, 30000); }).catch(() => {});
+})();

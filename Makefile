@@ -1,8 +1,11 @@
 # Makefile
-.PHONY: test run build exe setup
+.PHONY: test run run-admin build exe setup
 
 run:
 	go run ./cmd/server
+
+run-admin:
+	go run ./cmd/admin
 
 test:
 	go test -v ./...
@@ -10,6 +13,7 @@ test:
 
 build:
 	go build -o bin/server ./cmd/server
+	go build -o bin/admin ./cmd/admin
 
 exe:
 	./bin/server

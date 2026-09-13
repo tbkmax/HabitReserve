@@ -13,6 +13,10 @@ func TestLoad_Defaults(t *testing.T) {
 	os.Unsetenv("WRITE_TIMEOUT")
 	os.Unsetenv("IDLE_TIMEOUT")
 	os.Unsetenv("SHUTDOWN_TIMEOUT")
+	os.Unsetenv("ADMIN_SESSION_TTL")
+	os.Unsetenv("ADMIN_BOOTSTRAP_EMAIL")
+	os.Unsetenv("ADMIN_BOOTSTRAP_PASSWORD")
+	os.Unsetenv("ADMIN_ENABLE_PERMANENT_DELETE")
 
 	cfg := Load()
 
@@ -37,6 +41,9 @@ func TestLoad_Defaults(t *testing.T) {
 	if cfg.ShutdownTimeout != 10*time.Second {
 		t.Errorf("expected default ShutdownTimeout 10s, got %v", cfg.ShutdownTimeout)
 	}
+	if cfg.AdminSessionTTL != 30*time.Minute || cfg.AdminBootstrapEmail != "" || cfg.AdminEnablePermanentDelete {
+		t.Errorf("unexpected default admin configuration: %#v", cfg)
+	}
 }
 
 func TestLoad_CustomEnv(t *testing.T) {
@@ -46,6 +53,10 @@ func TestLoad_CustomEnv(t *testing.T) {
 	t.Setenv("WRITE_TIMEOUT", "15s")
 	t.Setenv("IDLE_TIMEOUT", "60s")
 	t.Setenv("SHUTDOWN_TIMEOUT", "20s")
+	t.Setenv("ADMIN_SESSION_TTL", "15m")
+	t.Setenv("ADMIN_BOOTSTRAP_EMAIL", " Owner@Example.Test ")
+	t.Setenv("ADMIN_BOOTSTRAP_PASSWORD", "administrator-password")
+	t.Setenv("ADMIN_ENABLE_PERMANENT_DELETE", "true")
 
 	cfg := Load()
 
@@ -69,6 +80,9 @@ func TestLoad_CustomEnv(t *testing.T) {
 	}
 	if cfg.ShutdownTimeout != 20*time.Second {
 		t.Errorf("expected ShutdownTimeout 20s, got %v", cfg.ShutdownTimeout)
+	}
+	if cfg.AdminSessionTTL != 15*time.Minute || cfg.AdminBootstrapEmail != "owner@example.test" || cfg.AdminBootstrapPassword != "administrator-password" || !cfg.AdminEnablePermanentDelete {
+		t.Errorf("unexpected custom admin configuration: %#v", cfg)
 	}
 }
 
