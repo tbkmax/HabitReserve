@@ -246,9 +246,14 @@ func (s *DatabaseStore) CreateAnnouncement(ctx context.Context, actor Administra
 	}
 	defer tx.Rollback(ctx)
 	var value Announcement
+	var publishedAt *time.Time
+	if input.Status == "published" {
+		now := time.Now().UTC()
+		publishedAt = &now
+	}
 	err = tx.QueryRow(ctx, `INSERT INTO system_announcements (body,status,publish_at,expires_at,published_at,created_by)
-		VALUES ($1,$2,$3,$4,CASE WHEN $2='published' THEN NOW() ELSE NULL END,$5)
-		RETURNING id,body,audience,status,publish_at,expires_at,published_at,created_at`, input.Body, input.Status, input.PublishAt, input.ExpiresAt, actor.ID).Scan(
+		VALUES ($1,$2,$3,$4,$5,$6)
+		RETURNING id,body,audience,status,publish_at,expires_at,published_at,created_at`, input.Body, input.Status, input.PublishAt, input.ExpiresAt, publishedAt, actor.ID).Scan(
 		&value.ID, &value.Body, &value.Audience, &value.Status, &value.PublishAt, &value.ExpiresAt, &value.PublishedAt, &value.CreatedAt)
 	if err != nil {
 		return Announcement{}, fmt.Errorf("create announcement: %w", err)

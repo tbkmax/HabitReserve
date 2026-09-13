@@ -171,12 +171,14 @@ func (h *Handler) createAnnouncement(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	value, err := h.store.CreateAnnouncement(r.Context(), actor, AnnouncementInput{Body: input.Body, Status: input.Status, PublishAt: input.PublishAt, ExpiresAt: input.ExpiresAt}, requestID())
+	reqID := requestID()
+	value, err := h.store.CreateAnnouncement(r.Context(), actor, AnnouncementInput{Body: input.Body, Status: input.Status, PublishAt: input.PublishAt, ExpiresAt: input.ExpiresAt}, reqID)
 	if errors.Is(err, ErrForbidden) {
 		writeError(w, http.StatusForbidden, "permission denied")
 		return
 	}
 	if err != nil {
+		slog.Error("could not create system announcement", "request_id", reqID, "error", err)
 		writeError(w, http.StatusInternalServerError, "could not create announcement")
 		return
 	}
