@@ -149,6 +149,7 @@ type Friend struct {
 	Visibility          Visibility `json:"visibility"`
 	Online              bool       `json:"online"`
 	LastSeenDays        int64      `json:"last_seen_days"`
+	IsSystem            bool       `json:"is_system"`
 }
 
 type DMConversation struct {
@@ -169,6 +170,15 @@ type DirectMessage struct {
 	CreatedAt   time.Time  `json:"created_at"`
 	ReadAt      *time.Time `json:"read_at,omitempty"`
 	IsMine      bool       `json:"is_mine"`
+}
+
+// SystemAnnouncement is presented as a read-only direct-message conversation.
+// It deliberately has no user, profile, friendship, or Time Bank record.
+type SystemAnnouncement struct {
+	ID        int64      `json:"id"`
+	Body      string     `json:"body"`
+	CreatedAt time.Time  `json:"created_at"`
+	ReadAt    *time.Time `json:"read_at,omitempty"`
 }
 
 // DirectMessageReadReceipt is a monotonic acknowledgement: ReaderID has seen
@@ -208,5 +218,8 @@ type Store interface {
 	DirectMessages(ctx context.Context, id, otherID int64, beforeID int64, limit int) ([]DirectMessage, error)
 	CreateDirectMessage(ctx context.Context, senderID, recipientID int64, body string) (DirectMessage, error)
 	MarkDirectMessagesRead(ctx context.Context, recipientID, senderID, upToMessageID int64) (DirectMessageReadReceipt, error)
+	SystemAnnouncements(ctx context.Context, userID int64, beforeID int64, limit int) ([]SystemAnnouncement, error)
+	MarkSystemAnnouncementsRead(ctx context.Context, userID, upToAnnouncementID int64) error
+	SystemAnnouncementUnreadCount(ctx context.Context, userID int64) (int64, error)
 	StopAllTimeBanks(ctx context.Context) error
 }

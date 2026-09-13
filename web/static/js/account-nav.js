@@ -2,6 +2,7 @@
     let currentUserID = null;
     let dmEvents = null;
     let presenceTimer = null;
+    let unreadTimer = null;
     const presenceClientID = globalThis.crypto?.randomUUID?.() || `tab_${Date.now()}_${Math.random().toString(36).slice(2)}`;
     const unreadByUser = new Map();
 
@@ -147,6 +148,7 @@
 			presenceTimer = setInterval(() => heartbeatPresence().catch(() => {}), 60000);
             await refreshUnread();
             startDMNotifications();
+            unreadTimer = setInterval(() => refreshUnread().catch(() => {}), 60000);
         }
     }
 
@@ -158,5 +160,5 @@
 
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', render);
     else render();
-    window.addEventListener('pagehide', () => { leavePresence(); if (dmEvents) dmEvents.close(); if (presenceTimer) clearInterval(presenceTimer); });
+    window.addEventListener('pagehide', () => { leavePresence(); if (dmEvents) dmEvents.close(); if (presenceTimer) clearInterval(presenceTimer); if (unreadTimer) clearInterval(unreadTimer); });
 })();

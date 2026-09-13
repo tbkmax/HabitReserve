@@ -17,14 +17,15 @@ import (
 )
 
 type memoryUsers struct {
-	nextID      int64
-	byID        map[int64]user.User
-	profiles    map[int64]user.Profile
-	timeBanks   map[int64]user.TimeBankState
-	lastSeen    map[int64]time.Time
-	presences   map[int64]map[string]time.Time
-	friendships map[[2]int64]memoryFriendship
-	messages    []user.DirectMessage
+	nextID        int64
+	byID          map[int64]user.User
+	profiles      map[int64]user.Profile
+	timeBanks     map[int64]user.TimeBankState
+	lastSeen      map[int64]time.Time
+	presences     map[int64]map[string]time.Time
+	friendships   map[[2]int64]memoryFriendship
+	messages      []user.DirectMessage
+	announcements []user.SystemAnnouncement
 }
 
 type memoryFriendship struct {
@@ -152,6 +153,9 @@ func memoryPair(firstID, secondID int64) [2]int64 {
 
 func (m *memoryUsers) Friends(_ context.Context, id int64, query string) ([]user.Friend, error) {
 	values := make([]user.Friend, 0)
+	if query == "" || strings.Contains(strings.ToLower("Announcement"), strings.ToLower(query)) {
+		values = append(values, user.Friend{UserID: -1, DisplayName: "Announcement", AccentColor: "#ff7a17", Relationship: "friend", IsSystem: true})
+	}
 	for otherID, profile := range m.profiles {
 		if otherID == id || (query != "" && !strings.Contains(strings.ToLower(profile.DisplayName), strings.ToLower(query))) {
 			continue
@@ -277,6 +281,11 @@ func (m *memoryUsers) DMConversations(_ context.Context, id int64) ([]user.DMCon
 	for _, conversation := range byUser {
 		values = append(values, conversation)
 	}
+	if len(m.announcements) > 0 {
+		latest := m.announcements[len(m.announcements)-1]
+		unread, _ := m.SystemAnnouncementUnreadCount(context.Background(), id)
+		values = append(values, user.DMConversation{UserID: -1, DisplayName: "Announcement", AccentColor: "#ff7a17", Visibility: user.VisibilityPrivate, LastMessage: latest.Body, LastMessageAt: latest.CreatedAt, UnreadCount: unread})
+	}
 	sort.Slice(values, func(i, j int) bool { return values[i].LastMessageAt.After(values[j].LastMessageAt) })
 	return values, nil
 }
@@ -322,6 +331,36 @@ func (m *memoryUsers) MarkDirectMessagesRead(_ context.Context, recipientID, sen
 		return user.DirectMessageReadReceipt{}, user.ErrNotFound
 	}
 	return receipt, nil
+}
+
+func (m *memoryUsers) SystemAnnouncements(_ context.Context, _ int64, beforeID int64, limit int) ([]user.SystemAnnouncement, error) {
+	values := make([]user.SystemAnnouncement, 0)
+	for _, announcement := range m.announcements {
+		if (beforeID == 0 || announcement.ID < beforeID) && len(values) < limit {
+			values = append(values, announcement)
+		}
+	}
+	return values, nil
+}
+
+func (m *memoryUsers) MarkSystemAnnouncementsRead(_ context.Context, _ int64, upToID int64) error {
+	now := time.Now().UTC()
+	for index := range m.announcements {
+		if m.announcements[index].ID <= upToID {
+			m.announcements[index].ReadAt = &now
+		}
+	}
+	return nil
+}
+
+func (m *memoryUsers) SystemAnnouncementUnreadCount(_ context.Context, _ int64) (int64, error) {
+	var count int64
+	for _, announcement := range m.announcements {
+		if announcement.ReadAt == nil {
+			count++
+		}
+	}
+	return count, nil
 }
 
 func (m *memoryUsers) StopAllTimeBanks(_ context.Context) error {
@@ -1049,6 +1088,35 @@ func TestDirectMessagesRespectRecipientVisibilityAndTrackReads(t *testing.T) {
 	response = requestJSON(t, mux, http.MethodGet, "/api/dms/2", nil, firstToken)
 	if response.Code != http.StatusOK || !bytes.Contains(response.Body.Bytes(), []byte("Hello there")) {
 		t.Fatalf("existing history unavailable: status=%d body=%s", response.Code, response.Body.String())
+	}
+}
+
+func TestSystemAnnouncementIsVirtualReadOnlyFriend(t *testing.T) {
+	users := newMemoryUsers()
+	account, err := users.Create(context.Background(), "reader@example.com", "hash", user.TimeBankInitial{Mode: "idle"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	users.announcements = []user.SystemAnnouncement{{ID: 1, Body: "Planned maintenance tonight.", CreatedAt: time.Now().UTC()}}
+	tokens := auth.NewTokenManager("unit-test-secret", time.Hour)
+	token, _ := tokens.Create(account.ID)
+	mux := handler.NewMux(handler.NewAuthHandler(users, tokens))
+
+	response := requestJSON(t, mux, http.MethodGet, "/api/friends", nil, token)
+	if response.Code != http.StatusOK || !bytes.Contains(response.Body.Bytes(), []byte(`"is_system":true`)) || !bytes.Contains(response.Body.Bytes(), []byte(`"user_id":-1`)) {
+		t.Fatalf("system friend status=%d body=%s", response.Code, response.Body.String())
+	}
+	response = requestJSON(t, mux, http.MethodGet, "/api/dms/-1", nil, token)
+	if response.Code != http.StatusOK || !bytes.Contains(response.Body.Bytes(), []byte("Planned maintenance tonight.")) || !bytes.Contains(response.Body.Bytes(), []byte(`"can_message":false`)) {
+		t.Fatalf("announcement history status=%d body=%s", response.Code, response.Body.String())
+	}
+	response = requestJSON(t, mux, http.MethodPost, "/api/dms/-1", map[string]string{"body": "reply"}, token)
+	if response.Code != http.StatusForbidden {
+		t.Fatalf("announcement reply status=%d body=%s", response.Code, response.Body.String())
+	}
+	response = requestJSON(t, mux, http.MethodPost, "/api/dms/-1/read", map[string]int64{"up_to_message_id": 1}, token)
+	if response.Code != http.StatusNoContent || users.announcements[0].ReadAt == nil {
+		t.Fatalf("announcement read status=%d", response.Code)
 	}
 }
 

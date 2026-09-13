@@ -19,6 +19,7 @@ type memoryStore struct {
 	preview       DeletionPreview
 	deleted       bool
 	audits        []AuditEvent
+	announcements []Announcement
 }
 
 func (m *memoryStore) BootstrapAdmin(context.Context, string, string) error { return nil }
@@ -54,6 +55,41 @@ func (m *memoryStore) DeleteUser(_ context.Context, actor Administrator, _ int64
 func (m *memoryStore) RecordAudit(_ context.Context, event AuditEvent) error {
 	m.audits = append(m.audits, event)
 	return nil
+}
+func (m *memoryStore) Announcements(context.Context) ([]Announcement, error) {
+	return m.announcements, nil
+}
+func (m *memoryStore) CreateAnnouncement(_ context.Context, actor Administrator, input AnnouncementInput, _ string) (Announcement, error) {
+	if !actor.CanManageAnnouncements() {
+		return Announcement{}, ErrForbidden
+	}
+	value := Announcement{ID: int64(len(m.announcements) + 1), Body: input.Body, Audience: "all", Status: input.Status, PublishAt: input.PublishAt, ExpiresAt: input.ExpiresAt, CreatedAt: time.Now().UTC()}
+	m.announcements = append(m.announcements, value)
+	return value, nil
+}
+func (m *memoryStore) CancelAnnouncement(_ context.Context, actor Administrator, id int64, _ string) error {
+	if !actor.CanManageAnnouncements() {
+		return ErrForbidden
+	}
+	for index := range m.announcements {
+		if m.announcements[index].ID == id {
+			m.announcements[index].Status = "cancelled"
+			return nil
+		}
+	}
+	return ErrNotFound
+}
+func (m *memoryStore) PublishAnnouncement(_ context.Context, actor Administrator, id int64, _ string) error {
+	if !actor.CanManageAnnouncements() {
+		return ErrForbidden
+	}
+	for index := range m.announcements {
+		if m.announcements[index].ID == id && m.announcements[index].Status == "draft" {
+			m.announcements[index].Status = "published"
+			return nil
+		}
+	}
+	return ErrNotFound
 }
 
 func newMemoryHandler(t *testing.T, role string, deletionEnabled bool) (*Handler, *memoryStore) {
@@ -152,5 +188,38 @@ func TestDeletionIsPermissionAndDeploymentGated(t *testing.T) {
 		if response.Code != test.want || store.deleted {
 			t.Fatalf("role=%s enabled=%v: status=%d deleted=%v", test.role, test.enabled, response.Code, store.deleted)
 		}
+	}
+}
+
+func TestAnnouncementPublishingRequiresPermissionCSRFAndConfirmation(t *testing.T) {
+	handler, store := newMemoryHandler(t, "owner", true)
+	request := func(body string, csrf bool) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodPost, "/api/announcements", bytes.NewBufferString(body))
+		req.AddCookie(&http.Cookie{Name: adminCookieName, Value: "session"})
+		if csrf {
+			req.Header.Set("X-Admin-CSRF", "csrf-token")
+		}
+		response := httptest.NewRecorder()
+		handler.Mux().ServeHTTP(response, req)
+		return response
+	}
+	if response := request(`{"body":"Important update","status":"published","confirmation":"PUBLISH TO ALL"}`, false); response.Code != http.StatusForbidden {
+		t.Fatalf("publish without CSRF=%d", response.Code)
+	}
+	if response := request(`{"body":"Important update","status":"published","confirmation":"wrong"}`, true); response.Code != http.StatusBadRequest {
+		t.Fatalf("publish without confirmation=%d", response.Code)
+	}
+	if response := request(`{"body":"Important update","status":"published","confirmation":"PUBLISH TO ALL"}`, true); response.Code != http.StatusCreated || len(store.announcements) != 1 {
+		t.Fatalf("publish=%d body=%s", response.Code, response.Body.String())
+	}
+
+	support, _ := newMemoryHandler(t, "support", true)
+	req := httptest.NewRequest(http.MethodPost, "/api/announcements", bytes.NewBufferString(`{"body":"No","status":"draft"}`))
+	req.AddCookie(&http.Cookie{Name: adminCookieName, Value: "session"})
+	req.Header.Set("X-Admin-CSRF", "csrf-token")
+	response := httptest.NewRecorder()
+	support.Mux().ServeHTTP(response, req)
+	if response.Code != http.StatusForbidden {
+		t.Fatalf("support publish=%d", response.Code)
 	}
 }

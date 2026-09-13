@@ -34,6 +34,7 @@
     document.getElementById('operatorRole').textContent = data.administrator.role;
     document.getElementById('operatorInitial').textContent = email.slice(0, 1).toUpperCase();
     document.body.dataset.canDeleteUsers = data.permissions.delete_users ? 'true' : 'false';
+    document.body.dataset.canManageAnnouncements = data.permissions.manage_announcements ? 'true' : 'false';
     updateSessionClock();
   }
 
@@ -114,6 +115,39 @@
     if (dialogTrigger) dialogTrigger.focus();
   }
 
+  const announcementForm = document.getElementById('announcementForm');
+  const announcementBody = document.getElementById('announcementBody');
+  const announcementDelivery = document.getElementById('announcementDelivery');
+  function dateValue(value) { return value ? new Date(value).toISOString() : null; }
+  function updateAnnouncementEditor() {
+    document.getElementById('announcementPreview').textContent = announcementBody.value.trim() || 'Your message preview appears here.';
+    const publishing = announcementDelivery.value === 'published';
+    document.getElementById('publishConfirmationLabel').hidden = !publishing;
+    document.getElementById('publishConfirmation').hidden = !publishing;
+    document.getElementById('announcementPublishAt').required = announcementDelivery.value === 'scheduled';
+  }
+  async function loadAnnouncements() {
+    const list = document.getElementById('announcementList'); list.textContent = 'Loading announcements…';
+    try {
+      const data = await jsonFetch('/api/announcements'); list.replaceChildren();
+      if (!data.announcements.length) { list.textContent = 'No announcements yet.'; return; }
+      data.announcements.forEach(item => {
+        const article=document.createElement('article');article.className='announcement-item';
+        const meta=document.createElement('div');meta.className='announcement-meta';meta.textContent=`${item.status} · ${formatDate(item.publish_at || item.created_at)} · ${item.audience}`;
+        const body=document.createElement('p');body.textContent=item.body;article.append(meta,body);
+        if (!['cancelled','expired'].includes(item.status) && document.body.dataset.canManageAnnouncements === 'true') { if(item.status==='draft'){const publish=document.createElement('button');publish.type='button';publish.className='button button-primary';publish.textContent='Publish';publish.addEventListener('click',async()=>{const confirmation=prompt('Type PUBLISH TO ALL to publish this draft.');if(confirmation===null)return;try{await jsonFetch(`/api/announcements/${item.id}/publish`,{method:'POST',body:JSON.stringify({confirmation})});await loadAnnouncements();}catch(error){document.getElementById('announcementStatusMessage').textContent=error.message;}});article.append(publish);} const cancel=document.createElement('button');cancel.type='button';cancel.className='button';cancel.textContent='Cancel';cancel.addEventListener('click',async()=>{if(!confirm('Cancel this announcement? Published messages will no longer be visible.'))return;try{await jsonFetch(`/api/announcements/${item.id}`,{method:'DELETE'});await loadAnnouncements();}catch(error){document.getElementById('announcementStatusMessage').textContent=error.message;}});article.append(cancel); }
+        list.append(article);
+      });
+    } catch(error) { list.textContent=error.message; }
+  }
+  announcementBody.addEventListener('input',updateAnnouncementEditor); announcementDelivery.addEventListener('change',updateAnnouncementEditor);
+  document.getElementById('refreshAnnouncements').addEventListener('click',loadAnnouncements);
+  announcementForm.addEventListener('submit',async event=>{
+    event.preventDefault();const button=document.getElementById('saveAnnouncement');const status=document.getElementById('announcementStatusMessage');button.disabled=true;status.textContent='';
+    try { await jsonFetch('/api/announcements',{method:'POST',body:JSON.stringify({body:announcementBody.value,status:announcementDelivery.value,publish_at:dateValue(event.currentTarget.publish_at.value),expires_at:dateValue(event.currentTarget.expires_at.value),confirmation:event.currentTarget.confirmation.value})}); status.className='form-status success';status.textContent='Announcement saved.';event.currentTarget.reset();updateAnnouncementEditor();await loadAnnouncements(); }
+    catch(error){status.className='form-status';status.textContent=error.message;}finally{button.disabled=document.body.dataset.canManageAnnouncements!=='true';}
+  });
+
   document.getElementById('logoutButton').addEventListener('click', async () => { try { await jsonFetch('/api/session', {method: 'DELETE'}); } finally { location.assign('/login'); } });
   document.getElementById('menuButton').addEventListener('click', event => { const open = document.body.classList.toggle('menu-open'); event.currentTarget.setAttribute('aria-expanded', String(open)); });
   document.getElementById('userSearchForm').addEventListener('submit', event => { event.preventDefault(); search = event.currentTarget.search.value.trim(); page = 1; loadUsers(); });
@@ -139,5 +173,5 @@
     if (event.key === 'Tab') { const focusable = [...dialog.querySelectorAll('button:not([disabled]),input:not([disabled]),textarea:not([disabled])')].filter(node => !node.closest('[hidden]')); if (!focusable.length) return; const first = focusable[0], last = focusable[focusable.length - 1]; if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); } else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); } }
   });
 
-  loadSession().then(() => { if (view === 'users') loadUsers(); setInterval(updateSessionClock, 30000); }).catch(() => {});
+  loadSession().then(() => { if (view === 'users') loadUsers(); if(view==='announcements'){const allowed=document.body.dataset.canManageAnnouncements==='true';announcementForm.querySelectorAll('textarea,input,select,button').forEach(control=>control.disabled=!allowed);if(!allowed)document.getElementById('announcementStatusMessage').textContent='Your role has read-only announcement access.';loadAnnouncements();updateAnnouncementEditor();} setInterval(updateSessionClock, 30000); }).catch(() => {});
 })();

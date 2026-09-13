@@ -148,6 +148,12 @@ announcement has a lifecycle such as draft, scheduled, published, expired, or
 cancelled. The dashboard shows the audience and a rendered preview before a
 site-wide publish.
 
+The Announcements workspace is connected to this store. Moderators and owners
+may save and later publish drafts, schedule delivery, publish immediately after typing
+`PUBLISH TO ALL`, set an optional expiry, and cancel a record. Support users
+have read-only access. Every create, schedule, publish, and cancel operation is
+CSRF-protected and written to the admin audit table.
+
 SSE may tell connected browsers that an announcement changed, but browsers
 then reload the authoritative record from the server. Announcement content
 must be safely escaped when displayed.

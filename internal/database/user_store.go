@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sort"
 	"strings"
 	"time"
 
@@ -462,6 +463,9 @@ func (s *UserStore) Friends(ctx context.Context, id int64, search string) ([]use
 	}
 	defer rows.Close()
 	friends := make([]user.Friend, 0)
+	if strings.TrimSpace(search) == "" || strings.Contains(strings.ToLower("Announcement"), strings.ToLower(strings.TrimSpace(search))) {
+		friends = append(friends, user.Friend{UserID: -1, DisplayName: "Announcement", AccentColor: "#ff7a17", Relationship: "friend", IsSystem: true})
+	}
 	for rows.Next() {
 		var friend user.Friend
 		if err := rows.Scan(&friend.UserID, &friend.Rank, &friend.DisplayName, &friend.AccentColor, &friend.BannerPreset,
@@ -622,7 +626,78 @@ func (s *UserStore) DMConversations(ctx context.Context, id int64) ([]user.DMCon
 		}
 		values = append(values, value)
 	}
-	return values, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("read direct message conversations: %w", err)
+	}
+	var announcement user.DMConversation
+	err = s.pool.QueryRow(ctx, `SELECT -1, 'Announcement', '#ff7a17', 'private', a.body,
+		COALESCE(a.published_at,a.publish_at,a.created_at), COUNT(*) FILTER (WHERE reads.announcement_id IS NULL) OVER ()
+		FROM system_announcements a LEFT JOIN system_announcement_reads reads
+			ON reads.announcement_id=a.id AND reads.user_id=$1
+		WHERE (a.status='published' OR (a.status='scheduled' AND a.publish_at<=NOW()))
+			AND (a.expires_at IS NULL OR a.expires_at>NOW())
+		ORDER BY COALESCE(a.published_at,a.publish_at,a.created_at) DESC,a.id DESC LIMIT 1`, id).Scan(
+		&announcement.UserID, &announcement.DisplayName, &announcement.AccentColor, &announcement.Visibility,
+		&announcement.LastMessage, &announcement.LastMessageAt, &announcement.UnreadCount)
+	if err == nil {
+		values = append(values, announcement)
+	} else if !errors.Is(err, pgx.ErrNoRows) {
+		return nil, fmt.Errorf("query announcement conversation: %w", err)
+	}
+	sort.Slice(values, func(i, j int) bool { return values[i].LastMessageAt.After(values[j].LastMessageAt) })
+	return values, nil
+}
+
+func (s *UserStore) SystemAnnouncements(ctx context.Context, userID int64, beforeID int64, limit int) ([]user.SystemAnnouncement, error) {
+	rows, err := s.pool.Query(ctx, `SELECT a.id,a.body,COALESCE(a.published_at,a.publish_at,a.created_at),reads.read_at
+		FROM system_announcements a LEFT JOIN system_announcement_reads reads
+			ON reads.announcement_id=a.id AND reads.user_id=$1
+		WHERE (a.status='published' OR (a.status='scheduled' AND a.publish_at<=NOW()))
+			AND (a.expires_at IS NULL OR a.expires_at>NOW()) AND ($2=0 OR a.id<$2)
+		ORDER BY a.id DESC LIMIT $3`, userID, beforeID, limit)
+	if err != nil {
+		return nil, fmt.Errorf("query system announcements: %w", err)
+	}
+	defer rows.Close()
+	values := make([]user.SystemAnnouncement, 0)
+	for rows.Next() {
+		var value user.SystemAnnouncement
+		if err := rows.Scan(&value.ID, &value.Body, &value.CreatedAt, &value.ReadAt); err != nil {
+			return nil, fmt.Errorf("scan system announcement: %w", err)
+		}
+		values = append(values, value)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("read system announcements: %w", err)
+	}
+	for left, right := 0, len(values)-1; left < right; left, right = left+1, right-1 {
+		values[left], values[right] = values[right], values[left]
+	}
+	return values, nil
+}
+
+func (s *UserStore) MarkSystemAnnouncementsRead(ctx context.Context, userID, upToAnnouncementID int64) error {
+	_, err := s.pool.Exec(ctx, `INSERT INTO system_announcement_reads (user_id,announcement_id)
+		SELECT $1,a.id FROM system_announcements a
+		WHERE a.id<=$2 AND (a.status='published' OR (a.status='scheduled' AND a.publish_at<=NOW()))
+			AND (a.expires_at IS NULL OR a.expires_at>NOW())
+		ON CONFLICT (user_id,announcement_id) DO NOTHING`, userID, upToAnnouncementID)
+	if err != nil {
+		return fmt.Errorf("mark system announcements read: %w", err)
+	}
+	return nil
+}
+
+func (s *UserStore) SystemAnnouncementUnreadCount(ctx context.Context, userID int64) (int64, error) {
+	var count int64
+	err := s.pool.QueryRow(ctx, `SELECT COUNT(*) FROM system_announcements a
+		LEFT JOIN system_announcement_reads reads ON reads.announcement_id=a.id AND reads.user_id=$1
+		WHERE reads.announcement_id IS NULL AND (a.status='published' OR (a.status='scheduled' AND a.publish_at<=NOW()))
+			AND (a.expires_at IS NULL OR a.expires_at>NOW())`, userID).Scan(&count)
+	if err != nil {
+		return 0, fmt.Errorf("count unread system announcements: %w", err)
+	}
+	return count, nil
 }
 
 func (s *UserStore) DirectMessages(ctx context.Context, id, otherID int64, beforeID int64, limit int) ([]user.DirectMessage, error) {

@@ -176,7 +176,7 @@ func TestDirectMessageModalStaysAboveGlobalAccountControl(t *testing.T) {
 	pageRequest := httptest.NewRequest(http.MethodGet, "/friends", nil)
 	pageResponse := httptest.NewRecorder()
 	mux.ServeHTTP(pageResponse, pageRequest)
-	if !bytes.Contains(pageResponse.Body.Bytes(), []byte(`friends.css?v=20260913.2`)) {
+	if !bytes.Contains(pageResponse.Body.Bytes(), []byte(`friends.css?v=20260913.3`)) {
 		t.Fatal("friends page does not cache-bust the current stylesheet")
 	}
 }

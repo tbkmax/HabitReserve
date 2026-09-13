@@ -22,6 +22,9 @@ type Administrator struct {
 }
 
 func (a Administrator) CanDeleteUsers() bool { return a.Role == "owner" }
+func (a Administrator) CanManageAnnouncements() bool {
+	return a.Role == "moderator" || a.Role == "owner"
+}
 
 type Session struct {
 	Administrator Administrator
@@ -71,6 +74,24 @@ type AuditEvent struct {
 	RequestID   string
 }
 
+type Announcement struct {
+	ID          int64      `json:"id"`
+	Body        string     `json:"body"`
+	Audience    string     `json:"audience"`
+	Status      string     `json:"status"`
+	PublishAt   *time.Time `json:"publish_at,omitempty"`
+	ExpiresAt   *time.Time `json:"expires_at,omitempty"`
+	PublishedAt *time.Time `json:"published_at,omitempty"`
+	CreatedAt   time.Time  `json:"created_at"`
+}
+
+type AnnouncementInput struct {
+	Body      string
+	Status    string
+	PublishAt *time.Time
+	ExpiresAt *time.Time
+}
+
 type Store interface {
 	BootstrapAdmin(context.Context, string, string) error
 	AdministratorByEmail(context.Context, string) (Administrator, error)
@@ -80,5 +101,9 @@ type Store interface {
 	Users(context.Context, string, int, int) (UserPage, error)
 	DeletionPreview(context.Context, int64) (DeletionPreview, error)
 	DeleteUser(context.Context, Administrator, int64, string, string, string) error
+	Announcements(context.Context) ([]Announcement, error)
+	CreateAnnouncement(context.Context, Administrator, AnnouncementInput, string) (Announcement, error)
+	PublishAnnouncement(context.Context, Administrator, int64, string) error
+	CancelAnnouncement(context.Context, Administrator, int64, string) error
 	RecordAudit(context.Context, AuditEvent) error
 }

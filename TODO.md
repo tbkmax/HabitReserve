@@ -69,12 +69,12 @@
 - [ ] write a extremely simple and backend server relate documentation that require to now into doc folder relate to this task
 
 #### 6.11 Add default friend for system announcement
-- [ ] Add default friend for system announcement call "Announcement"
-- [ ] This friends should not be able to delete
-- [ ] User can see the message in DM, but user can't reply anything about it
-- [ ] This user should not have profile or time (It don't even need to be a actual user)
-- [ ] See what it TODO.md todo 8 and after, prepare to accept the message from admin dashboard
-- [ ] write a extremely simple and backend server relate documentation that require to now into doc folder relate to this task
+- [x] Add default friend for system announcement call "Announcement" (you can do whatever is more production level way they do)
+- [x] This friends should not be able to delete
+- [x] User can see the message in DM, but user can't reply anything about it
+- [x] This user should not have profile or time (It don't even need to be a actual user)
+- [x] See what it TODO.md todo 8 and after, connect this system to admin dashboard correctly
+- [x] write a extremely simple and backend server relate documentation that require to now into doc folder relate to this task
 
 #### 6.12 Add Login detection and show is friends are online
 - [x] show in friends tab's friends cards
