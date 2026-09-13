@@ -125,6 +125,16 @@
                 render();
             } catch (_) {}
         });
+		eventSource.addEventListener('presence', event => {
+			try {
+				const update = JSON.parse(event.data);
+				const person = people.find(item => item.user_id === update.user_id);
+				if (!person) return;
+				person.online = Boolean(update.online);
+				person.last_seen_days = 0;
+				render();
+			} catch (_) {}
+		});
     }
 
 	function messageTime(value) {

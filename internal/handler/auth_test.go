@@ -22,6 +22,7 @@ type memoryUsers struct {
 	profiles    map[int64]user.Profile
 	timeBanks   map[int64]user.TimeBankState
 	lastSeen    map[int64]time.Time
+	presences   map[int64]map[string]time.Time
 	friendships map[[2]int64]memoryFriendship
 	messages    []user.DirectMessage
 }
@@ -32,7 +33,7 @@ type memoryFriendship struct {
 }
 
 func newMemoryUsers() *memoryUsers {
-	return &memoryUsers{nextID: 1, byID: make(map[int64]user.User), profiles: make(map[int64]user.Profile), timeBanks: make(map[int64]user.TimeBankState), lastSeen: make(map[int64]time.Time), friendships: make(map[[2]int64]memoryFriendship)}
+	return &memoryUsers{nextID: 1, byID: make(map[int64]user.User), profiles: make(map[int64]user.Profile), timeBanks: make(map[int64]user.TimeBankState), lastSeen: make(map[int64]time.Time), presences: make(map[int64]map[string]time.Time), friendships: make(map[[2]int64]memoryFriendship)}
 }
 
 func (m *memoryUsers) Create(_ context.Context, email, passwordHash string, initial user.TimeBankInitial) (user.User, error) {
@@ -61,6 +62,49 @@ func (m *memoryUsers) RecordActivity(_ context.Context, id int64) error {
 	}
 	m.lastSeen[id] = time.Now().UTC()
 	return nil
+}
+
+func (m *memoryUsers) HeartbeatPresence(_ context.Context, id int64, clientID string) error {
+	if _, ok := m.byID[id]; !ok {
+		return user.ErrNotFound
+	}
+	if m.presences[id] == nil {
+		m.presences[id] = make(map[string]time.Time)
+	}
+	now := time.Now().UTC()
+	m.lastSeen[id] = now
+	m.presences[id][clientID] = now
+	return nil
+}
+
+func (m *memoryUsers) EndPresence(_ context.Context, id int64, clientID string) error {
+	if _, ok := m.byID[id]; !ok {
+		return user.ErrNotFound
+	}
+	delete(m.presences[id], clientID)
+	m.lastSeen[id] = time.Now().UTC()
+	return nil
+}
+
+func (m *memoryUsers) EndAllPresence(_ context.Context, id int64) error {
+	if _, ok := m.byID[id]; !ok {
+		return user.ErrNotFound
+	}
+	delete(m.presences, id)
+	m.lastSeen[id] = time.Now().UTC()
+	return nil
+}
+
+func (m *memoryUsers) IsOnline(_ context.Context, id int64) (bool, error) {
+	if _, ok := m.byID[id]; !ok {
+		return false, user.ErrNotFound
+	}
+	for _, heartbeat := range m.presences[id] {
+		if time.Since(heartbeat) <= 2*time.Minute {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 func (m *memoryUsers) TimeBank(_ context.Context, id int64) (user.TimeBankState, error) {
@@ -133,7 +177,8 @@ func (m *memoryUsers) Friends(_ context.Context, id int64, query string) ([]user
 		if days > 7 {
 			days = 8
 		}
-		values = append(values, user.Friend{UserID: otherID, Rank: 1, DisplayName: profile.DisplayName, AccentColor: profile.AccentColor, Relationship: status, BalanceSeconds: state.BalanceSeconds, Mode: state.Mode, AnchorAt: state.AnchorAt, AllowFriendRequests: profile.AllowFriendRequests, Visibility: profile.Visibility, Online: status == "friend" && time.Since(lastSeen) <= 2*time.Minute, LastSeenDays: days})
+		online, _ := m.IsOnline(context.Background(), otherID)
+		values = append(values, user.Friend{UserID: otherID, Rank: 1, DisplayName: profile.DisplayName, AccentColor: profile.AccentColor, Relationship: status, BalanceSeconds: state.BalanceSeconds, Mode: state.Mode, AnchorAt: state.AnchorAt, AllowFriendRequests: profile.AllowFriendRequests, Visibility: profile.Visibility, Online: status == "friend" && online, LastSeenDays: days})
 	}
 	return values, nil
 }
@@ -524,9 +569,28 @@ func TestLoginAndPresenceRecordActivity(t *testing.T) {
 		t.Fatal(err)
 	}
 	users.lastSeen[created.ID] = time.Now().Add(-24 * time.Hour)
-	response := requestJSON(t, mux, http.MethodPost, "/api/presence", nil, login.Token)
+	const clientID = "test-client-0001"
+	response := requestJSON(t, mux, http.MethodPost, "/api/presence", map[string]string{"client_id": clientID}, login.Token)
 	if response.Code != http.StatusNoContent || time.Since(users.lastSeen[created.ID]) > time.Second {
 		t.Fatalf("presence did not record recent activity: status=%d last_seen=%s", response.Code, users.lastSeen[created.ID])
+	}
+	if _, ok := users.presences[created.ID][clientID]; !ok {
+		t.Fatal("presence heartbeat did not create its client session")
+	}
+	response = requestJSON(t, mux, http.MethodPost, "/api/presence/leave?client_id="+clientID, nil, login.Token)
+	if response.Code != http.StatusNoContent || len(users.presences[created.ID]) != 0 {
+		t.Fatalf("presence leave status=%d sessions=%v", response.Code, users.presences[created.ID])
+	}
+	_ = users.HeartbeatPresence(context.Background(), created.ID, clientID)
+	_ = users.HeartbeatPresence(context.Background(), created.ID, "test-client-0002")
+	response = requestJSON(t, mux, http.MethodPost, "/api/presence/leave?client_id="+clientID, nil, login.Token)
+	online, _ := users.IsOnline(context.Background(), created.ID)
+	if response.Code != http.StatusNoContent || !online {
+		t.Fatalf("closing one of two tabs status=%d online=%v", response.Code, online)
+	}
+	response = requestJSON(t, mux, http.MethodPost, "/api/logout", nil, login.Token)
+	if response.Code != http.StatusNoContent || len(users.presences[created.ID]) != 0 {
+		t.Fatalf("logout status=%d sessions=%v", response.Code, users.presences[created.ID])
 	}
 	if response := requestJSON(t, mux, http.MethodGet, "/api/presence", nil, login.Token); response.Code != http.StatusMethodNotAllowed || response.Header().Get("Allow") != http.MethodPost {
 		t.Fatalf("presence GET status=%d allow=%q", response.Code, response.Header().Get("Allow"))
@@ -689,12 +753,14 @@ func TestFriendsReportRecentAndCappedPresence(t *testing.T) {
 	mux := handler.NewMux(handler.NewAuthHandler(users, tokens))
 
 	users.lastSeen[friend.ID] = time.Now().Add(-8 * 24 * time.Hour)
+	users.presences[friend.ID] = map[string]time.Time{"old-client-00001": time.Now().Add(-3 * time.Minute)}
 	response := requestJSON(t, mux, http.MethodGet, "/api/friends", nil, token)
 	if response.Code != http.StatusOK || !bytes.Contains(response.Body.Bytes(), []byte(`"online":false`)) || !bytes.Contains(response.Body.Bytes(), []byte(`"last_seen_days":8`)) {
 		t.Fatalf("offline presence status=%d body=%s", response.Code, response.Body.String())
 	}
 
 	users.lastSeen[friend.ID] = time.Now().Add(-time.Minute)
+	users.presences[friend.ID]["old-client-00001"] = time.Now().Add(-time.Minute)
 	response = requestJSON(t, mux, http.MethodGet, "/api/friends", nil, token)
 	if response.Code != http.StatusOK || !bytes.Contains(response.Body.Bytes(), []byte(`"online":true`)) || !bytes.Contains(response.Body.Bytes(), []byte(`"last_seen_days":0`)) {
 		t.Fatalf("online presence status=%d body=%s", response.Code, response.Body.String())

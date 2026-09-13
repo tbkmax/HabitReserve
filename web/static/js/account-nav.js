@@ -2,6 +2,7 @@
     let currentUserID = null;
     let dmEvents = null;
     let presenceTimer = null;
+    const presenceClientID = globalThis.crypto?.randomUUID?.() || `tab_${Date.now()}_${Math.random().toString(36).slice(2)}`;
     const unreadByUser = new Map();
 
     function token() {
@@ -81,7 +82,12 @@
     }
 
     async function heartbeatPresence() {
-		await api('/api/presence', { method: 'POST' });
+		await api('/api/presence', { method: 'POST', body: JSON.stringify({ client_id: presenceClientID }) });
+	}
+
+	function leavePresence() {
+		if (!currentUserID) return;
+		navigator.sendBeacon(`/api/presence/leave?client_id=${encodeURIComponent(presenceClientID)}`);
 	}
 
     function userIcon() {
@@ -116,7 +122,7 @@
 		const logout = root.querySelector('.account-logout');
 		if (logout) logout.addEventListener('click', async () => {
 			logout.disabled = true;
-			try { await api('/api/logout', { method: 'POST' }); } finally { window.location.assign('/'); }
+			try { await api('/api/logout', { method: 'POST' }); } finally { currentUserID = null; window.location.assign('/'); }
 		});
         trigger.addEventListener('click', () => {
             const opening = menu.hidden;
@@ -152,5 +158,5 @@
 
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', render);
     else render();
-    window.addEventListener('pagehide', () => { if (dmEvents) dmEvents.close(); if (presenceTimer) clearInterval(presenceTimer); });
+    window.addEventListener('pagehide', () => { leavePresence(); if (dmEvents) dmEvents.close(); if (presenceTimer) clearInterval(presenceTimer); });
 })();

@@ -184,6 +184,10 @@ type Store interface {
 	ByEmail(ctx context.Context, email string) (User, error)
 	ByID(ctx context.Context, id int64) (User, error)
 	RecordActivity(ctx context.Context, id int64) error
+	HeartbeatPresence(ctx context.Context, id int64, clientID string) error
+	EndPresence(ctx context.Context, id int64, clientID string) error
+	EndAllPresence(ctx context.Context, id int64) error
+	IsOnline(ctx context.Context, id int64) (bool, error)
 	ProfileByID(ctx context.Context, id int64) (Profile, error)
 	UpdateSettings(ctx context.Context, id int64, update SettingsUpdate) (Profile, error)
 	UpdateAccount(ctx context.Context, id int64, update AccountUpdate) (User, error)

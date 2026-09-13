@@ -176,7 +176,7 @@ func TestDirectMessageModalStaysAboveGlobalAccountControl(t *testing.T) {
 	pageRequest := httptest.NewRequest(http.MethodGet, "/friends", nil)
 	pageResponse := httptest.NewRecorder()
 	mux.ServeHTTP(pageResponse, pageRequest)
-	if !bytes.Contains(pageResponse.Body.Bytes(), []byte(`friends.css?v=20260913.1`)) {
+	if !bytes.Contains(pageResponse.Body.Bytes(), []byte(`friends.css?v=20260913.2`)) {
 		t.Fatal("friends page does not cache-bust the current stylesheet")
 	}
 }
@@ -185,8 +185,8 @@ func TestFriendPresenceAssets(t *testing.T) {
 	mux := handler.NewMux()
 	for path, fragments := range map[string][][]byte{
 		"/static/css/friends.css":   {[]byte(".friend-presence.online { color: #63d391;"), []byte(".friend-presence { display: block;")},
-		"/static/js/friends.js":     {[]byte("Offline · ${detail}"), []byte("'7+ days ago'"), []byte("setInterval(() => load(true), 60000)")},
-		"/static/js/account-nav.js": {[]byte("api('/api/presence', { method: 'POST' })"), []byte("60000")},
+		"/static/js/friends.js":     {[]byte("Offline · ${detail}"), []byte("'7+ days ago'"), []byte("addEventListener('presence'")},
+		"/static/js/account-nav.js": {[]byte("api('/api/presence'"), []byte("navigator.sendBeacon"), []byte("60000")},
 	} {
 		response := httptest.NewRecorder()
 		mux.ServeHTTP(response, httptest.NewRequest(http.MethodGet, path, nil))

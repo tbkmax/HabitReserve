@@ -26,7 +26,7 @@ Browser -> Logger -> Panic recovery -> Route handler -> PostgreSQL
 | --- | --- | --- | --- |
 | `POST` | `/api/register` | No | Create an account |
 | `POST` | `/api/login` | No | Log in and create a session |
-| `POST` | `/api/logout` | No | Clear the session cookie |
+| `POST` | `/api/logout` | No | Clear the session cookie and end active presence |
 | `GET` | `/api/me` | Yes | Get the current user and profile |
 | `GET` | `/api/me/settings` | Yes | Get profile settings |
 | `PATCH` | `/api/me/settings` | Yes | Update profile settings |

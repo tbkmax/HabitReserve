@@ -47,6 +47,7 @@ type credentials struct {
 }
 
 var accentColorPattern = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)
+var presenceClientIDPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{16,64}$`)
 
 func (h *AuthHandler) Register(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
@@ -187,10 +188,41 @@ func (h *AuthHandler) Presence(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUnauthorized, "authentication required")
 		return
 	}
-	if err := h.users.RecordActivity(r.Context(), id); err != nil {
+	clientID := r.URL.Query().Get("client_id")
+	leaving := strings.HasSuffix(r.URL.Path, "/leave")
+	if !leaving {
+		var input struct {
+			ClientID string `json:"client_id"`
+		}
+		if err := decodeJSON(w, r, &input); err != nil {
+			writeError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		clientID = input.ClientID
+	}
+	if !presenceClientIDPattern.MatchString(clientID) {
+		writeError(w, http.StatusBadRequest, "invalid presence client")
+		return
+	}
+	var err error
+	if leaving {
+		err = h.users.EndPresence(r.Context(), id, clientID)
+	} else {
+		err = h.users.HeartbeatPresence(r.Context(), id, clientID)
+	}
+	if err != nil {
 		writeError(w, http.StatusInternalServerError, "could not update presence")
 		return
 	}
+	online := true
+	if leaving {
+		online, err = h.users.IsOnline(r.Context(), id)
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "could not update presence")
+			return
+		}
+	}
+	h.publishFriendPresence(r.Context(), id, online)
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -199,7 +231,17 @@ func (h *AuthHandler) Logout(w http.ResponseWriter, r *http.Request) {
 		methodNotAllowed(w, http.MethodPost)
 		return
 	}
+	token, tokenErr := h.requestToken(r)
 	h.clearSessionCookie(w, r)
+	if tokenErr == nil {
+		if claims, err := h.tokens.Parse(token); err == nil {
+			if err := h.users.EndAllPresence(r.Context(), claims.UserID); err != nil && !errors.Is(err, user.ErrNotFound) {
+				writeError(w, http.StatusInternalServerError, "could not log out")
+				return
+			}
+			h.publishFriendPresence(r.Context(), claims.UserID, false)
+		}
+	}
 	w.WriteHeader(http.StatusNoContent)
 }
 

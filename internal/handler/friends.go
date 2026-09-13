@@ -15,8 +15,9 @@ import (
 )
 
 type friendProgress struct {
-	UserID   int64              `json:"user_id"`
-	TimeBank user.TimeBankState `json:"time_bank"`
+	UserID   int64               `json:"user_id"`
+	TimeBank *user.TimeBankState `json:"time_bank,omitempty"`
+	Online   *bool               `json:"online,omitempty"`
 }
 
 type friendEventHub struct {
@@ -74,7 +75,18 @@ func (h *AuthHandler) publishFriendProgress(ctx context.Context, userID int64, s
 	if err != nil {
 		return
 	}
-	update := friendProgress{UserID: userID, TimeBank: state}
+	update := friendProgress{UserID: userID, TimeBank: &state}
+	for _, friendID := range friendIDs {
+		h.friendEvents.publish(friendID, update)
+	}
+}
+
+func (h *AuthHandler) publishFriendPresence(ctx context.Context, userID int64, online bool) {
+	friendIDs, err := h.users.FriendIDs(ctx, userID)
+	if err != nil {
+		return
+	}
+	update := friendProgress{UserID: userID, Online: &online}
 	for _, friendID := range friendIDs {
 		h.friendEvents.publish(friendID, update)
 	}
@@ -206,7 +218,11 @@ func (h *AuthHandler) FriendEvents(w http.ResponseWriter, r *http.Request) {
 			if err != nil {
 				continue
 			}
-			if _, err := fmt.Fprintf(w, "event: progress\ndata: %s\n\n", data); err != nil {
+			eventName := "progress"
+			if update.Online != nil {
+				eventName = "presence"
+			}
+			if _, err := fmt.Fprintf(w, "event: %s\ndata: %s\n\n", eventName, data); err != nil {
 				return
 			}
 			if err := controller.Flush(); err != nil {
