@@ -65,16 +65,17 @@
 - [ ] add account auto delete for not active for 1 months, and said this in register page
 - [ ] See what it TODO.md todo 8 and after, prepare for letting admin dashboard to change this not active periods
 - [ ] Can create a white list which will not be delete overall, this is also should be possible to edit in admin dashboard
-- [ ] also there will have default demo friends (in todo 6.2) and system accnouncments in friends page (even this one should not be real user, in todo 6.11)
+- [ ] also protect default demo users (in todo 6.2) from automatic deletion; system announcements are durable records rather than users and therefore are outside account cleanup (see 6.11)
 - [ ] write a extremely simple and backend server relate documentation that require to now into doc folder relate to this task
 
-#### 6.11 Add default friend for system announcement
-- [x] Add default friend for system announcement call "Announcement" (you can do whatever is more production level way they do)
-- [x] This friends should not be able to delete
-- [x] User can see the message in DM, but user can't reply anything about it
-- [x] This user should not have profile or time (It don't even need to be a actual user)
-- [x] See what it TODO.md todo 8 and after, connect this system to admin dashboard correctly
-- [x] write a extremely simple and backend server relate documentation that require to now into doc folder relate to this task
+#### 6.11 Add a production system-announcement channel
+- [x] Replace the fake Announcement friend/DM with a dedicated Updates page in the primary navigation
+- [x] Keep announcements separate from users, profiles, friendships, presence, Time Bank, and direct-message conversations
+- [x] Make the user-facing feed read-only; publishing and lifecycle actions remain in the separately authenticated admin service
+- [x] Store announcements and per-user read receipts durably in PostgreSQL so later registrations can see earlier published notices
+- [x] Support draft, scheduled/published, expired, and cancelled lifecycle behavior; omit expiry for notices that must remain in the archive, such as end-of-service information
+- [x] Show an independent unread badge for Updates without mixing it into friend-message counts
+- [x] Render announcement bodies as text and document the public/admin boundary in `doc/announcements.md`
 
 #### 6.12 Add Login detection and show is friends are online
 - [x] show in friends tab's friends cards
@@ -118,8 +119,9 @@
 - [ ] Add read-only operational summaries first: user count, active/inactive account count, total completed work/play time, message counts, and recent job failures; use aggregate queries and pagination rather than loading all users
 - [ ] Add user lookup and account status controls; prefer suspend/restore and a deletion grace period over immediate permanent deletion
 - [ ] Make permanent deletion an explicit, re-authenticated action with a typed confirmation, recorded reason, preview of affected data, and asynchronous cleanup that keeps related rows and uploaded objects consistent
-- [ ] Add durable system announcements stored in PostgreSQL with draft, scheduled/published, expired, and cancelled states; use SSE only to notify connected clients to reload authoritative data
-- [ ] Limit system-message audience and content, escape rendered content, show a preview, and require confirmation before publishing to all users
+- [x] Add durable system announcements stored in PostgreSQL with draft, scheduled/published, expired, and cancelled states; the public Updates feed periodically reloads authoritative data and any future SSE event must only invalidate that data
+- [x] For the initial all-users audience, enforce the 2,000-character content limit, render text without HTML insertion, show an escaped preview, and require typed confirmation before immediate publication
+- [ ] Add scoped announcement audiences only with an explicit authorization and targeting design; keep `all` as the only supported audience until then
 
 ##### 8.3 Runtime policy versus deployment configuration
 - [ ] Treat account inactivity/auto-delete as a product policy that may be managed in the dashboard, but validate safe bounds, audit every change, and show the number of accounts currently affected before activation
@@ -170,7 +172,7 @@
 
 ###### 8.5.4 Announcements
 - [ ] Add an announcement list with status and audience filters plus clear draft, scheduled, published, expired, and cancelled labels
-- [ ] Add an editor for message content, audience, publish time, and expiry time with validation, character limits, saved-draft state, and an accurate escaped preview matching the user-facing DM display
+- [ ] Add an editor for message content, audience, publish time, and expiry time with validation, character limits, saved-draft state, and an accurate escaped preview matching the user-facing Updates display
 - [ ] Require a final confirmation for publish-to-all, show the affected audience estimate, and prevent editing a published record in ways that would hide its audit history; use a new revision when necessary
 - [ ] Show delivery/publish status without claiming every user has read the message unless the backend provides authoritative receipt data
 
@@ -189,3 +191,42 @@
 
 ##### 8.6 Optional external production integrations
 - [ ] After the complete admin system works and is tested locally, optionally evaluate hosted MFA/SSO, a managed VPN, a cloud secret manager, and external alert delivery as one production-hardening task; these integrations must not block local development or be required by the initial admin implementation
+
+#### 9 Add a installable Time bank program (Time Bank Tracker)
+- [ ] Decide to use Python or Go for this program (I assume this type of program will be easier to implement with python)
+- [ ] This program is aim for tracking which app user are using, which automatically start working timer or playing timer
+- [ ] Now just only focus on Windows version
+- [ ] This is not aim to put all what in browser to this program, this program will have like home page which let user start working, playing, stop. but will not have no matter charts or friends, or announcements feature
+- [ ] will have its own setting page (not include change user name or account relate setting in local one)
+- [ ] Read TODO 10, which prepare for connect to the "Program" feature
+- [ ] Will have tab that use for display a always on top Timer 
+- [ ] This app also only have login (let user login from browser)
+- [ ] The UI design need to follow doc/DESIGN.txt
+- [ ] Auto tracking is a feature will implement later not now
+- [ ] 
+
+#### 9.1 Auto tracking 
+- [ ] This is a tab in installable time bank program
+- [ ] 
+
+#### 10 Add new big feature "Program"
+- [ ] which make the timer that only use web timer as default time
+- [ ] The tracking of specific program's time will separately display in this tab (for example: Krita total time 124 hr, Minecraft total time -521 hr....)
+- [ ] 
+
+#### New system: level system
+- [ ] This will lock DM or many other feature that people might create account just make the environments terrible
+- [ ] Let admin dashboard can set the exp requirements to unlock add friends, DM feature
+- [ ] level will growth with exp, and exp just total seconds (no matter is playing or working time)
+- [ ] 
+
+#### 20 Export feature
+- [ ] add export the current user's Time relate data (play work time, and charts)
+- [ ] This is in settings page
+- [ ] This is only for export time to local, in case some user want to switch to local or web end of services
+- [ ] 
+
+#### 21 Local only version of Time bank
+- [ ] create a local only version that should backend is a go program that can run in single execution files (not matter linux, mac, windows)
+- [ ] only left home page, setting (the setting that will needed), charts
+- [ ] 

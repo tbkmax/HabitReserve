@@ -73,6 +73,7 @@ make exe
 | :--- | :--- | :--- | :--- |
 | `GET` | `/` | TimeBank static dashboard | `index.html` |
 | `GET` | `/charts` | TimeBank charts view | `charts.html` |
+| `GET` | `/updates` | Durable, read-only product and service notices | `announcements.html` |
 | `GET` | `/health` | Health check endpoint | `OK` (Status 200) |
 
 ---

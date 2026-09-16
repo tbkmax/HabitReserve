@@ -463,9 +463,6 @@ func (s *UserStore) Friends(ctx context.Context, id int64, search string) ([]use
 	}
 	defer rows.Close()
 	friends := make([]user.Friend, 0)
-	if strings.TrimSpace(search) == "" || strings.Contains(strings.ToLower("Announcement"), strings.ToLower(strings.TrimSpace(search))) {
-		friends = append(friends, user.Friend{UserID: -1, DisplayName: "Announcement", AccentColor: "#ff7a17", Relationship: "friend", IsSystem: true})
-	}
 	for rows.Next() {
 		var friend user.Friend
 		if err := rows.Scan(&friend.UserID, &friend.Rank, &friend.DisplayName, &friend.AccentColor, &friend.BannerPreset,
@@ -628,21 +625,6 @@ func (s *UserStore) DMConversations(ctx context.Context, id int64) ([]user.DMCon
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("read direct message conversations: %w", err)
-	}
-	var announcement user.DMConversation
-	err = s.pool.QueryRow(ctx, `SELECT -1, 'Announcement', '#ff7a17', 'private', a.body,
-		COALESCE(a.published_at,a.publish_at,a.created_at), COUNT(*) FILTER (WHERE reads.announcement_id IS NULL) OVER ()
-		FROM system_announcements a LEFT JOIN system_announcement_reads reads
-			ON reads.announcement_id=a.id AND reads.user_id=$1
-		WHERE (a.status='published' OR (a.status='scheduled' AND a.publish_at<=NOW()))
-			AND (a.expires_at IS NULL OR a.expires_at>NOW())
-		ORDER BY COALESCE(a.published_at,a.publish_at,a.created_at) DESC,a.id DESC LIMIT 1`, id).Scan(
-		&announcement.UserID, &announcement.DisplayName, &announcement.AccentColor, &announcement.Visibility,
-		&announcement.LastMessage, &announcement.LastMessageAt, &announcement.UnreadCount)
-	if err == nil {
-		values = append(values, announcement)
-	} else if !errors.Is(err, pgx.ErrNoRows) {
-		return nil, fmt.Errorf("query announcement conversation: %w", err)
 	}
 	sort.Slice(values, func(i, j int) bool { return values[i].LastMessageAt.After(values[j].LastMessageAt) })
 	return values, nil

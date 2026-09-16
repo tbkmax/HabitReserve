@@ -96,7 +96,7 @@ It executes at the **very moment a panic occurs** within any handler or inner mi
 
 ### What happens WITH vs. WITHOUT `Recover`?
 
-| Scenario | Without Recover Middleware | With [`Recover`](file:///c:/Users/max99/code/go_server_template/go_server_template/internal/middleware/recover.go) Middleware |
+| Scenario | Without Recover Middleware | With Recover Middleware |
 | :--- | :--- | :--- |
 | **Client Experience** | Receives an abrupt connection drop or generic broken response | Receives a clean HTTP `500 Internal Server Error` status code |
 | **Server Logs** | Raw, unformatted stack dump printed to stderr | Structured log entry with `slog.Error` containing the error message and full stack trace |

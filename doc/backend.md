@@ -40,6 +40,9 @@ Browser -> Logger -> Panic recovery -> Route handler -> PostgreSQL
 | `POST` | `/api/dms/{user_id}/read` | Yes | Mark messages from that user as read |
 | `POST` | `/api/dms/{user_id}/typing` | Yes | Send an ephemeral typing signal |
 | `GET` | `/api/dm-events` | Yes | Receive live message, read, and typing events |
+| `GET` | `/api/announcements` | Yes | List visible system updates and unread count |
+| `GET` | `/api/announcements/unread-count` | Yes | Get the Updates navigation badge count |
+| `POST` | `/api/announcements/read` | Yes | Mark visible announcements read through an ID |
 
 API responses use JSON. API errors have this shape:
 

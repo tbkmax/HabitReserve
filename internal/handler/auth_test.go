@@ -153,9 +153,6 @@ func memoryPair(firstID, secondID int64) [2]int64 {
 
 func (m *memoryUsers) Friends(_ context.Context, id int64, query string) ([]user.Friend, error) {
 	values := make([]user.Friend, 0)
-	if query == "" || strings.Contains(strings.ToLower("Announcement"), strings.ToLower(query)) {
-		values = append(values, user.Friend{UserID: -1, DisplayName: "Announcement", AccentColor: "#ff7a17", Relationship: "friend", IsSystem: true})
-	}
 	for otherID, profile := range m.profiles {
 		if otherID == id || (query != "" && !strings.Contains(strings.ToLower(profile.DisplayName), strings.ToLower(query))) {
 			continue
@@ -280,11 +277,6 @@ func (m *memoryUsers) DMConversations(_ context.Context, id int64) ([]user.DMCon
 	values := make([]user.DMConversation, 0, len(byUser))
 	for _, conversation := range byUser {
 		values = append(values, conversation)
-	}
-	if len(m.announcements) > 0 {
-		latest := m.announcements[len(m.announcements)-1]
-		unread, _ := m.SystemAnnouncementUnreadCount(context.Background(), id)
-		values = append(values, user.DMConversation{UserID: -1, DisplayName: "Announcement", AccentColor: "#ff7a17", Visibility: user.VisibilityPrivate, LastMessage: latest.Body, LastMessageAt: latest.CreatedAt, UnreadCount: unread})
 	}
 	sort.Slice(values, func(i, j int) bool { return values[i].LastMessageAt.After(values[j].LastMessageAt) })
 	return values, nil
@@ -1091,7 +1083,7 @@ func TestDirectMessagesRespectRecipientVisibilityAndTrackReads(t *testing.T) {
 	}
 }
 
-func TestSystemAnnouncementIsVirtualReadOnlyFriend(t *testing.T) {
+func TestSystemAnnouncementsHaveDedicatedReadOnlyFeed(t *testing.T) {
 	users := newMemoryUsers()
 	account, err := users.Create(context.Background(), "reader@example.com", "hash", user.TimeBankInitial{Mode: "idle"})
 	if err != nil {
@@ -1103,20 +1095,36 @@ func TestSystemAnnouncementIsVirtualReadOnlyFriend(t *testing.T) {
 	mux := handler.NewMux(handler.NewAuthHandler(users, tokens))
 
 	response := requestJSON(t, mux, http.MethodGet, "/api/friends", nil, token)
-	if response.Code != http.StatusOK || !bytes.Contains(response.Body.Bytes(), []byte(`"is_system":true`)) || !bytes.Contains(response.Body.Bytes(), []byte(`"user_id":-1`)) {
-		t.Fatalf("system friend status=%d body=%s", response.Code, response.Body.String())
+	if response.Code != http.StatusOK || bytes.Contains(response.Body.Bytes(), []byte("Announcement")) {
+		t.Fatalf("announcements leaked into friends: status=%d body=%s", response.Code, response.Body.String())
+	}
+	response = requestJSON(t, mux, http.MethodGet, "/api/dms", nil, token)
+	if response.Code != http.StatusOK || bytes.Contains(response.Body.Bytes(), []byte("Planned maintenance tonight.")) {
+		t.Fatalf("announcements leaked into direct messages: status=%d body=%s", response.Code, response.Body.String())
 	}
 	response = requestJSON(t, mux, http.MethodGet, "/api/dms/-1", nil, token)
-	if response.Code != http.StatusOK || !bytes.Contains(response.Body.Bytes(), []byte("Planned maintenance tonight.")) || !bytes.Contains(response.Body.Bytes(), []byte(`"can_message":false`)) {
+	if response.Code != http.StatusNotFound {
+		t.Fatalf("legacy announcement DM status=%d, want 404", response.Code)
+	}
+	response = requestJSON(t, mux, http.MethodGet, "/api/announcements", nil, token)
+	if response.Code != http.StatusOK || !bytes.Contains(response.Body.Bytes(), []byte("Planned maintenance tonight.")) || !bytes.Contains(response.Body.Bytes(), []byte(`"unread_count":1`)) {
 		t.Fatalf("announcement history status=%d body=%s", response.Code, response.Body.String())
 	}
-	response = requestJSON(t, mux, http.MethodPost, "/api/dms/-1", map[string]string{"body": "reply"}, token)
-	if response.Code != http.StatusForbidden {
-		t.Fatalf("announcement reply status=%d body=%s", response.Code, response.Body.String())
+	response = requestJSON(t, mux, http.MethodPost, "/api/announcements", map[string]string{"body": "reply"}, token)
+	if response.Code != http.StatusMethodNotAllowed {
+		t.Fatalf("public announcement write status=%d body=%s", response.Code, response.Body.String())
 	}
-	response = requestJSON(t, mux, http.MethodPost, "/api/dms/-1/read", map[string]int64{"up_to_message_id": 1}, token)
+	response = requestJSON(t, mux, http.MethodPost, "/api/announcements/read", map[string]int64{"up_to_announcement_id": 0}, token)
+	if response.Code != http.StatusBadRequest {
+		t.Fatalf("invalid announcement read status=%d body=%s", response.Code, response.Body.String())
+	}
+	response = requestJSON(t, mux, http.MethodPost, "/api/announcements/read", map[string]int64{"up_to_announcement_id": 1}, token)
 	if response.Code != http.StatusNoContent || users.announcements[0].ReadAt == nil {
 		t.Fatalf("announcement read status=%d", response.Code)
+	}
+	response = requestJSON(t, mux, http.MethodGet, "/api/announcements/unread-count", nil, token)
+	if response.Code != http.StatusOK || !bytes.Contains(response.Body.Bytes(), []byte(`"unread_count":0`)) {
+		t.Fatalf("announcement unread status=%d body=%s", response.Code, response.Body.String())
 	}
 }
 

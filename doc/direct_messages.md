@@ -44,15 +44,8 @@ navigation mark and uses each conversation's count on that friend's Message
 button. Incoming SSE messages update the marks immediately; opening a visible
 conversation sends the bounded read receipt above and then reloads the counts.
 
-The Friends page also includes an undeletable virtual contact named
-**Announcement**. It uses the reserved API participant ID `-1`, but it is not a
-row in `users`: it has no login, profile, friendship, presence, Time Bank, or
-leaderboard entry. `GET /api/dms/-1` returns currently published system
-announcements and `POST /api/dms/-1/read` records per-user receipts. All other
-POST operations are forbidden, so users can read but cannot reply or type.
-
-Announcements and their receipts are durable PostgreSQL records. Scheduled
-records become visible when their publish time arrives; expired or cancelled
-records are hidden. Clients periodically reload `/api/dms`, so the database
-remains authoritative even though the public and admin services use separate
-processes.
+System announcements are not direct messages and do not appear as a fake
+friend or conversation. They have a dedicated Updates page and API described
+in [`announcements.md`](announcements.md). This keeps person-to-person unread
+counts, typing state, permissions, and conversation history independent from
+one-to-many operational communication.

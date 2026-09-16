@@ -14,10 +14,8 @@
 .friend-presence { display: block; margin-top: 5px; color: var(--mute); font: 400 11px/16px var(--mono); letter-spacing: .4px; }
 .friend-presence.online { color: #63d391; }
 .friend-rank { flex: 0 0 auto; padding: 4px 9px; color: var(--ink); border: 1px solid var(--hairline); border-radius: var(--pill); font: 400 11px/18px var(--mono); font-variant-numeric: tabular-nums; letter-spacing: .8px; }
-.demo-badge, .system-badge, .friend-mode { padding: 3px 8px; border: 1px solid var(--hairline); border-radius: 9999px; color: var(--mute); font: 400 9px/14px var(--mono); letter-spacing: .8px; text-transform: uppercase; }
+.demo-badge, .friend-mode { padding: 3px 8px; border: 1px solid var(--hairline); border-radius: 9999px; color: var(--mute); font: 400 9px/14px var(--mono); letter-spacing: .8px; text-transform: uppercase; }
 .demo-badge { color: #c4b5fd; border-color: rgba(196,181,253,.35); }
-.system-badge, .friend-presence.system { color: #ffc285; border-color: rgba(255,122,23,.4); }
-.system-contact { border-color: rgba(255,122,23,.28); }
 .friend-progress { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 14px; padding: 12px; background: var(--canvas-soft); border-radius: var(--radius); }
 .friend-balance { font: 400 16px/22px var(--mono); font-variant-numeric: tabular-nums; }
 .friend-mode.working { color: #a0c3ec; }

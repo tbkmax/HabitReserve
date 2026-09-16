@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Updates · Time Bank</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/static/css/pages.css">
+    <link rel="stylesheet" href="/static/css/navigation.css">
+    <link rel="stylesheet" href="/static/css/account-nav.css">
+    <link rel="stylesheet" href="/static/css/announcements.css?v=20260916.1">
+    <script src="/static/js/account-nav.js?v=20260916.1" defer></script>
+    <script src="/static/js/announcements.js?v=20260916.1" defer></script>
+</head>
+<body class="app-with-sidebar">
+    <!-- APP_NAVIGATION -->
+    <main class="page-shell updates-shell">
+        <header class="updates-header">
+            <p class="eyebrow">Official channel</p>
+            <h1 class="page-title">Updates</h1>
+            <p>Product news, planned maintenance, policy changes, and service notices from Time Bank.</p>
+        </header>
+        <section class="updates-summary" aria-label="About updates">
+            <span class="official-mark" aria-hidden="true">TB</span>
+            <div><p class="eyebrow">Read-only archive</p><p>Published notices remain available to accounts that register later, unless an administrator explicitly expires them.</p></div>
+        </section>
+        <p class="updates-status" id="updatesStatus" role="status">Loading updates…</p>
+        <section class="updates-feed" id="updatesFeed" aria-live="polite" aria-label="Published updates"></section>
+        <button class="button load-more" id="loadMoreUpdates" type="button" hidden>Load older updates</button>
+    </main>
+</body>
+</html>

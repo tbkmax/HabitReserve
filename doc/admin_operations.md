@@ -154,8 +154,10 @@ may save and later publish drafts, schedule delivery, publish immediately after 
 have read-only access. Every create, schedule, publish, and cancel operation is
 CSRF-protected and written to the admin audit table.
 
-SSE may tell connected browsers that an announcement changed, but browsers
-then reload the authoritative record from the server. Announcement content
+The public application presents announcements in a dedicated Updates archive,
+not as a friend or direct-message conversation. SSE may later tell connected
+browsers that an announcement changed, but browsers must then reload the
+authoritative record from the server. Announcement content
 must be safely escaped when displayed.
 
 ## Failure and incident expectations

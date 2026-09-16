@@ -87,12 +87,8 @@ func (h *AuthHandler) DirectMessages(w http.ResponseWriter, r *http.Request) {
 	id := r.Context().Value(userIDContextKey{}).(int64)
 	parts := strings.Split(strings.Trim(strings.TrimPrefix(r.URL.Path, "/api/dms/"), "/"), "/")
 	otherID, err := strconv.ParseInt(parts[0], 10, 64)
-	if err != nil || otherID == 0 || otherID < -1 || otherID == id {
+	if err != nil || otherID < 1 || otherID == id {
 		writeError(w, http.StatusNotFound, "conversation not found")
-		return
-	}
-	if otherID == -1 {
-		h.systemAnnouncements(w, r, id, parts)
 		return
 	}
 	profile, err := h.users.ProfileByID(r.Context(), otherID)
@@ -200,50 +196,6 @@ func (h *AuthHandler) DirectMessages(w http.ResponseWriter, r *http.Request) {
 		}
 		h.dmEvents.publish(otherID, directMessageEvent{Type: "typing", FromID: id, Typing: &typing})
 		w.WriteHeader(http.StatusNoContent)
-		return
-	}
-	w.Header().Set("Allow", "GET, POST")
-	writeError(w, http.StatusMethodNotAllowed, "method not allowed")
-}
-
-func (h *AuthHandler) systemAnnouncements(w http.ResponseWriter, r *http.Request, userID int64, parts []string) {
-	if len(parts) == 1 && r.Method == http.MethodGet {
-		before, _ := strconv.ParseInt(r.URL.Query().Get("before"), 10, 64)
-		announcements, err := h.users.SystemAnnouncements(r.Context(), userID, before, 50)
-		if err != nil {
-			writeError(w, http.StatusInternalServerError, "could not load announcements")
-			return
-		}
-		messages := make([]user.DirectMessage, 0, len(announcements))
-		for _, announcement := range announcements {
-			messages = append(messages, user.DirectMessage{ID: announcement.ID, SenderID: -1, RecipientID: userID, Body: announcement.Body, CreatedAt: announcement.CreatedAt, ReadAt: announcement.ReadAt})
-		}
-		currentProfile, err := h.users.ProfileByID(r.Context(), userID)
-		if err != nil {
-			writeError(w, http.StatusInternalServerError, "could not load conversation")
-			return
-		}
-		person := map[string]any{"user_id": -1, "display_name": "Announcement", "accent_color": "#ff7a17", "is_system": true}
-		writeJSON(w, http.StatusOK, map[string]any{"messages": messages, "person": person, "can_message": false, "current_user_id": userID, "current_display_name": currentProfile.DisplayName})
-		return
-	}
-	if len(parts) == 2 && parts[1] == "read" && r.Method == http.MethodPost {
-		var input struct {
-			UpToMessageID int64 `json:"up_to_message_id"`
-		}
-		if err := decodeJSON(w, r, &input); err != nil || input.UpToMessageID < 1 {
-			writeError(w, http.StatusBadRequest, "up_to_message_id must be a positive message ID")
-			return
-		}
-		if err := h.users.MarkSystemAnnouncementsRead(r.Context(), userID, input.UpToMessageID); err != nil {
-			writeError(w, http.StatusInternalServerError, "could not update read status")
-			return
-		}
-		w.WriteHeader(http.StatusNoContent)
-		return
-	}
-	if r.Method == http.MethodPost {
-		writeError(w, http.StatusForbidden, "announcements are read-only")
 		return
 	}
 	w.Header().Set("Allow", "GET, POST")

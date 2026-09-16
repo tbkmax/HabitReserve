@@ -65,7 +65,7 @@ func TestCleanChartsRoute(t *testing.T) {
 
 func TestAccountPages(t *testing.T) {
 	mux := handler.NewMux()
-	for _, path := range []string{"/login", "/register", "/me", "/profile/123", "/settings", "/friends", "/leaderboard"} {
+	for _, path := range []string{"/login", "/register", "/me", "/profile/123", "/settings", "/friends", "/updates", "/leaderboard"} {
 		t.Run(path, func(t *testing.T) {
 			req := httptest.NewRequest(http.MethodGet, path, nil)
 			rr := httptest.NewRecorder()
@@ -79,7 +79,7 @@ func TestAccountPages(t *testing.T) {
 
 func TestApplicationPagesShareNavigation(t *testing.T) {
 	mux := handler.NewMux()
-	for _, path := range []string{"/", "/charts", "/friends", "/leaderboard", "/me", "/settings"} {
+	for _, path := range []string{"/", "/charts", "/friends", "/updates", "/leaderboard", "/me", "/settings"} {
 		t.Run(path, func(t *testing.T) {
 			req := httptest.NewRequest(http.MethodGet, path, nil)
 			rr := httptest.NewRecorder()
@@ -88,7 +88,7 @@ func TestApplicationPagesShareNavigation(t *testing.T) {
 			if bytes.Count(body, []byte(`class="app-sidebar"`)) != 1 {
 				t.Fatalf("%s does not contain exactly one shared app sidebar", path)
 			}
-			for _, destination := range []string{`href="/"`, `href="/charts?v=`, `href="/friends?v=`} {
+			for _, destination := range []string{`href="/"`, `href="/charts?v=`, `href="/friends?v=`, `href="/updates?v=`} {
 				if !bytes.Contains(body, []byte(destination)) {
 					t.Fatalf("%s navigation is missing %s", path, destination)
 				}
@@ -100,9 +100,10 @@ func TestApplicationPagesShareNavigation(t *testing.T) {
 				t.Fatalf("%s navigation is missing the Friends unread-message mark", path)
 			}
 			friendsPosition := bytes.Index(body, []byte(`href="/friends?v=`))
+			updatesPosition := bytes.Index(body, []byte(`href="/updates?v=`))
 			leaderboardPosition := bytes.Index(body, []byte(`href="/leaderboard?v=`))
-			if friendsPosition < 0 || leaderboardPosition <= friendsPosition {
-				t.Fatalf("%s does not place leaderboard below Friends", path)
+			if friendsPosition < 0 || updatesPosition <= friendsPosition || leaderboardPosition <= updatesPosition {
+				t.Fatalf("%s does not place Updates between Friends and Leaderboard", path)
 			}
 			if bytes.Contains(body, []byte("APP_NAVIGATION")) {
 				t.Fatalf("%s still contains the unrendered navigation marker", path)
@@ -176,8 +177,22 @@ func TestDirectMessageModalStaysAboveGlobalAccountControl(t *testing.T) {
 	pageRequest := httptest.NewRequest(http.MethodGet, "/friends", nil)
 	pageResponse := httptest.NewRecorder()
 	mux.ServeHTTP(pageResponse, pageRequest)
-	if !bytes.Contains(pageResponse.Body.Bytes(), []byte(`friends.css?v=20260913.3`)) {
+	if !bytes.Contains(pageResponse.Body.Bytes(), []byte(`friends.css?v=20260916.1`)) {
 		t.Fatal("friends page does not cache-bust the current stylesheet")
+	}
+}
+
+func TestUpdatesPageUsesDedicatedAssets(t *testing.T) {
+	mux := handler.NewMux()
+	response := httptest.NewRecorder()
+	mux.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/updates", nil))
+	if response.Code != http.StatusOK {
+		t.Fatalf("updates page status=%d", response.Code)
+	}
+	for _, fragment := range [][]byte{[]byte(`data-nav-key="updates"`), []byte(`announcements.css?v=20260916.1`), []byte(`announcements.js?v=20260916.1`), []byte("Read-only archive")} {
+		if !bytes.Contains(response.Body.Bytes(), fragment) {
+			t.Errorf("updates page missing %q", fragment)
+		}
 	}
 }
 

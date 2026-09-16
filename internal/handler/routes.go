@@ -15,6 +15,7 @@ func NewMux(authHandlers ...*AuthHandler) *http.ServeMux {
 	mux.HandleFunc("/profile/", ProfilePage)
 	mux.HandleFunc("/settings", SettingsPage)
 	mux.HandleFunc("/friends", FriendsPage)
+	mux.HandleFunc("/updates", AnnouncementsPage)
 	mux.HandleFunc("/leaderboard", LeaderboardPage)
 	if len(authHandlers) > 0 && authHandlers[0] != nil {
 		auth := authHandlers[0]
@@ -34,6 +35,8 @@ func NewMux(authHandlers ...*AuthHandler) *http.ServeMux {
 		mux.Handle("/api/dms", auth.Authenticate(http.HandlerFunc(auth.DMConversations)))
 		mux.Handle("/api/dms/", auth.Authenticate(http.HandlerFunc(auth.DirectMessages)))
 		mux.Handle("/api/dm-events", auth.Authenticate(http.HandlerFunc(auth.DirectMessageEvents)))
+		mux.Handle("/api/announcements", auth.Authenticate(http.HandlerFunc(auth.Announcements)))
+		mux.Handle("/api/announcements/", auth.Authenticate(http.HandlerFunc(auth.Announcements)))
 		mux.HandleFunc("/api/profiles/", auth.PublicProfile)
 		mux.HandleFunc("/api/leaderboard", auth.Leaderboard)
 		mux.HandleFunc("/api/ranking/events", auth.RankingEvents)

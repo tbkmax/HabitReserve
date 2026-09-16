@@ -3,6 +3,7 @@
     let dmEvents = null;
     let presenceTimer = null;
     let unreadTimer = null;
+    let announcementTimer = null;
     const presenceClientID = globalThis.crypto?.randomUUID?.() || `tab_${Date.now()}_${Math.random().toString(36).slice(2)}`;
     const unreadByUser = new Map();
 
@@ -53,6 +54,20 @@
         publishUnread();
     }
 
+    async function refreshAnnouncementUnread() {
+        if (!currentUserID) return;
+        const response = await api('/api/announcements/unread-count');
+        if (!response.ok) return;
+        const result = await response.json();
+        const count = Number(result.unread_count) || 0;
+        const link = document.querySelector('.sidebar-link[data-nav-key="updates"]');
+        const mark = link?.querySelector('[data-announcement-unread-count]');
+        if (!link || !mark) return;
+        mark.hidden = count === 0;
+        mark.textContent = count > 99 ? '99+' : String(count);
+        link.setAttribute('aria-label', count ? `Updates, ${count} unread announcement${count === 1 ? '' : 's'}` : 'Updates');
+    }
+
     function startDMNotifications() {
         if (!('EventSource' in window) || !document.querySelector('.sidebar-link[data-nav-key="friends"]')) return;
         dmEvents = new EventSource('/api/dm-events');
@@ -68,7 +83,7 @@
         });
     }
 
-    window.TimeBankNotifications = { unreadCount, refreshUnread };
+    window.TimeBankNotifications = { unreadCount, refreshUnread, refreshAnnouncementUnread };
 
     async function account() {
         try {
@@ -146,9 +161,10 @@
         if (signedIn) {
 			heartbeatPresence().catch(() => {});
 			presenceTimer = setInterval(() => heartbeatPresence().catch(() => {}), 60000);
-            await refreshUnread();
+            await Promise.all([refreshUnread(), refreshAnnouncementUnread()]);
             startDMNotifications();
             unreadTimer = setInterval(() => refreshUnread().catch(() => {}), 60000);
+            announcementTimer = setInterval(() => refreshAnnouncementUnread().catch(() => {}), 60000);
         }
     }
 
@@ -160,5 +176,5 @@
 
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', render);
     else render();
-    window.addEventListener('pagehide', () => { leavePresence(); if (dmEvents) dmEvents.close(); if (presenceTimer) clearInterval(presenceTimer); if (unreadTimer) clearInterval(unreadTimer); });
+    window.addEventListener('pagehide', () => { leavePresence(); if (dmEvents) dmEvents.close(); if (presenceTimer) clearInterval(presenceTimer); if (unreadTimer) clearInterval(unreadTimer); if (announcementTimer) clearInterval(announcementTimer); });
 })();

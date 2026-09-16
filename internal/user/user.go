@@ -149,7 +149,6 @@ type Friend struct {
 	Visibility          Visibility `json:"visibility"`
 	Online              bool       `json:"online"`
 	LastSeenDays        int64      `json:"last_seen_days"`
-	IsSystem            bool       `json:"is_system"`
 }
 
 type DMConversation struct {
@@ -172,8 +171,8 @@ type DirectMessage struct {
 	IsMine      bool       `json:"is_mine"`
 }
 
-// SystemAnnouncement is presented as a read-only direct-message conversation.
-// It deliberately has no user, profile, friendship, or Time Bank record.
+// SystemAnnouncement is a durable, read-only product update. It is deliberately
+// separate from users, friendships, and direct-message conversations.
 type SystemAnnouncement struct {
 	ID        int64      `json:"id"`
 	Body      string     `json:"body"`

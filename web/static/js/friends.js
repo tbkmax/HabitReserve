@@ -38,11 +38,10 @@
     }
 
 	function actionMarkup(person) {
-		const canMessage = person.is_system || person.visibility === 'public' || (person.visibility === 'friends_only' && person.relationship === 'friend');
+		const canMessage = person.visibility === 'public' || (person.visibility === 'friends_only' && person.relationship === 'friend');
 		const unread = window.TimeBankNotifications?.unreadCount(person.user_id) || 0;
 		const unreadLabel = unread ? `, ${unread} unread message${unread === 1 ? '' : 's'}` : '';
 		const mark = unread ? `<span class="dm-notification-mark" aria-hidden="true">${unread > 9 ? '9+' : unread}</span>` : '';
-		if (person.is_system) return `<button class="button friend-message" data-action="message" aria-label="Read announcements${unreadLabel}">Read${mark}</button>`;
 		const message = canMessage ? `<button class="button friend-message" data-action="message" aria-label="Message ${escapeHTML(person.display_name)}${unreadLabel}">Message${mark}</button>` : '';
 		if (person.relationship === 'friend') return `${message}<button class="button" disabled aria-label="Already friends with ${escapeHTML(person.display_name)}">✓ Friends</button><button class="button friend-remove" data-action="delete">Remove</button>`;
 		if (person.relationship === 'incoming') return `${message}<button class="button primary" data-action="accept">Accept request</button><button class="button friend-remove" data-action="delete">Decline</button>`;
@@ -65,12 +64,12 @@
             return;
         }
         grid.innerHTML = people.map(person => `
-            <article class="friend-card${person.is_system ? ' system-contact' : ''}" data-user-id="${person.user_id}" style="--friend-accent:${person.accent_color}">
+            <article class="friend-card" data-user-id="${person.user_id}" style="--friend-accent:${person.accent_color}">
                 <div class="friend-avatar" aria-hidden="true">${escapeHTML(person.display_name.trim().charAt(0) || '?')}</div>
                 <div class="friend-main">
-					<div class="friend-name-row"><div><div class="friend-identity"><h2 class="friend-name">${escapeHTML(person.display_name)}</h2>${person.is_system ? '<span class="system-badge">System</span>' : person.is_demo ? '<span class="demo-badge">Demo</span>' : ''}</div>${person.is_system ? '<span class="friend-presence system">Official Time Bank updates</span>' : presenceMarkup(person)}</div>${person.is_system ? '' : `<span class="friend-rank" aria-label="Total-time rank ${Number(person.rank).toLocaleString()}">#${Number(person.rank).toLocaleString()}</span>`}</div>
-                    ${person.relationship === 'friend' && !person.is_system ? `<div class="friend-progress"><span class="friend-balance">${formatTime(currentBalance(person))}</span><span class="friend-mode ${person.mode}">${person.mode === 'working' ? 'Working' : person.mode === 'playing' ? 'Playing' : 'Ready'}</span></div>` : ''}
-                    <div class="friend-actions">${person.is_system ? '' : `<a class="button" href="/profile/${person.user_id}">View profile</a>`}${actionMarkup(person)}</div>
+					<div class="friend-name-row"><div><div class="friend-identity"><h2 class="friend-name">${escapeHTML(person.display_name)}</h2>${person.is_demo ? '<span class="demo-badge">Demo</span>' : ''}</div>${presenceMarkup(person)}</div><span class="friend-rank" aria-label="Total-time rank ${Number(person.rank).toLocaleString()}">#${Number(person.rank).toLocaleString()}</span></div>
+                    ${person.relationship === 'friend' ? `<div class="friend-progress"><span class="friend-balance">${formatTime(currentBalance(person))}</span><span class="friend-mode ${person.mode}">${person.mode === 'working' ? 'Working' : person.mode === 'playing' ? 'Playing' : 'Ready'}</span></div>` : ''}
+                    <div class="friend-actions"><a class="button" href="/profile/${person.user_id}">View profile</a>${actionMarkup(person)}</div>
                 </div>
             </article>`).join('');
     }
@@ -169,7 +168,7 @@
 		dmTitle.textContent = result.person.display_name; renderMessages(currentMessages);
 		dmAccount.textContent = `Signed in as ${result.current_display_name}`;
 		dmInput.disabled = !result.can_message; dmForm.querySelector('button').disabled = !result.can_message;
-		dmInput.placeholder = result.can_message ? 'Write a message' : result.person.is_system ? 'Announcements are read-only' : 'This person’s privacy setting does not allow messages';
+		dmInput.placeholder = result.can_message ? 'Write a message' : 'This person’s privacy setting does not allow messages';
 		await markVisibleMessagesRead();
 		if (focusInput && result.can_message) dmInput.focus();
 	}
