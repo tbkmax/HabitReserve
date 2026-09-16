@@ -1,0 +1,67 @@
+# Time Bank Tracker (Windows)
+
+The tracker is a small Windows client in `desktop/`. It intentionally contains
+only browser-based sign-in, the work/play/stop controls, an always-on-top timer,
+and local desktop preferences. Charts, friends, messages, announcements,
+account editing, and automatic application tracking remain outside this app.
+
+## Why Python and Qt 6
+
+Qt 6 provides the Windows behavior this client needs: a frameless topmost
+window, opacity, drag handling, system tray support, and integration with
+global shortcuts. The desktop package has its own dependency and build files,
+so it can be split into a separate repository later. Keeping it here for the
+first release makes the server/API contract and tests easier to change safely.
+
+## Sign-in and synchronization
+
+The app opens the normal Time Bank login in the default browser. After login,
+the server sends a short-lived, single-use authorization code to a loopback
+address on the user's computer. The exchange uses PKCE. The app stores only its
+rotating refresh token in Windows Credential Manager through `keyring`; it does
+not collect or save the user's password.
+
+The server remains authoritative. The client reads and changes the same
+`/api/time-bank` state as the website. It calculates the display between server
+updates from the returned anchor, rather than writing once per second.
+
+Desktop refresh sessions last 30 days, rotate whenever used, can be revoked by
+logging out, and are removed automatically when the owning account is deleted.
+
+## Run and build
+
+Install Python 3.12 or newer, then from `desktop/` run:
+
+```powershell
+python -m pip install -e ".[dev]"
+time-bank-tracker
+```
+
+The server defaults to `http://localhost:8080`. It can be changed in the local
+Settings tab or initially through `TIME_BANK_SERVER_URL`.
+
+Build the single-file Windows executable with:
+
+```powershell
+.\build.ps1
+```
+
+The portable result is `desktop/dist/TimeBankTracker.exe`. When Inno Setup 6 is
+installed, the same script also creates
+`desktop/installer/TimeBankTracker-Setup.exe` with per-user install/uninstall
+support and optional desktop shortcut. Build it on Windows; this is currently a
+Windows-only application.
+
+## On-top timer
+
+The overlay is enabled by default. Work is blue, play is red, and the three
+buttons start work, stop, or start play. Pressing the shortcut for the activity
+already running stops it; pressing it again while idle restarts it. The default
+shortcuts are `Ctrl+Alt+W` and `Ctrl+Alt+P`.
+
+Hovering without Ctrl makes the overlay click-through at the configured
+opacity. Hold Ctrl to click its controls or drag it. Visibility, opacity,
+shortcuts, server URL, and the last overlay position are stored locally.
+
+Automatic application tracking and per-program totals are reserved for TODO
+9.1 and TODO 10 and are not part of this release.

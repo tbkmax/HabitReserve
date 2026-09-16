@@ -27,10 +27,11 @@ type AuthHandler struct {
 	friendEvents   *friendEventHub
 	rankingEvents  *rankingEventHub
 	dmEvents       *directMessageEventHub
+	desktopAuth    *desktopAuthorizationCodes
 }
 
 func NewAuthHandler(users user.Store, tokens *appauth.TokenManager) *AuthHandler {
-	return &AuthHandler{users: users, tokens: tokens, timeBankEvents: newTimeBankEventHub(), friendEvents: newFriendEventHub(), rankingEvents: newRankingEventHub(), dmEvents: newDirectMessageEventHub()}
+	return &AuthHandler{users: users, tokens: tokens, timeBankEvents: newTimeBankEventHub(), friendEvents: newFriendEventHub(), rankingEvents: newRankingEventHub(), dmEvents: newDirectMessageEventHub(), desktopAuth: newDesktopAuthorizationCodes()}
 }
 
 type credentials struct {

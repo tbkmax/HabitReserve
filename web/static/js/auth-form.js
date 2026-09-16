@@ -70,7 +70,8 @@
                 if (!response.ok) throw new Error(result.error || 'Account created. Please log in.');
             }
             window.TimeBankAuth.setToken('');
-			window.location.assign('/');
+			const next = new URLSearchParams(window.location.search).get('next');
+			window.location.assign(next && next.startsWith('/') && !next.startsWith('//') ? next : '/');
         } catch (error) {
             message.textContent = error.message;
             submit.disabled = false;

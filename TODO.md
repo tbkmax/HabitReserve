@@ -63,9 +63,9 @@
 
 #### 6.10 account auto delete
 - [ ] add account auto delete for not active for 1 months, and said this in register page
-- [ ] See what it TODO.md todo 8 and after, prepare for letting admin dashboard to change this not active periods
+- [ ] See what it TODO.md todo 8 and after, letting admin dashboard to change this not active periods
 - [ ] Can create a white list which will not be delete overall, this is also should be possible to edit in admin dashboard
-- [ ] also protect default demo users (in todo 6.2) from automatic deletion; system announcements are durable records rather than users and therefore are outside account cleanup (see 6.11)
+- [ ] also protect default demo users (in todo 6.2) from automatic deletion (like will add it automatically); system announcements are durable records rather than users and therefore are outside account cleanup (see 6.11)
 - [ ] write a extremely simple and backend server relate documentation that require to now into doc folder relate to this task
 
 #### 6.11 Add a production system-announcement channel
@@ -192,21 +192,35 @@
 ##### 8.6 Optional external production integrations
 - [ ] After the complete admin system works and is tested locally, optionally evaluate hosted MFA/SSO, a managed VPN, a cloud secret manager, and external alert delivery as one production-hardening task; these integrations must not block local development or be required by the initial admin implementation
 
-#### 9 Add a installable Time bank program (Time Bank Tracker)
-- [ ] Decide to use Python or Go for this program (I assume this type of program will be easier to implement with python)
-- [ ] This program is aim for tracking which app user are using, which automatically start working timer or playing timer
-- [ ] Now just only focus on Windows version
-- [ ] This is not aim to put all what in browser to this program, this program will have like home page which let user start working, playing, stop. but will not have no matter charts or friends, or announcements feature
-- [ ] will have its own setting page (not include change user name or account relate setting in local one)
-- [ ] Read TODO 10, which prepare for connect to the "Program" feature
-- [ ] Will have tab that use for display a always on top Timer 
-- [ ] This app also only have login (let user login from browser)
-- [ ] The UI design need to follow doc/DESIGN.txt
-- [ ] Auto tracking is a feature will implement later not now
+#### 9 Add a installable Time bank program (Time Bank Tracker) (Window)
+- [x] Decide to use Python (qt6) or Go for this program (I assume this type of program will be easier to implement with python)
+- [x] This program is aim for tracking which app user are using, which automatically start working timer or playing timer, and display the current timer on top
+- [x] Now just only focus on Windows version
+- [x] read project structure and place files like production level, if it is better to start a repo, tell me
+- [x] This is not aim to put all what in browser to this program, this program will have like home page which let user start working, playing, stop. but will not have no matter charts or friends, or announcements feature
+- [x] will have its own setting page (not include change user name or account relate setting in local one)
+- [x] Read TODO 10, which prepare for connect to the "Program" feature
+- [x] Will have tab that use for display a always on top Timer
+- [x] This app also only have login (let user login from browser), and should not require user to signin every time
+- [x] The UI design need to follow doc/DESIGN.txt
+- [x] Auto tracking is a feature will implement later not now
+- [x] write a extremely simple documentation that require to know into doc folder relate to this task
+
+#### 9.1 Auto tracking (still think about this don't touch it right now)
+- [ ] This is a tab in installable time bank program
 - [ ] 
 
-#### 9.1 Auto tracking 
-- [ ] This is a tab in installable time bank program
+#### 9.2 On top Timer
+- [ ] for the time bank program, it will contains a feature that can turn on or off, default will turn on
+- [ ] that this will create a always on top timer that shows activity time, and has 3 button under that timer
+- [ ] one button shows icons of start working, and another is start palying
+- [ ] and middle should have a stop buttons
+- [ ] also in the setting, user should be possible to set the shortcut key for working and playing (no need for stop, for play timer running, hit start play timer means stop, and when timer is still in that play timer counting and stop state hit paly timer will restart, but in stop play state hit work will start work timer. for work timer just opposite)
+- [ ] for this timer has 2 color, for playing time it is red, for working time it is blue-ish color
+- [ ] Design should follow what in DESIGN.txt
+- [ ] and for mouse hover without pressing ctrl, it will became Transparent (how Transparent can also be do in settings)
+- [ ] when mouse hover it with ctrl it will be clickable, and if user drag it can move where timer is
+- [ ] for open and close should store where user set potition is in user's local
 - [ ] 
 
 #### 10 Add new big feature "Program"

@@ -33,6 +33,13 @@ go run ./cmd/server
 
 The server will start at **`http://localhost:8080`**.
 
+### Windows Time Bank Tracker
+
+The focused Windows desktop timer lives in `desktop/`. It signs in through the
+browser, controls the same server-authoritative timer as the website, and
+includes the configurable always-on-top overlay. See
+[`doc/time_bank_tracker.md`](doc/time_bank_tracker.md) for setup and packaging.
+
 ### Frontend layout
 
 The browser UI follows a small production-oriented structure without requiring a frontend framework:

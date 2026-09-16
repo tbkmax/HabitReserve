@@ -1,3 +1,10 @@
 bin
 .vscode
 .env
+desktop/.venv/
+desktop/build/
+desktop/dist/
+desktop/installer/
+desktop/*.egg-info/
+__pycache__/
+*.py[cod]

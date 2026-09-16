@@ -3,9 +3,12 @@ package handler_test
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/base64"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"sort"
 	"strings"
 	"testing"
@@ -17,15 +20,16 @@ import (
 )
 
 type memoryUsers struct {
-	nextID        int64
-	byID          map[int64]user.User
-	profiles      map[int64]user.Profile
-	timeBanks     map[int64]user.TimeBankState
-	lastSeen      map[int64]time.Time
-	presences     map[int64]map[string]time.Time
-	friendships   map[[2]int64]memoryFriendship
-	messages      []user.DirectMessage
-	announcements []user.SystemAnnouncement
+	nextID          int64
+	byID            map[int64]user.User
+	profiles        map[int64]user.Profile
+	timeBanks       map[int64]user.TimeBankState
+	lastSeen        map[int64]time.Time
+	presences       map[int64]map[string]time.Time
+	friendships     map[[2]int64]memoryFriendship
+	messages        []user.DirectMessage
+	announcements   []user.SystemAnnouncement
+	desktopSessions map[string]user.DesktopSession
 }
 
 type memoryFriendship struct {
@@ -34,7 +38,7 @@ type memoryFriendship struct {
 }
 
 func newMemoryUsers() *memoryUsers {
-	return &memoryUsers{nextID: 1, byID: make(map[int64]user.User), profiles: make(map[int64]user.Profile), timeBanks: make(map[int64]user.TimeBankState), lastSeen: make(map[int64]time.Time), presences: make(map[int64]map[string]time.Time), friendships: make(map[[2]int64]memoryFriendship)}
+	return &memoryUsers{nextID: 1, byID: make(map[int64]user.User), profiles: make(map[int64]user.Profile), timeBanks: make(map[int64]user.TimeBankState), lastSeen: make(map[int64]time.Time), presences: make(map[int64]map[string]time.Time), friendships: make(map[[2]int64]memoryFriendship), desktopSessions: make(map[string]user.DesktopSession)}
 }
 
 func (m *memoryUsers) Create(_ context.Context, email, passwordHash string, initial user.TimeBankInitial) (user.User, error) {
@@ -366,6 +370,27 @@ func (m *memoryUsers) StopAllTimeBanks(_ context.Context) error {
 	return nil
 }
 
+func (m *memoryUsers) CreateDesktopSession(_ context.Context, userID int64, tokenHash []byte, expiresAt time.Time) error {
+	m.desktopSessions[string(tokenHash)] = user.DesktopSession{UserID: userID, ExpiresAt: expiresAt}
+	return nil
+}
+
+func (m *memoryUsers) RotateDesktopSession(_ context.Context, oldTokenHash, newTokenHash []byte, expiresAt time.Time) (user.DesktopSession, error) {
+	session, ok := m.desktopSessions[string(oldTokenHash)]
+	if !ok || !session.ExpiresAt.After(time.Now()) {
+		return user.DesktopSession{}, user.ErrNotFound
+	}
+	delete(m.desktopSessions, string(oldTokenHash))
+	session.ExpiresAt = expiresAt
+	m.desktopSessions[string(newTokenHash)] = session
+	return session, nil
+}
+
+func (m *memoryUsers) DeleteDesktopSession(_ context.Context, tokenHash []byte) error {
+	delete(m.desktopSessions, string(tokenHash))
+	return nil
+}
+
 func (m *memoryUsers) ProfileByID(_ context.Context, id int64) (user.Profile, error) {
 	profile, ok := m.profiles[id]
 	if !ok {
@@ -575,6 +600,68 @@ func TestRegisterLoginAndMe(t *testing.T) {
 	mux.ServeHTTP(cookieResponse, cookieRequest)
 	if cookieResponse.Code != http.StatusOK {
 		t.Fatalf("cookie-authenticated me status = %d, want 200", cookieResponse.Code)
+	}
+}
+
+func TestDesktopBrowserLoginAndRefreshRotation(t *testing.T) {
+	mux := authMux()
+	registration := map[string]string{"email": "desktop@example.com", "password": "correct horse", "password_confirmation": "correct horse"}
+	if response := requestJSON(t, mux, http.MethodPost, "/api/register", registration, ""); response.Code != http.StatusCreated {
+		t.Fatalf("register status = %d; body=%s", response.Code, response.Body.String())
+	}
+	loginResponse := requestJSON(t, mux, http.MethodPost, "/api/login", map[string]string{"email": "desktop@example.com", "password": "correct horse"}, "")
+	if loginResponse.Code != http.StatusOK {
+		t.Fatalf("login status = %d; body=%s", loginResponse.Code, loginResponse.Body.String())
+	}
+	verifier := strings.Repeat("v", 64)
+	digest := sha256.Sum256([]byte(verifier))
+	challenge := base64.RawURLEncoding.EncodeToString(digest[:])
+	redirectURI := "http://127.0.0.1:45123/callback"
+	authorizePath := "/desktop/authorize?" + url.Values{
+		"redirect_uri": {redirectURI}, "state": {strings.Repeat("s", 32)},
+		"code_challenge": {challenge}, "code_challenge_method": {"S256"},
+	}.Encode()
+	authorizeRequest := httptest.NewRequest(http.MethodGet, authorizePath, nil)
+	authorizeRequest.AddCookie(loginResponse.Result().Cookies()[0])
+	authorizeResponse := httptest.NewRecorder()
+	mux.ServeHTTP(authorizeResponse, authorizeRequest)
+	if authorizeResponse.Code != http.StatusSeeOther {
+		t.Fatalf("authorize status = %d; body=%s", authorizeResponse.Code, authorizeResponse.Body.String())
+	}
+	destination, err := url.Parse(authorizeResponse.Header().Get("Location"))
+	if err != nil || destination.Query().Get("code") == "" {
+		t.Fatalf("authorization redirect missing code: %q", authorizeResponse.Header().Get("Location"))
+	}
+	exchange := requestJSON(t, mux, http.MethodPost, "/api/desktop/token", map[string]string{
+		"grant_type": "authorization_code", "code": destination.Query().Get("code"),
+		"code_verifier": verifier, "redirect_uri": redirectURI,
+	}, "")
+	if exchange.Code != http.StatusOK {
+		t.Fatalf("exchange status = %d; body=%s", exchange.Code, exchange.Body.String())
+	}
+	var first struct {
+		AccessToken  string `json:"access_token"`
+		RefreshToken string `json:"refresh_token"`
+	}
+	if err := json.Unmarshal(exchange.Body.Bytes(), &first); err != nil || first.AccessToken == "" || first.RefreshToken == "" {
+		t.Fatalf("desktop tokens missing: %s", exchange.Body.String())
+	}
+	if replay := requestJSON(t, mux, http.MethodPost, "/api/desktop/token", map[string]string{
+		"grant_type": "authorization_code", "code": destination.Query().Get("code"),
+		"code_verifier": verifier, "redirect_uri": redirectURI,
+	}, ""); replay.Code != http.StatusUnauthorized {
+		t.Fatalf("authorization code replay status = %d, want 401", replay.Code)
+	}
+	refresh := requestJSON(t, mux, http.MethodPost, "/api/desktop/token", map[string]string{
+		"grant_type": "refresh_token", "refresh_token": first.RefreshToken,
+	}, "")
+	if refresh.Code != http.StatusOK || strings.Contains(refresh.Body.String(), first.RefreshToken) {
+		t.Fatalf("refresh did not rotate token: status=%d body=%s", refresh.Code, refresh.Body.String())
+	}
+	if replay := requestJSON(t, mux, http.MethodPost, "/api/desktop/token", map[string]string{
+		"grant_type": "refresh_token", "refresh_token": first.RefreshToken,
+	}, ""); replay.Code != http.StatusUnauthorized {
+		t.Fatalf("refresh token replay status = %d, want 401", replay.Code)
 	}
 }
 

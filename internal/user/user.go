@@ -134,6 +134,13 @@ type TimeBankStats struct {
 	History      []BalancePoint  `json:"history"`
 }
 
+// DesktopSession is a revocable, long-lived session used only to rotate a
+// short-lived API token for the installed tracker. TokenHash is never exposed.
+type DesktopSession struct {
+	UserID    int64
+	ExpiresAt time.Time
+}
+
 type Friend struct {
 	UserID              int64      `json:"user_id"`
 	Rank                int64      `json:"rank"`
@@ -220,5 +227,8 @@ type Store interface {
 	SystemAnnouncements(ctx context.Context, userID int64, beforeID int64, limit int) ([]SystemAnnouncement, error)
 	MarkSystemAnnouncementsRead(ctx context.Context, userID, upToAnnouncementID int64) error
 	SystemAnnouncementUnreadCount(ctx context.Context, userID int64) (int64, error)
+	CreateDesktopSession(ctx context.Context, userID int64, tokenHash []byte, expiresAt time.Time) error
+	RotateDesktopSession(ctx context.Context, oldTokenHash, newTokenHash []byte, expiresAt time.Time) (DesktopSession, error)
+	DeleteDesktopSession(ctx context.Context, tokenHash []byte) error
 	StopAllTimeBanks(ctx context.Context) error
 }
