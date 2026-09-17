@@ -170,21 +170,21 @@
 - [ ] 
 
 #### 9.Fix.1 clicking issues/ logic change
-- [ ] when mouse hover most of time it won't became clickable fast enough, 
-- [ ] I expect when mouse on top of on-top timer(or any of button), it should be clickable if user holding ctrl key, and when user release it will became transparent, and holding ctrl again it will back to clickable again. But current one will require user to hold ctrl first and then moving mouse on to on-top timer, which is not expected
-- [ ] and sometime even user hold ctrl key it still will not became clickable
-- [ ] remove the black background color for timer itself, and make the font color changeable in settings
-- [ ] remove work stop and play button's word, for stop keep that square, for work and play just use color to separate it
-- [ ] also remove button's background color, just show a transparent background color when hover and click animation, don't let the button always have background color
-- [ ] remove "IDLE" word in on-top timer, user should be understand state by timer's color, even in stop state if it is work timer it should use work timer's color, same with play 
-- [ ] there is timer lag when I click stop in the web, which the program timer will sync to correct time after around 10 seconds, fix this
-- [ ] Create a login page for this local program, which I expected user to login to start to using this program (also add register (just redirect user to register page in browser))
-- [ ] App should be useable only after login
+- [x] when mouse hover most of time it won't became clickable fast enough,
+- [x] I expect when mouse on top of on-top timer(or any of button), it should be clickable if user holding ctrl key, and when user release it will became transparent, and holding ctrl again it will back to clickable again. But current one will require user to hold ctrl first and then moving mouse on to on-top timer, which is not expected
+- [x] and sometime even user hold ctrl key it still will not became clickable
+- [x] remove the black background color for timer itself, and make the font color changeable in settings
+- [x] remove work stop and play button's word, for stop keep that square, for work and play just use color to separate it
+- [x] also remove button's background color, just show a transparent background color when hover and click animation, don't let the button always have background color
+- [x] remove "IDLE" word in on-top timer, user should be understand state by timer's color, even in stop state if it is work timer it should use work timer's color, same with play
+- [x] there is timer lag when I click stop in the web, which the program timer will sync to correct time after around 10 seconds, fix this
+- [x] Create a login page for this local program, which I expected user to login to start to using this program (also add register (just redirect user to register page in browser))
+- [x] App should be useable only after login
 
 #### 9.Fix.2 UI change
-- [ ] make the window of the program without that top bar, the windows size should not changeable, and minimize and close app button just do it like discord which don't use Windows' system's one, and no need to show the icon and "Time Bank Tracker" on top. and make the color same as the background color of app itself
-- [ ]  design Home page better, create some space, reference what in Home page of Time bank web one in web folder, button's UI design and color should also similar to that (but as 9 mention is not aim to replicate web's one, so keep the design compress but not over simplify)
-- [ ]  add setting to let on-top timer be able to switch between the current one (activity time) or total time
+- [x] make the window of the program without that top bar, the windows size should not changeable, and minimize and close app button just do it like discord which don't use Windows' system's one, and no need to show the icon and "Time Bank Tracker" on top. and make the color same as the background color of app itself
+- [x]  design Home page better, create some space, reference what in Home page of Time bank web one in web folder, button's UI design and color should also similar to that (but as 9 mention is not aim to replicate web's one, so keep the design compress but not over simplify)
+- [x]  add setting to let on-top timer be able to switch between the current one (activity time) or total time
 
 #### 10 Add new big feature "Program"
 - [ ] which make the timer that only use web timer as default time
@@ -212,3 +212,4 @@
 - [ ] create a local only version that should backend is a go program that can run in single execution files (not matter linux, mac, windows)
 - [ ] only left home page, setting (the setting that will needed), charts
 - [ ] 
+

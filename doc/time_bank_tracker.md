@@ -28,6 +28,13 @@ updates from the returned anchor, rather than writing once per second.
 Desktop refresh sessions last 30 days, rotate whenever used, can be revoked by
 logging out, and are removed automatically when the owning account is deleted.
 
+The desktop window starts on a dedicated account-access page. The timer,
+shortcuts, overlay controls, and local settings remain unavailable until a
+session is authenticated. “Create an account” opens the server's registration
+page in the default browser; after registration, the user returns to the app
+and chooses browser login. Logging out returns to this account-access page and
+hides the overlay immediately.
+
 ## Run and build
 
 Install Python 3.12 or newer, then from `desktop/` run:
@@ -55,13 +62,25 @@ Windows-only application.
 ## On-top timer
 
 The overlay is enabled by default. Work is blue, play is red, and the three
-buttons start work, stop, or start play. Pressing the shortcut for the activity
+unlabelled controls start work, stop, or start play. Work and play use colored
+play icons; stop uses a square. Pressing the shortcut for the activity
 already running stops it; pressing it again while idle restarts it. The default
 shortcuts are `Ctrl+Alt+W` and `Ctrl+Alt+P`.
 
+The main window uses a fixed-size frameless shell with in-app minimize and
+close controls; closing it keeps the tracker available in the system tray.
+
 Hovering without Ctrl makes the overlay click-through at the configured
-opacity. Hold Ctrl to click its controls or drag it. Visibility, opacity,
-shortcuts, server URL, and the last overlay position are stored locally.
+opacity. Hold Ctrl at any time while the pointer is over it to click its
+controls or drag it. The timer has no background or mode label; its color shows
+the current or most recently stopped activity. It can display either the
+current activity duration or the live total Time Bank balance. Visibility,
+display mode, opacity, work/play colors, shortcuts, server URL, and the last
+overlay position are stored locally.
+
+The client keeps the server's time-bank event stream open while signed in, so a
+change made in the website (including Stop) appears in the desktop timer without
+waiting for the periodic fallback refresh.
 
 Automatic application tracking and per-program totals are reserved for TODO
 9.1 and TODO 10 and are not part of this release.

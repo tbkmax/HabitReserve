@@ -60,6 +60,11 @@ class BrowserLogin:
         return self.api.exchange_code(result["code"], verifier, redirect_uri)
 
 
+def open_registration(api: TimeBankAPI) -> None:
+    """Open account creation in the user's normal browser."""
+    webbrowser.open(f"{api.server_url}/register")
+
+
 def saved_refresh_token() -> str:
     return keyring.get_password(SERVICE_NAME, REFRESH_ACCOUNT) or ""
 

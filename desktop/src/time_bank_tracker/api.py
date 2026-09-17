@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import threading
 import urllib.error
 import urllib.request
 from dataclasses import dataclass
@@ -71,6 +72,46 @@ class TimeBankAPI:
     def action(self, action: str) -> TimeBankState:
         result = self._request("/api/time-bank", "POST", {"action": action})
         return TimeBankState.from_json(result["time_bank"])
+
+    def events(self, stopped: threading.Event):
+        """Yield authoritative time-bank states from the server's SSE stream."""
+        request = urllib.request.Request(
+            self.server_url + "/api/time-bank/events",
+            headers={
+                "Accept": "text/event-stream",
+                "Authorization": f"Bearer {self.access_token}",
+            },
+        )
+        try:
+            with urllib.request.urlopen(request, timeout=35) as response:
+                yield from self._state_events(response, stopped)
+        except urllib.error.HTTPError as error:
+            raise APIError("Live timer sync was rejected", error.code) from error
+        except (urllib.error.URLError, TimeoutError) as error:
+            raise APIError("Live timer sync disconnected") from error
+
+    @staticmethod
+    def _state_events(lines, stopped: threading.Event):
+        event_name = ""
+        data_lines: list[str] = []
+        for raw_line in lines:
+            if stopped.is_set():
+                return
+            line = raw_line.decode("utf-8").rstrip("\r\n")
+            if not line:
+                if event_name == "state" and data_lines:
+                    try:
+                        payload = json.loads("\n".join(data_lines))
+                        yield TimeBankState.from_json(payload)
+                    except (KeyError, TypeError, ValueError):
+                        # Ignore one malformed event without losing live sync.
+                        pass
+                event_name = ""
+                data_lines = []
+            elif line.startswith("event:"):
+                event_name = line[6:].strip()
+            elif line.startswith("data:"):
+                data_lines.append(line[5:].lstrip())
 
     @staticmethod
     def _tokens(result: dict) -> TokenPair:
