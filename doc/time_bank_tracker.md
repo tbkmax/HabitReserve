@@ -67,8 +67,10 @@ play icons; stop uses a square. Pressing the shortcut for the activity
 already running stops it; pressing it again while idle restarts it. The default
 shortcuts are `Ctrl+Alt+W` and `Ctrl+Alt+P`.
 
-The main window uses a fixed-size frameless shell with in-app minimize and
-close controls; closing it keeps the tracker available in the system tray.
+The main window uses a fixed-size frameless shell with subtly rounded corners
+and precisely drawn in-app minimize and close controls. Dragging its blank top
+area uses the operating system's native window movement when available.
+Closing the window keeps the tracker available in the system tray.
 
 Hovering without Ctrl makes the overlay click-through at the configured
 opacity. Hold Ctrl at any time while the pointer is over it to click its

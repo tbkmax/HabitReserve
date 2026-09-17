@@ -166,8 +166,23 @@
 - [ ] Design should follow what in DESIGN.txt
 - [ ] and for mouse hover without pressing ctrl, it will became Transparent (how Transparent can also be do in settings)
 - [ ] when mouse hover it with ctrl it will be clickable, and if user drag it can move where timer is
-- [ ] for open and close should store where user set potition is in user's local
+- [ ] for open and close should store where user set position is in user's local
 - [ ] 
+
+#### 9.3 Update system
+- [ ] create a system in Time Bank Tracker program that can check and update from server, (in this case should we build another server for this purpose or just create in main server? do what pro will do)
+- [ ] create the necessary version system for this update system
+- [ ] add in system that user can allow auto update or not (and a button for user to manual check update, if there is newer ask user if they want to update or not)
+
+#### 9.4 Icon
+- [ ] List out all the size of icon need, and in production place where should I put the ico file at, and is that only one or need different resolution?
+- [ ] this is for Time Bank Tracker program but also for browser to user, for windows also consider about the resolution issues that windows change size will make the icon blurs' one
+
+#### 9.5 Create a windows installer for Time Bank Tracker
+- [ ] it should write in .ps1 or other type of scripts and pu into scripts
+- [ ] the installer itself should follow what production level do, which have version and every necessary things
+- [ ] let user possible to choose the folder they want to install, and all the files include the saving files should store in that folder
+- [ ] add a uninstaller for that, like any other complete windows program which user can uninstaller from windows side
 
 #### 9.Fix.1 clicking issues/ logic change
 - [x] when mouse hover most of time it won't became clickable fast enough,
@@ -186,6 +201,11 @@
 - [x]  design Home page better, create some space, reference what in Home page of Time bank web one in web folder, button's UI design and color should also similar to that (but as 9 mention is not aim to replicate web's one, so keep the design compress but not over simplify)
 - [x]  add setting to let on-top timer be able to switch between the current one (activity time) or total time
 
+#### 9.Fix.3 minor fix
+- [ ] remove Server URL in settings (This should be set based on deploy, do it like what production level do. Still make it possible to do local development, but don't let client can change it)
+- [ ] for the login feature in Time Bank Tracker should not automatically login to the accounts that user login in browser, still ask user to login to the one they want to
+
+
 #### 10 Add new big feature "Program"
 - [ ] which make the timer that only use web timer as default time
 - [ ] The tracking of specific program's time will separately display in this tab (for example: Krita total time 124 hr, Minecraft total time -521 hr....)
@@ -198,8 +218,8 @@
 - [ ] 
 
 #### 11 Monthly Report
-
-#### 12 Icon
+- [ ] in web, create a monthly report feature
+- [ ] 
 
 #### 20 Export feature
 - [ ] add export the current user's Time relate data (play work time, and charts)

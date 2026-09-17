@@ -5,8 +5,11 @@ import threading
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 
-from PySide6.QtCore import QObject, QSettings, Qt, QTimer, Signal
-from PySide6.QtGui import QAction, QCloseEvent, QColor, QMouseEvent
+from PySide6.QtCore import QObject, QPointF, QRectF, QSettings, Qt, QTimer, Signal
+from PySide6.QtGui import (
+    QAction, QCloseEvent, QColor, QMouseEvent, QPaintEvent, QPainter,
+    QPainterPath, QPen, QRegion, QResizeEvent,
+)
 from PySide6.QtWidgets import (
     QApplication, QCheckBox, QColorDialog, QComboBox, QFormLayout, QFrame, QHBoxLayout,
     QLabel, QLineEdit, QMainWindow, QMessageBox, QPushButton, QSlider, QSystemTrayIcon,
@@ -21,22 +24,31 @@ from .overlay import TimerOverlay
 
 STYLE = """
 QWidget { background: #0a0a0a; color: #dadbdf; font: 14px 'Segoe UI'; }
-QMainWindow, QWidget#windowRoot { border: 1px solid #212327; }
-QWidget#titleBar { border: 0; border-bottom: 1px solid #15171a; }
-QPushButton#windowControl { min-width: 46px; max-width: 46px; min-height: 34px; max-height: 34px; padding: 0; border: 0; border-radius: 0; color: #aeb0b5; font: 18px 'Segoe UI'; }
-QPushButton#windowControl:hover { background: #1a1c20; color: #ffffff; }
-QPushButton#closeControl { min-width: 46px; max-width: 46px; min-height: 34px; max-height: 34px; padding: 0; border: 0; border-radius: 0; color: #aeb0b5; font: 20px 'Segoe UI'; }
-QPushButton#closeControl:hover { background: #da373c; color: #ffffff; }
+QMainWindow { background: transparent; border: 0; }
+QWidget#windowRoot { background: #0a0a0a; border: 1px solid #2a2c30; border-radius: 10px; }
+QWidget#titleBar { background: #0a0a0a; border: 0; border-bottom: 1px solid #15171a; }
+QLabel, QCheckBox, QSlider { background: transparent; }
+QPushButton#windowControl { padding: 0; border: 0; border-radius: 0; background: transparent; }
+QPushButton#windowControl:hover { background: #1a1c20; }
+QPushButton#closeControl { padding: 0; border: 0; border-radius: 0; background: transparent; }
+QPushButton#closeControl:hover { background: #da373c; }
 QTabWidget::pane { border: 0; border-top: 1px solid #212327; }
-QTabBar::tab { padding: 10px 18px; color: #7d8187; }
-QTabBar::tab:selected { color: #ffffff; border-bottom: 1px solid #ffffff; }
+QTabBar::tab { min-width: 100px; padding: 11px 16px; color: #7d8187; border: 0; }
+QTabBar::tab:hover { color: #dadbdf; background: #111214; }
+QTabBar::tab:selected { color: #ffffff; border-bottom: 1px solid #ffffff; background: #0a0a0a; }
 QPushButton { background: #0a0a0a; color: #ffffff; border: 1px solid #363a3f; border-radius: 17px; padding: 7px 15px; }
-QPushButton:hover { border-color: #ffffff; }
+QPushButton:hover { border-color: rgba(255, 255, 255, 90); background: #111214; }
+QPushButton:pressed { background: #1a1c20; }
 QPushButton#primary { background: #ffffff; color: #0a0a0a; border-color: #ffffff; }
+QPushButton#primary:hover { background: #fafaf7; }
+QPushButton#dangerButton { color: #ff8a8f; border-color: rgba(255, 107, 98, 90); }
 QLineEdit { background: #1a1c20; border: 1px solid #212327; border-radius: 8px; padding: 9px; }
+QLineEdit:focus { border-color: rgba(255, 255, 255, 90); }
 QComboBox { background: #1a1c20; border: 1px solid #212327; border-radius: 8px; padding: 7px 10px; }
 QLabel#eyebrow { color: #7d8187; font: 12px 'Consolas'; letter-spacing: 2px; }
-QWidget#homeCard { background: #191919; border: 1px solid #212327; border-radius: 8px; }
+QLabel#pageTitle { color: #ffffff; font: 24px 'Segoe UI'; }
+QLabel#bodyMuted { color: #7d8187; font-size: 12px; }
+QWidget#homeCard, QWidget#pageCard { background: #191919; border: 1px solid #2a2c30; border-radius: 8px; }
 QLabel#metricLabel { color: #7d8187; font: 11px 'Consolas'; letter-spacing: 1px; }
 QLabel#balance { color: #ffffff; font: 44px 'Consolas'; }
 QLabel#activity { font: 23px 'Consolas'; }
@@ -54,6 +66,30 @@ class Bridge(QObject):
     live_state = Signal(object)
 
 
+class WindowControlButton(QPushButton):
+    def __init__(self, kind: str):
+        super().__init__()
+        self.kind = kind
+        self.setObjectName("closeControl" if kind == "close" else "windowControl")
+        self.setFixedSize(46, 35)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        label = "Close" if kind == "close" else "Minimize"
+        self.setAccessibleName(label)
+        self.setToolTip("Close to system tray" if kind == "close" else label)
+
+    def paintEvent(self, event: QPaintEvent) -> None:
+        super().paintEvent(event)
+        color = "#ffffff" if self.underMouse() and self.kind == "close" else "#dadbdf"
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setPen(QPen(QColor(color), 1.2, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+        if self.kind == "minimize":
+            painter.drawLine(QPointF(18, 18), QPointF(28, 18))
+        else:
+            painter.drawLine(QPointF(19, 13), QPointF(27, 21))
+            painter.drawLine(QPointF(27, 13), QPointF(19, 21))
+
+
 class TitleBar(QWidget):
     def __init__(self, window: "MainWindow"):
         super().__init__()
@@ -65,22 +101,18 @@ class TitleBar(QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(0)
         layout.addStretch()
-        minimize = QPushButton("\u2014")
-        minimize.setObjectName("windowControl")
-        minimize.setAccessibleName("Minimize")
-        minimize.setToolTip("Minimize")
+        minimize = WindowControlButton("minimize")
         minimize.clicked.connect(window.showMinimized)
-        close = QPushButton("\u00d7")
-        close.setObjectName("closeControl")
-        close.setAccessibleName("Close")
-        close.setToolTip("Close to system tray")
+        close = WindowControlButton("close")
         close.clicked.connect(window.close)
         layout.addWidget(minimize)
         layout.addWidget(close)
 
     def mousePressEvent(self, event: QMouseEvent) -> None:
         if event.button() == Qt.MouseButton.LeftButton:
-            self.drag_offset = event.globalPosition().toPoint() - self.window.frameGeometry().topLeft()
+            handle = self.window.windowHandle()
+            if handle is None or not handle.startSystemMove():
+                self.drag_offset = event.globalPosition().toPoint() - self.window.frameGeometry().topLeft()
             event.accept()
 
     def mouseMoveEvent(self, event: QMouseEvent) -> None:
@@ -99,6 +131,7 @@ class MainWindow(QMainWindow):
         self.owner = owner
         self.setWindowTitle("Time Bank Tracker")
         self.setWindowFlag(Qt.WindowType.FramelessWindowHint)
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         self.setFixedSize(680, 520)
         self.pages = QStackedWidget()
         self.login_page = self._login()
@@ -114,14 +147,29 @@ class MainWindow(QMainWindow):
         root_layout.addWidget(self.pages)
         self.setCentralWidget(root)
 
+    def resizeEvent(self, event: QResizeEvent) -> None:
+        path = QPainterPath()
+        path.addRoundedRect(QRectF(self.rect()), 10, 10)
+        self.setMask(QRegion(path.toFillPolygon().toPolygon()))
+        super().resizeEvent(event)
+
     def _login(self) -> QWidget:
         page = QWidget()
         layout = QVBoxLayout(page)
+        layout.setContentsMargins(88, 48, 88, 58)
+        card = QWidget()
+        card.setObjectName("pageCard")
+        card_layout = QVBoxLayout(card)
+        card_layout.setContentsMargins(40, 32, 40, 32)
+        card_layout.setSpacing(12)
         eyebrow = QLabel("TIME BANK / DESKTOP")
         eyebrow.setObjectName("eyebrow")
+        eyebrow.setAlignment(Qt.AlignmentFlag.AlignCenter)
         title = QLabel("Sign in to continue")
         title.setObjectName("loginTitle")
+        title.setAlignment(Qt.AlignmentFlag.AlignCenter)
         description = QLabel("Connect your Time Bank account before using the timer, shortcuts, or settings.")
+        description.setObjectName("bodyMuted")
         description.setWordWrap(True)
         description.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.login_status = QLabel("Use your browser to sign in securely.")
@@ -132,14 +180,16 @@ class MainWindow(QMainWindow):
         self.login_button.clicked.connect(self.owner.browser_login)
         self.register_button = QPushButton("Create an account")
         self.register_button.clicked.connect(self.owner.open_registration)
-        layout.addWidget(eyebrow)
+        card_layout.addWidget(eyebrow)
+        card_layout.addSpacing(6)
+        card_layout.addWidget(title)
+        card_layout.addWidget(description)
+        card_layout.addSpacing(8)
+        card_layout.addWidget(self.login_button)
+        card_layout.addWidget(self.register_button)
+        card_layout.addWidget(self.login_status)
         layout.addStretch()
-        layout.addWidget(title, alignment=Qt.AlignmentFlag.AlignCenter)
-        layout.addWidget(description, alignment=Qt.AlignmentFlag.AlignCenter)
-        layout.addSpacing(12)
-        layout.addWidget(self.login_button, alignment=Qt.AlignmentFlag.AlignCenter)
-        layout.addWidget(self.register_button, alignment=Qt.AlignmentFlag.AlignCenter)
-        layout.addWidget(self.login_status, alignment=Qt.AlignmentFlag.AlignCenter)
+        layout.addWidget(card)
         layout.addStretch()
         return page
 
@@ -198,7 +248,9 @@ class MainWindow(QMainWindow):
             controls.addWidget(button)
         self.status = QLabel("Loading your Time Bank…")
         self.status.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.status.setStyleSheet("color: #7d8187; font-size: 12px;")
+        self.status.setObjectName("bodyMuted")
+        card_layout.addWidget(eyebrow)
+        card_layout.addStretch()
         card_layout.addWidget(balance_label)
         card_layout.addWidget(self.balance)
         card_layout.addSpacing(4)
@@ -208,19 +260,28 @@ class MainWindow(QMainWindow):
         card_layout.addWidget(divider)
         card_layout.addSpacing(4)
         card_layout.addLayout(controls)
-        layout.addWidget(eyebrow)
-        layout.addWidget(card)
-        layout.addWidget(self.status)
-        layout.addStretch()
+        card_layout.addStretch()
+        card_layout.addWidget(self.status)
+        layout.addWidget(card, 1)
         return page
 
     def _overlay_settings(self) -> QWidget:
         page = QWidget()
         layout = QVBoxLayout(page)
+        layout.setContentsMargins(38, 20, 38, 28)
+        layout.setSpacing(12)
+        title = QLabel("On-top timer")
+        title.setObjectName("pageTitle")
+        card = QWidget()
+        card.setObjectName("pageCard")
+        card_layout = QVBoxLayout(card)
+        card_layout.setContentsMargins(24, 20, 24, 22)
+        card_layout.setSpacing(12)
         self.overlay_enabled = QCheckBox("Show the always-on-top timer")
         self.overlay_enabled.setChecked(self.owner.settings.value("overlay/enabled", True, bool))
         self.overlay_enabled.toggled.connect(self.owner.set_overlay_visible)
         hint = QLabel("Move the timer by holding Ctrl while dragging. Without Ctrl, hovering makes it click-through.")
+        hint.setObjectName("bodyMuted")
         hint.setWordWrap(True)
         opacity = QSlider(Qt.Orientation.Horizontal)
         opacity.setRange(5, 80)
@@ -238,16 +299,20 @@ class MainWindow(QMainWindow):
         play_color = QPushButton(str(self.owner.settings.value("overlay/play_color", "#ff6b62")))
         work_color.clicked.connect(lambda: self._choose_overlay_color("work", work_color))
         play_color.clicked.connect(lambda: self._choose_overlay_color("play", play_color))
-        layout.addWidget(self.overlay_enabled)
-        layout.addWidget(hint)
-        layout.addWidget(QLabel("Hover opacity"))
-        layout.addWidget(opacity)
-        layout.addWidget(QLabel("Timer displays"))
-        layout.addWidget(timer_display)
-        layout.addWidget(QLabel("Work timer color"))
-        layout.addWidget(work_color)
-        layout.addWidget(QLabel("Play timer color"))
-        layout.addWidget(play_color)
+        form = QFormLayout()
+        form.setHorizontalSpacing(18)
+        form.setVerticalSpacing(10)
+        form.setLabelAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
+        form.addRow("Hover opacity", opacity)
+        form.addRow("Timer display", timer_display)
+        form.addRow("Work color", work_color)
+        form.addRow("Play color", play_color)
+        card_layout.addWidget(self.overlay_enabled)
+        card_layout.addWidget(hint)
+        card_layout.addSpacing(4)
+        card_layout.addLayout(form)
+        layout.addWidget(title)
+        layout.addWidget(card)
         layout.addStretch()
         return page
 
@@ -262,19 +327,43 @@ class MainWindow(QMainWindow):
 
     def _settings(self) -> QWidget:
         page = QWidget()
-        layout = QFormLayout(page)
+        layout = QVBoxLayout(page)
+        layout.setContentsMargins(38, 20, 38, 28)
+        layout.setSpacing(12)
+        title = QLabel("Local settings")
+        title.setObjectName("pageTitle")
+        subtitle = QLabel("Connection and keyboard shortcuts for this device.")
+        subtitle.setObjectName("bodyMuted")
+        card = QWidget()
+        card.setObjectName("pageCard")
+        card_layout = QVBoxLayout(card)
+        card_layout.setContentsMargins(24, 22, 24, 22)
+        form = QFormLayout()
+        form.setHorizontalSpacing(18)
+        form.setVerticalSpacing(12)
         self.server = QLineEdit(self.owner.api.server_url)
         self.work_shortcut = QLineEdit(str(self.owner.settings.value("hotkeys/work", "Ctrl+Alt+W")))
         self.play_shortcut = QLineEdit(str(self.owner.settings.value("hotkeys/play", "Ctrl+Alt+P")))
         save = QPushButton("Save local settings")
+        save.setObjectName("primary")
         save.clicked.connect(self._save_settings)
         logout = QPushButton("Log out of this device")
+        logout.setObjectName("dangerButton")
         logout.clicked.connect(self.owner.logout)
-        layout.addRow("Server URL", self.server)
-        layout.addRow("Work shortcut", self.work_shortcut)
-        layout.addRow("Play shortcut", self.play_shortcut)
-        layout.addRow(save)
-        layout.addRow(logout)
+        form.addRow("Server URL", self.server)
+        form.addRow("Work shortcut", self.work_shortcut)
+        form.addRow("Play shortcut", self.play_shortcut)
+        actions = QHBoxLayout()
+        actions.setSpacing(10)
+        actions.addWidget(save)
+        actions.addWidget(logout)
+        card_layout.addLayout(form)
+        card_layout.addSpacing(8)
+        card_layout.addLayout(actions)
+        layout.addWidget(title)
+        layout.addWidget(subtitle)
+        layout.addWidget(card)
+        layout.addStretch()
         return page
 
     def _save_settings(self) -> None:
