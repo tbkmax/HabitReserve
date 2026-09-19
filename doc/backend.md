@@ -50,6 +50,9 @@ API responses use JSON. API errors have this shape:
 {"error":"message"}
 ```
 
+Registration requires a unique 2–40 character username in addition to the
+email and password fields. The username becomes the initial profile name.
+
 Web pages return HTML and `/health` returns plain text. See
 [`responses.md`](responses.md) for the complete response rule.
 

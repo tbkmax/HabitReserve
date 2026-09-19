@@ -196,7 +196,7 @@ type DirectMessageReadReceipt struct {
 }
 
 type Store interface {
-	Create(ctx context.Context, email, passwordHash string, initial TimeBankInitial) (User, error)
+	Create(ctx context.Context, email, username, passwordHash string, initial TimeBankInitial) (User, error)
 	ByEmail(ctx context.Context, email string) (User, error)
 	ByID(ctx context.Context, id int64) (User, error)
 	RecordActivity(ctx context.Context, id int64) error

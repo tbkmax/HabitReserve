@@ -36,6 +36,7 @@ func NewAuthHandler(users user.Store, tokens *appauth.TokenManager) *AuthHandler
 
 type credentials struct {
 	Email                string `json:"email"`
+	Username             string `json:"username"`
 	Password             string `json:"password"`
 	PasswordConfirmation string `json:"password_confirmation"`
 	TimeBank             *struct {
@@ -61,7 +62,12 @@ func (h *AuthHandler) Register(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	input.Email = strings.ToLower(strings.TrimSpace(input.Email))
+	input.Username = strings.TrimSpace(input.Username)
 	if err := validateEmail(input.Email); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if err := validateUsername(input.Username); err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
@@ -91,9 +97,13 @@ func (h *AuthHandler) Register(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "could not register user")
 		return
 	}
-	created, err := h.users.Create(r.Context(), input.Email, hash, initial)
+	created, err := h.users.Create(r.Context(), input.Email, input.Username, hash, initial)
 	if errors.Is(err, user.ErrEmailExists) {
 		writeError(w, http.StatusConflict, "email already exists")
+		return
+	}
+	if errors.Is(err, user.ErrDisplayNameExists) {
+		writeError(w, http.StatusConflict, "username is already in use")
 		return
 	}
 	if err != nil {
@@ -583,6 +593,14 @@ func validatePassword(value string) error {
 	return nil
 }
 
+func validateUsername(value string) error {
+	length := utf8.RuneCountInString(value)
+	if length < 2 || length > 40 {
+		return errors.New("username must be between 2 and 40 characters")
+	}
+	return nil
+}
+
 func validateInitialTimeBank(value user.TimeBankInitial) error {
 	const maximumSeconds = int64(10 * 365 * 24 * 60 * 60)
 	if value.BalanceSeconds < -maximumSeconds || value.BalanceSeconds > maximumSeconds {
@@ -618,8 +636,7 @@ func validateInitialTimeBank(value user.TimeBankInitial) error {
 }
 
 func validateSettings(displayName, bio, countryCode, accentColor, bannerPreset string, visibility user.Visibility) error {
-	nameLength := utf8.RuneCountInString(displayName)
-	if nameLength < 2 || nameLength > 40 {
+	if err := validateUsername(displayName); err != nil {
 		return errors.New("display name must be between 2 and 40 characters")
 	}
 	if utf8.RuneCountInString(bio) > 280 {

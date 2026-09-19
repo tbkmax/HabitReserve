@@ -41,7 +41,7 @@ func newMemoryUsers() *memoryUsers {
 	return &memoryUsers{nextID: 1, byID: make(map[int64]user.User), profiles: make(map[int64]user.Profile), timeBanks: make(map[int64]user.TimeBankState), lastSeen: make(map[int64]time.Time), presences: make(map[int64]map[string]time.Time), friendships: make(map[[2]int64]memoryFriendship), desktopSessions: make(map[string]user.DesktopSession)}
 }
 
-func (m *memoryUsers) Create(_ context.Context, email, passwordHash string, initial user.TimeBankInitial) (user.User, error) {
+func (m *memoryUsers) Create(_ context.Context, email, username, passwordHash string, initial user.TimeBankInitial) (user.User, error) {
 	for _, existing := range m.byID {
 		if existing.Email == email {
 			return user.User{}, user.ErrEmailExists
@@ -49,8 +49,13 @@ func (m *memoryUsers) Create(_ context.Context, email, passwordHash string, init
 	}
 	created := user.User{ID: m.nextID, Email: email, PasswordHash: passwordHash, CreatedAt: time.Unix(1_000, 0).UTC()}
 	m.byID[created.ID] = created
+	for _, profile := range m.profiles {
+		if strings.EqualFold(profile.DisplayName, username) {
+			return user.User{}, user.ErrDisplayNameExists
+		}
+	}
 	m.profiles[created.ID] = user.Profile{
-		UserID: created.ID, DisplayName: "Person", AccentColor: "#a0c3ec",
+		UserID: created.ID, DisplayName: username, AccentColor: "#a0c3ec",
 		BannerPreset: "midnight", Visibility: user.VisibilityPublic, AllowFriendRequests: true, JoinedAt: created.CreatedAt, UpdatedAt: created.CreatedAt,
 	}
 	m.timeBanks[created.ID] = user.TimeBankState{BalanceSeconds: initial.BalanceSeconds, Mode: initial.Mode,
@@ -525,6 +530,18 @@ func authMuxWithHandler() (*http.ServeMux, *handler.AuthHandler) {
 
 func requestJSON(t *testing.T, mux http.Handler, method, path string, body any, token string) *httptest.ResponseRecorder {
 	t.Helper()
+	if path == "/api/register" {
+		if values, ok := body.(map[string]string); ok {
+			if _, exists := values["username"]; !exists {
+				copy := make(map[string]string, len(values)+1)
+				for key, value := range values {
+					copy[key] = value
+				}
+				copy["username"] = strings.SplitN(copy["email"], "@", 2)[0]
+				body = copy
+			}
+		}
+	}
 	data, err := json.Marshal(body)
 	if err != nil {
 		t.Fatal(err)
@@ -555,7 +572,7 @@ func (r *streamRecorder) Flush() {
 func TestRegisterLoginAndMe(t *testing.T) {
 	mux := authMux()
 	registration := map[string]string{
-		"email": "Person@Example.com", "password": "correct horse", "password_confirmation": "correct horse",
+		"username": "Person", "email": "Person@Example.com", "password": "correct horse", "password_confirmation": "correct horse",
 	}
 	response := requestJSON(t, mux, http.MethodPost, "/api/register", registration, "")
 	if response.Code != http.StatusCreated {
@@ -671,7 +688,7 @@ func TestLoginAndPresenceRecordActivity(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	created, _ := users.Create(context.Background(), "present@example.com", hash, user.TimeBankInitial{Mode: "idle"})
+	created, _ := users.Create(context.Background(), "present@example.com", "Present", hash, user.TimeBankInitial{Mode: "idle"})
 	users.lastSeen[created.ID] = time.Now().Add(-24 * time.Hour)
 	tokens := auth.NewTokenManager("unit-test-secret", time.Hour)
 	mux := handler.NewMux(handler.NewAuthHandler(users, tokens))
@@ -748,7 +765,7 @@ func TestAccountEmailPasswordAndFriendPermissionSettings(t *testing.T) {
 
 func TestAccountDeletionRequiresExactUsername(t *testing.T) {
 	mux := authMux()
-	registration := map[string]string{"email": "delete-me@example.com", "password": "correct horse", "password_confirmation": "correct horse"}
+	registration := map[string]string{"username": "Person", "email": "delete-me@example.com", "password": "correct horse", "password_confirmation": "correct horse"}
 	if response := requestJSON(t, mux, http.MethodPost, "/api/register", registration, ""); response.Code != http.StatusCreated {
 		t.Fatalf("register status=%d body=%s", response.Code, response.Body.String())
 	}
@@ -804,7 +821,7 @@ func TestAccountEndpointAdvertisesSupportedMethods(t *testing.T) {
 
 func TestLeaderboardIsPublicAndPaged(t *testing.T) {
 	mux := authMux()
-	requestJSON(t, mux, http.MethodPost, "/api/register", map[string]string{"email": "ranked@example.com", "password": "correct horse", "password_confirmation": "correct horse"}, "")
+	requestJSON(t, mux, http.MethodPost, "/api/register", map[string]string{"username": "Person", "email": "ranked@example.com", "password": "correct horse", "password_confirmation": "correct horse"}, "")
 	request := httptest.NewRequest(http.MethodGet, "/api/leaderboard?metric=total&page=1", nil)
 	response := httptest.NewRecorder()
 	mux.ServeHTTP(response, request)
@@ -827,8 +844,8 @@ func TestLeaderboardIsPublicAndPaged(t *testing.T) {
 
 func TestFriendRequestAcceptAndDelete(t *testing.T) {
 	users := newMemoryUsers()
-	first, _ := users.Create(context.Background(), "first@example.com", "hash", user.TimeBankInitial{Mode: "idle"})
-	second, _ := users.Create(context.Background(), "second@example.com", "hash", user.TimeBankInitial{Mode: "idle"})
+	first, _ := users.Create(context.Background(), "first@example.com", "First", "hash", user.TimeBankInitial{Mode: "idle"})
+	second, _ := users.Create(context.Background(), "second@example.com", "Second", "hash", user.TimeBankInitial{Mode: "idle"})
 	tokens := auth.NewTokenManager("unit-test-secret", time.Hour)
 	firstToken, _ := tokens.Create(first.ID)
 	secondToken, _ := tokens.Create(second.ID)
@@ -863,8 +880,8 @@ func TestFriendRequestAcceptAndDelete(t *testing.T) {
 
 func TestFriendsReportRecentAndCappedPresence(t *testing.T) {
 	users := newMemoryUsers()
-	viewer, _ := users.Create(context.Background(), "viewer@example.com", "hash", user.TimeBankInitial{Mode: "idle"})
-	friend, _ := users.Create(context.Background(), "friend@example.com", "hash", user.TimeBankInitial{Mode: "idle"})
+	viewer, _ := users.Create(context.Background(), "viewer@example.com", "Viewer", "hash", user.TimeBankInitial{Mode: "idle"})
+	friend, _ := users.Create(context.Background(), "friend@example.com", "Friend", "hash", user.TimeBankInitial{Mode: "idle"})
 	users.friendships[memoryPair(viewer.ID, friend.ID)] = memoryFriendship{requestedBy: viewer.ID, accepted: true}
 	tokens := auth.NewTokenManager("unit-test-secret", time.Hour)
 	token, _ := tokens.Create(viewer.ID)
@@ -887,8 +904,8 @@ func TestFriendsReportRecentAndCappedPresence(t *testing.T) {
 
 func TestFriendsOnlyProfileRequiresAcceptedFriend(t *testing.T) {
 	users := newMemoryUsers()
-	viewer, _ := users.Create(context.Background(), "viewer@example.com", "hash", user.TimeBankInitial{Mode: "idle"})
-	owner, _ := users.Create(context.Background(), "owner@example.com", "hash", user.TimeBankInitial{Mode: "idle"})
+	viewer, _ := users.Create(context.Background(), "viewer@example.com", "Viewer", "hash", user.TimeBankInitial{Mode: "idle"})
+	owner, _ := users.Create(context.Background(), "owner@example.com", "Owner", "hash", user.TimeBankInitial{Mode: "idle"})
 	profile := users.profiles[owner.ID]
 	profile.Visibility = user.VisibilityFriendsOnly
 	users.profiles[owner.ID] = profile
@@ -918,7 +935,7 @@ func TestFriendsOnlyProfileRequiresAcceptedFriend(t *testing.T) {
 func TestRegistrationImportsLocalTimeBankAndActionsRequireAuthentication(t *testing.T) {
 	mux := authMux()
 	registration := map[string]any{
-		"email": "timer@example.com", "password": "correct horse", "password_confirmation": "correct horse",
+		"username": "Timer", "email": "timer@example.com", "password": "correct horse", "password_confirmation": "correct horse",
 		"time_bank": map[string]any{
 			"balance_seconds": 125, "mode": "idle", "activity_mode": "working", "activity_elapsed_seconds": 300,
 		},
@@ -1025,6 +1042,10 @@ func TestTimeBankEventStreamClosesDuringShutdown(t *testing.T) {
 
 func TestRegisterValidationAndDuplicateEmail(t *testing.T) {
 	mux := authMux()
+	missingUsername := map[string]string{"email": "missing-username@example.com", "password": "long-enough", "password_confirmation": "long-enough"}
+	if response := requestJSON(t, mux, http.MethodPost, "/api/register?strict=1", missingUsername, ""); response.Code != http.StatusBadRequest {
+		t.Fatalf("missing username status = %d, want 400; body=%s", response.Code, response.Body.String())
+	}
 	tests := []struct {
 		name string
 		body map[string]string
@@ -1042,12 +1063,16 @@ func TestRegisterValidationAndDuplicateEmail(t *testing.T) {
 		})
 	}
 
-	valid := map[string]string{"email": "duplicate@example.com", "password": "long-enough", "password_confirmation": "long-enough"}
+	valid := map[string]string{"username": "Person", "email": "duplicate@example.com", "password": "long-enough", "password_confirmation": "long-enough"}
 	if response := requestJSON(t, mux, http.MethodPost, "/api/register", valid, ""); response.Code != http.StatusCreated {
 		t.Fatalf("first register status = %d, want 201", response.Code)
 	}
 	if response := requestJSON(t, mux, http.MethodPost, "/api/register", valid, ""); response.Code != http.StatusConflict {
 		t.Fatalf("duplicate register status = %d, want 409; body=%s", response.Code, response.Body.String())
+	}
+	duplicateUsername := map[string]string{"username": "Person", "email": "another@example.com", "password": "long-enough", "password_confirmation": "long-enough"}
+	if response := requestJSON(t, mux, http.MethodPost, "/api/register", duplicateUsername, ""); response.Code != http.StatusConflict {
+		t.Fatalf("duplicate username status = %d, want 409; body=%s", response.Code, response.Body.String())
 	}
 }
 
@@ -1172,7 +1197,7 @@ func TestDirectMessagesRespectRecipientVisibilityAndTrackReads(t *testing.T) {
 
 func TestSystemAnnouncementsHaveDedicatedReadOnlyFeed(t *testing.T) {
 	users := newMemoryUsers()
-	account, err := users.Create(context.Background(), "reader@example.com", "hash", user.TimeBankInitial{Mode: "idle"})
+	account, err := users.Create(context.Background(), "reader@example.com", "Reader", "hash", user.TimeBankInitial{Mode: "idle"})
 	if err != nil {
 		t.Fatal(err)
 	}

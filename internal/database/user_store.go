@@ -99,7 +99,7 @@ func (s *UserStore) endPresence(ctx context.Context, id int64, query string, arg
 	return nil
 }
 
-func (s *UserStore) Create(ctx context.Context, email, passwordHash string, initial user.TimeBankInitial) (user.User, error) {
+func (s *UserStore) Create(ctx context.Context, email, username, passwordHash string, initial user.TimeBankInitial) (user.User, error) {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return user.User{}, fmt.Errorf("begin create user: %w", err)
@@ -119,11 +119,10 @@ func (s *UserStore) Create(ctx context.Context, email, passwordHash string, init
 	if err != nil {
 		return user.User{}, fmt.Errorf("create user: %w", err)
 	}
-	displayName := strings.SplitN(email, "@", 2)[0]
-	if characters := []rune(displayName); len(characters) > 40 {
-		displayName = string(characters[:40])
-	}
-	if _, err := tx.Exec(ctx, `INSERT INTO user_settings (user_id, display_name) VALUES ($1, $2)`, value.ID, displayName); err != nil {
+	if _, err := tx.Exec(ctx, `INSERT INTO user_settings (user_id, display_name) VALUES ($1, $2)`, value.ID, username); err != nil {
+		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
+			return user.User{}, user.ErrDisplayNameExists
+		}
 		return user.User{}, fmt.Errorf("create user settings: %w", err)
 	}
 	if _, err := tx.Exec(ctx, `INSERT INTO time_bank_states

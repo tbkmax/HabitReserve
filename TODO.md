@@ -24,9 +24,9 @@
 - [ ] write a extremely simple and backend server relate documentation that require to now into doc folder relate to this task
 
 #### 6.8 ask for username
-- [ ] make register also require to set a username, not like current one which take the user's name in email
-- [ ] for any design change should follow what in DESIGN.txt
-- [ ] write a extremely simple and backend server relate documentation that require to now into doc folder relate to this task
+- [x] make register also require to set a username, not like current one which take the user's name in email
+- [x] for any design change should follow what in DESIGN.txt
+- [x] write a extremely simple and backend server relate documentation that require to now into doc folder relate to this task
 
 #### 6.10 account auto delete
 - [ ] add account auto delete for not active for 1 months, and said this in register page
