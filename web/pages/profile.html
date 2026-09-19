@@ -26,7 +26,10 @@
                         <h1 id="profileName"></h1>
                         <p class="profile-meta"><span id="profileCountry"></span><span id="profileJoined"></span></p>
                     </div>
-                    <div class="profile-actions" id="ownerActions" hidden><a class="button" href="/settings">Edit profile</a></div>
+                    <div class="profile-actions" id="profileActions" hidden>
+                        <a class="button" id="ownerActions" href="/settings" hidden>Edit profile</a>
+                        <button class="button" id="friendAction" type="button" hidden></button>
+                    </div>
                 </div>
             </section>
             <section class="profile-ranking" aria-label="Global total-time ranking">

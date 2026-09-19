@@ -524,6 +524,14 @@ func (h *AuthHandler) PublicProfile(w http.ResponseWriter, r *http.Request) {
 	}
 	viewerID, signedIn := h.optionalUserID(r)
 	isOwner := signedIn && viewerID == profile.UserID
+	isFriend := false
+	if signedIn && !isOwner {
+		isFriend, err = h.users.AreFriends(r.Context(), viewerID, profile.UserID)
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "could not check friendship")
+			return
+		}
+	}
 	if !isOwner && profile.Visibility != user.VisibilityPublic {
 		allowed := false
 		if profile.Visibility == user.VisibilityFriendsOnly && signedIn {
@@ -548,7 +556,10 @@ func (h *AuthHandler) PublicProfile(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "could not load ranking")
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"profile": profile, "stats": stats, "ranking": ranking, "is_owner": isOwner})
+	writeJSON(w, http.StatusOK, map[string]any{
+		"profile": profile, "stats": stats, "ranking": ranking, "is_owner": isOwner,
+		"is_friend": isFriend, "can_request_friend": signedIn && !isOwner && !isFriend && profile.AllowFriendRequests,
+	})
 }
 
 func (h *AuthHandler) optionalUserID(r *http.Request) (int64, bool) {

@@ -16,13 +16,13 @@
                 }
                 throw new Error(result.error || 'Profile could not be loaded.');
             }
-            render(result.profile, result.stats || {}, result.ranking || {}, ownPage || result.is_owner);
+            render(result.profile, result.stats || {}, result.ranking || {}, ownPage || result.is_owner, result);
         } catch (error) {
             showError('Profile unavailable', error.message);
         }
     }
 
-    function render(profile, stats, ranking, isOwner) {
+    function render(profile, stats, ranking, isOwner, relationship) {
         document.title = `${profile.display_name} · Time Bank`;
         document.documentElement.style.setProperty('--profile-accent', profile.accent_color);
         document.getElementById('profileCover').dataset.banner = profile.banner_preset;
@@ -32,7 +32,34 @@
         document.getElementById('profileJoined').textContent = `Joined ${new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric' }).format(new Date(profile.joined_at))}`;
         document.getElementById('profileCountry').textContent = profile.country_code ? profile.country_code : 'Location not set';
         document.getElementById('profileVisibility').textContent = profile.visibility.replace('_', ' ');
-        document.getElementById('ownerActions').hidden = !isOwner;
+		document.getElementById('ownerActions').hidden = !isOwner;
+		const actions = document.getElementById('profileActions');
+		const friendAction = document.getElementById('friendAction');
+		const profileID = String(profile.user_id);
+		const showFriendAction = !isOwner && (relationship.can_request_friend || relationship.is_friend);
+		actions.hidden = !isOwner && !showFriendAction;
+		friendAction.hidden = !showFriendAction;
+		friendAction.textContent = relationship.is_friend ? 'Remove friend' : 'Add friend';
+		friendAction.classList.toggle('danger', relationship.is_friend);
+		friendAction.onclick = async () => {
+			friendAction.disabled = true;
+			try {
+				const response = await window.TimeBankAuth.api(`/api/friends/${profileID}`, { method: relationship.is_friend ? 'DELETE' : 'POST' });
+				const result = response.status === 204 ? {} : await response.json();
+				if (!response.ok) throw new Error(result.error || 'Friend action failed.');
+				if (relationship.is_friend) {
+					relationship.is_friend = false;
+					friendAction.textContent = 'Add friend';
+					friendAction.classList.remove('danger');
+				} else {
+					friendAction.textContent = 'Request sent';
+				}
+			} catch (error) {
+				friendAction.textContent = error.message;
+			} finally {
+				friendAction.disabled = false;
+			}
+		};
 		document.getElementById('profileWork').textContent = formatDuration(stats.work_seconds);
 		document.getElementById('profilePlay').textContent = formatDuration(stats.play_seconds);
 		document.getElementById('profileSessions').textContent = Number(stats.session_count || 0).toLocaleString();

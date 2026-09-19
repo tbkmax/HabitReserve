@@ -930,6 +930,9 @@ func TestFriendsOnlyProfileRequiresAcceptedFriend(t *testing.T) {
 	if response.Code != http.StatusOK {
 		t.Fatalf("friend status=%d body=%s", response.Code, response.Body.String())
 	}
+	if !bytes.Contains(response.Body.Bytes(), []byte(`"is_friend":true`)) || !bytes.Contains(response.Body.Bytes(), []byte(`"can_request_friend":false`)) {
+		t.Fatalf("friend profile did not report relationship state: %s", response.Body.String())
+	}
 }
 
 func TestRegistrationImportsLocalTimeBankAndActionsRequireAuthentication(t *testing.T) {

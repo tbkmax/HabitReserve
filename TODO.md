@@ -36,8 +36,9 @@
 - [x] write a simple backend/server document in `doc/account_auto_delete.md`
 
 #### 6.14 for users profile page that is not friends create a add friends button  
-- [ ] for users profile page that is not friends create a add friends button  
-- [ ] for the user profile that is already friends, that same button should be change to remove friends button
+- [x] for users profile page that is not friends create a add friends button
+- [x] for the user profile that is already friends, that same button should be change to remove friends button
+- [x] write or update a extremely simple and backend server relate documentation that require to now into doc folder relate to this task
 
 #### 6.15 Forgot password feature
 - [ ] add forgot password page in login
@@ -175,8 +176,13 @@
 - [ ] add in system that user can allow auto update or not (and a button for user to manual check update, if there is newer ask user if they want to update or not)
 
 #### 9.4 Icon
+- [ ] review both desktop app and web app's UI and the where icon should be put
 - [ ] List out all the size of icon need, and in production place where should I put the ico file at, and is that only one or need different resolution?
 - [ ] this is for Time Bank Tracker program but also for browser to user, for windows also consider about the resolution issues that windows change size will make the icon blurs' one
+- [ ] is there any workflow and tools usually use in this case also mention it
+- [ ] check the icon files is place correctly
+- [ ] make sure web use these icon correctly
+- [ ] make sure desktop app use these icon correctly
 
 #### 9.5 Create a windows installer for Time Bank Tracker
 - [ ] it should write in .ps1 or other type of scripts and pu into scripts

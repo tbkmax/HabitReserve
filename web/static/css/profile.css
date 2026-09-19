@@ -94,6 +94,7 @@
 .profile-empty h1 { margin: 12px 0; font-size: 40px; font-weight: 400; }
 .profile-empty p { max-width: 480px; color: var(--body); }
 .profile-actions { display: flex; gap: 8px; }
+.profile-actions .danger { color: #ff9a82; border-color: rgba(255,122,23,.45); }
 
 @media (max-width: 720px) {
     .profile-shell { padding-top: 112px; }
