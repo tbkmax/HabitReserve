@@ -69,6 +69,7 @@
       status.hidden = true;
       for (const user of data.users) {
         const row = document.createElement('tr');
+        const id = document.createElement('td'); id.className = 'user-id'; id.textContent = `#${user.id}`;
         const identity = document.createElement('td');
         const block = document.createElement('div'); block.className = 'user-identity';
         const avatar = document.createElement('span'); avatar.className = 'table-avatar'; avatar.textContent = user.username.slice(0, 1).toUpperCase();
@@ -79,7 +80,7 @@
         const work = document.createElement('td'); work.textContent = formatDuration(user.work_seconds);
         const play = document.createElement('td'); play.textContent = formatDuration(user.play_seconds);
         const actions = document.createElement('td'); const button = document.createElement('button'); button.className = 'row-action'; button.type = 'button'; button.textContent = 'Review'; button.disabled = user.is_demo || document.body.dataset.canDeleteUsers !== 'true'; button.addEventListener('click', () => openDelete(user, button)); actions.append(button);
-        row.append(identity, created, activity, state, work, play, actions); rows.append(row);
+        row.append(id, identity, created, activity, state, work, play, actions); rows.append(row);
       }
     } catch (error) { status.hidden = false; status.textContent = `${error.message} Use Search to retry.`; }
   }
