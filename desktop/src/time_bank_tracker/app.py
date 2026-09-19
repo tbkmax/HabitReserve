@@ -13,7 +13,7 @@ from PySide6.QtGui import (
 from PySide6.QtWidgets import (
     QApplication, QCheckBox, QColorDialog, QComboBox, QFormLayout, QFrame, QHBoxLayout,
     QLabel, QLineEdit, QMainWindow, QMessageBox, QPushButton, QSlider, QSystemTrayIcon,
-    QTabWidget, QVBoxLayout, QWidget, QMenu, QStackedWidget, QStyle,
+    QTabWidget, QVBoxLayout, QWidget, QMenu, QStackedWidget,
 )
 
 from .api import APIError, TimeBankAPI, TokenPair
@@ -130,6 +130,7 @@ class MainWindow(QMainWindow):
         super().__init__()
         self.owner = owner
         self.setWindowTitle("Time Bank Tracker")
+        self.setWindowIcon(self.owner.application.windowIcon())
         self.setWindowFlag(Qt.WindowType.FramelessWindowHint)
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         self.setFixedSize(680, 520)
@@ -556,7 +557,7 @@ class TimeBankApplication:
         self.overlay.set_state(self.state)
 
     def _create_tray(self) -> None:
-        self.tray = QSystemTrayIcon(self.application.style().standardIcon(QStyle.StandardPixmap.SP_ComputerIcon))
+        self.tray = QSystemTrayIcon(self.application.windowIcon())
         menu = QMenu()
         show = QAction("Open Time Bank Tracker", menu)
         show.triggered.connect(self.window.show)

@@ -7,6 +7,7 @@ a = Analysis(
     ["src/time_bank_tracker/__main__.py"],
     pathex=["src"],
     hiddenimports=hiddenimports,
+    datas=[("assets/icons/time-bank-tracker.svg", "assets/icons")],
 )
 pyz = PYZ(a.pure)
 exe = EXE(
@@ -18,5 +19,6 @@ exe = EXE(
     name="TimeBankTracker",
     console=False,
     onefile=True,
+    icon="assets/icons/time-bank-tracker.ico",
     target_arch="x86_64",
 )

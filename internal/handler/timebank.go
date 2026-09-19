@@ -104,6 +104,7 @@ func servePage(w http.ResponseWriter, r *http.Request, name, active string) {
 		return
 	}
 	content := strings.Replace(pageText, "<!-- APP_NAVIGATION -->", appNavigation(active), 1)
+	content = strings.Replace(content, "</head>", `<link rel="icon" href="/static/icons/time-bank.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/static/icons/time-bank-192.png"><link rel="manifest" href="/static/icons/site.webmanifest"></head>`, 1)
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	_, _ = w.Write([]byte(content))
 }

@@ -176,13 +176,14 @@
 - [ ] add in system that user can allow auto update or not (and a button for user to manual check update, if there is newer ask user if they want to update or not)
 
 #### 9.4 Icon
-- [ ] review both desktop app and web app's UI and the where icon should be put
-- [ ] List out all the size of icon need, and in production place where should I put the ico file at, and is that only one or need different resolution?
-- [ ] this is for Time Bank Tracker program but also for browser to user, for windows also consider about the resolution issues that windows change size will make the icon blurs' one
-- [ ] is there any workflow and tools usually use in this case also mention it
-- [ ] check the icon files is place correctly
-- [ ] make sure web use these icon correctly
-- [ ] make sure desktop app use these icon correctly
+- [x] review both desktop app and web app's UI and the where icon should be put, should be consider in production level
+- [x] List out all the size of icon need, and in production place where should I put the ico file at, and is that only one or need different resolution?
+- [x] this is for Time Bank Tracker program but also for browser to user, for windows also consider about the resolution issues that windows change size will make the icon blurs' one
+- [x] is there any workflow and tools usually use in this case also mention it
+- [x] write this requirements into icon.md into doc
+- [x] check the icon files is place correctly
+- [x] make sure web use these icon correctly
+- [x] make sure desktop app use these icon correctly
 
 #### 9.5 Create a windows installer for Time Bank Tracker
 - [ ] it should write in .ps1 or other type of scripts and pu into scripts

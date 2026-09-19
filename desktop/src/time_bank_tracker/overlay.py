@@ -3,9 +3,10 @@ from __future__ import annotations
 import ctypes
 
 from PySide6.QtCore import QPoint, QSettings, Qt, QTimer, Signal
-from PySide6.QtGui import QCursor, QMouseEvent
+from PySide6.QtGui import QCursor, QIcon, QMouseEvent
 from PySide6.QtWidgets import QApplication, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
 
+from .assets import asset_path
 from .models import TimeBankState, format_duration
 
 GWL_EXSTYLE = -20
@@ -23,6 +24,7 @@ class TimerOverlay(QWidget):
         self.drag_offset: QPoint | None = None
         self.click_through = False
         self.setWindowTitle("Time Bank Timer")
+        self.setWindowIcon(QIcon(str(asset_path("time-bank-tracker.svg"))))
         self.setWindowFlags(Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowStaysOnTopHint | Qt.WindowType.Tool)
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         self.setObjectName("overlayRoot")

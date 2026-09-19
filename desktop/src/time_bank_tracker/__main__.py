@@ -8,14 +8,17 @@ if __name__ == "__main__" and not __package__:
         sys.path.insert(0, parent_dir)
 
 from PySide6.QtWidgets import QApplication
+from PySide6.QtGui import QIcon
 
 from time_bank_tracker.app import TimeBankApplication
+from time_bank_tracker.assets import asset_path
 
 
 def main() -> int:
     application = QApplication(sys.argv)
     application.setApplicationName("Time Bank Tracker")
     application.setOrganizationName("Time Bank")
+    application.setWindowIcon(QIcon(str(asset_path("time-bank-tracker.svg"))))
     application.setQuitOnLastWindowClosed(False)
     tracker = TimeBankApplication(application)
     tracker.start()
