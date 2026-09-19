@@ -142,6 +142,13 @@
       });
     } catch(error) { list.textContent=error.message; }
   }
+  async function loadCleanupPolicy() {
+    const form=document.getElementById('cleanupPolicyForm'); if(!form)return;
+    try { const policy=await jsonFetch('/api/account-cleanup/policy'); document.getElementById('cleanupEnabled').checked=policy.enabled; document.getElementById('cleanupDays').value=policy.inactivity_days; const preview=await jsonFetch('/api/account-cleanup/preview'); document.getElementById('cleanupPreview').textContent=`${preview.eligible} account${preview.eligible===1?'':'s'} currently meet the inactivity threshold.`; const data=await jsonFetch('/api/account-cleanup/whitelist'); const list=document.getElementById('whitelistList'); list.replaceChildren(); document.getElementById('whitelistStatus').hidden=!!data.entries.length; data.entries.forEach(item=>{const row=document.createElement('article');row.className='announcement-item';row.textContent=`${item.username} · ${item.reason}${item.protected?' · Protected demo':''}`;list.append(row);});
+      form.addEventListener('submit',async event=>{event.preventDefault();const status=document.getElementById('cleanupPolicyStatus');try{await jsonFetch('/api/account-cleanup/policy',{method:'PUT',body:JSON.stringify({enabled:document.getElementById('cleanupEnabled').checked,inactivity_days:Number(document.getElementById('cleanupDays').value)})});status.className='form-status success';status.textContent='Policy saved.';}catch(error){status.textContent=error.message;}});
+      if(document.body.dataset.canDeleteUsers!=='true'){form.querySelectorAll('input,button').forEach(control=>control.disabled=true);document.getElementById('cleanupPolicyStatus').textContent='Your role has read-only policy access.';}
+    } catch(error){document.getElementById('cleanupPolicyStatus').textContent=error.message;}
+  }
   announcementBody.addEventListener('input',updateAnnouncementEditor); announcementDelivery.addEventListener('change',updateAnnouncementEditor);
   document.getElementById('refreshAnnouncements').addEventListener('click',loadAnnouncements);
   announcementForm.addEventListener('submit',async event=>{
@@ -175,5 +182,5 @@
     if (event.key === 'Tab') { const focusable = [...dialog.querySelectorAll('button:not([disabled]),input:not([disabled]),textarea:not([disabled])')].filter(node => !node.closest('[hidden]')); if (!focusable.length) return; const first = focusable[0], last = focusable[focusable.length - 1]; if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); } else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); } }
   });
 
-  loadSession().then(() => { if (view === 'users') loadUsers(); if(view==='announcements'){const allowed=document.body.dataset.canManageAnnouncements==='true';announcementForm.querySelectorAll('textarea,input,select,button').forEach(control=>control.disabled=!allowed);if(!allowed)document.getElementById('announcementStatusMessage').textContent='Your role has read-only announcement access.';loadAnnouncements();updateAnnouncementEditor();} setInterval(updateSessionClock, 30000); }).catch(() => {});
+  loadSession().then(() => { if (view === 'users') loadUsers(); if(view==='policies')loadCleanupPolicy(); if(view==='announcements'){const allowed=document.body.dataset.canManageAnnouncements==='true';announcementForm.querySelectorAll('textarea,input,select,button').forEach(control=>control.disabled=!allowed);if(!allowed)document.getElementById('announcementStatusMessage').textContent='Your role has read-only announcement access.';loadAnnouncements();updateAnnouncementEditor();} setInterval(updateSessionClock, 30000); }).catch(() => {});
 })();

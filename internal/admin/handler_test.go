@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"app/internal/accountcleanup"
 	appauth "app/internal/auth"
 )
 
@@ -20,6 +21,44 @@ type memoryStore struct {
 	deleted       bool
 	audits        []AuditEvent
 	announcements []Announcement
+	policy        accountcleanup.Policy
+	whitelist     []accountcleanup.WhitelistEntry
+}
+
+func (m *memoryStore) AccountPolicy(context.Context) (accountcleanup.Policy, error) {
+	return m.policy, nil
+}
+func (m *memoryStore) UpdateAccountPolicy(_ context.Context, actor Administrator, value accountcleanup.Policy, _ string) error {
+	if !actor.CanDeleteUsers() {
+		return ErrForbidden
+	}
+	m.policy = value
+	return nil
+}
+func (m *memoryStore) Whitelist(context.Context) ([]accountcleanup.WhitelistEntry, error) {
+	return m.whitelist, nil
+}
+func (m *memoryStore) AddWhitelist(_ context.Context, actor Administrator, id int64, reason, _ string) error {
+	if !actor.CanDeleteUsers() {
+		return ErrForbidden
+	}
+	m.whitelist = append(m.whitelist, accountcleanup.WhitelistEntry{UserID: id, Reason: reason})
+	return nil
+}
+func (m *memoryStore) RemoveWhitelist(_ context.Context, actor Administrator, id int64, _ string) error {
+	if !actor.CanDeleteUsers() {
+		return ErrForbidden
+	}
+	for i, v := range m.whitelist {
+		if v.UserID == id {
+			m.whitelist = append(m.whitelist[:i], m.whitelist[i+1:]...)
+			return nil
+		}
+	}
+	return ErrNotFound
+}
+func (m *memoryStore) AccountCleanupPreview(context.Context) (accountcleanup.Report, error) {
+	return accountcleanup.Report{Enabled: m.policy.Enabled, InactivityDays: m.policy.InactivityDays}, nil
 }
 
 func (m *memoryStore) BootstrapAdmin(context.Context, string, string) error { return nil }

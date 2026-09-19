@@ -38,6 +38,30 @@ func RegisterPage(w http.ResponseWriter, r *http.Request) {
 	servePage(w, r, "register.html", "")
 }
 
+func servePageWithReplacements(w http.ResponseWriter, r *http.Request, name, active string, replacements map[string]string) {
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		w.Header().Set("Allow", "GET, HEAD")
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store, max-age=0")
+	w.Header().Set("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; connect-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'")
+	w.Header().Set("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+	w.Header().Set("Referrer-Policy", "strict-origin-when-cross-origin")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	page, err := os.ReadFile(filepath.Join(getWebDir(), "pages", name))
+	if err != nil {
+		http.Error(w, "page not found", http.StatusNotFound)
+		return
+	}
+	content := strings.Replace(string(page), "<!-- APP_NAVIGATION -->", appNavigation(active), 1)
+	for key, value := range replacements {
+		content = strings.ReplaceAll(content, key, value)
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	_, _ = w.Write([]byte(content))
+}
+
 func ProfilePage(w http.ResponseWriter, r *http.Request) {
 	servePage(w, r, "profile.html", "")
 }

@@ -6,7 +6,9 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
 
+	"app/internal/accountcleanup"
 	"app/internal/auth"
 	"app/internal/config"
 	"app/internal/database"
@@ -37,6 +39,8 @@ func main() {
 	users := database.NewUserStore(pool)
 	tokens := auth.NewTokenManager(cfg.JWTSecret, cfg.TokenTTL)
 	authHandler := handler.NewAuthHandler(users, tokens)
+	cleanupCtx, stopCleanup := context.WithCancel(context.Background())
+	accountcleanup.Runner{Store: users, Interval: time.Hour}.Start(cleanupCtx)
 	mux := handler.NewMux(authHandler)
 	wrappedHandler := middleware.Chain(mux, middleware.Logger, middleware.Recover)
 
@@ -50,6 +54,7 @@ func main() {
 
 	// 4. Graceful shutdown
 	slog.Info("Shutting down server...")
+	stopCleanup()
 	authHandler.CloseEventStreams()
 	shutdownCtx, cancelShutdown := context.WithTimeout(context.Background(), cfg.ShutdownTimeout)
 	defer cancelShutdown()

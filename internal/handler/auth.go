@@ -13,6 +13,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"app/internal/accountcleanup"
 	appauth "app/internal/auth"
 	"app/internal/user"
 )
@@ -28,6 +29,18 @@ type AuthHandler struct {
 	rankingEvents  *rankingEventHub
 	dmEvents       *directMessageEventHub
 	desktopAuth    *desktopAuthorizationCodes
+}
+
+func (h *AuthHandler) RegisterPage(w http.ResponseWriter, r *http.Request) {
+	notice := "Accounts inactive for 30 days may be automatically deleted. This period can be changed by an administrator."
+	if reader, ok := h.users.(interface {
+		AccountCleanupPolicy(context.Context) (accountcleanup.Policy, error)
+	}); ok {
+		if policy, err := reader.AccountCleanupPolicy(r.Context()); err == nil && policy.InactivityDays > 60 {
+			notice = "Accounts may be automatically deleted after a period of inactivity set by the administrator."
+		}
+	}
+	servePageWithReplacements(w, r, "register.html", "", map[string]string{"ACCOUNT_RETENTION_NOTICE": notice})
 }
 
 func NewAuthHandler(users user.Store, tokens *appauth.TokenManager) *AuthHandler {

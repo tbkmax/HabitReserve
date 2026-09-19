@@ -29,11 +29,11 @@
 - [x] write a extremely simple and backend server relate documentation that require to now into doc folder relate to this task
 
 #### 6.10 account auto delete
-- [ ] add account auto delete for not active for 1 months, and said this in register page
-- [ ] See what it TODO.md todo 8 and after, letting admin dashboard to change this not active periods
-- [ ] Can create a white list which will not be delete overall, this is also should be possible to edit in admin dashboard
-- [ ] also protect default demo users (in todo 6.2) from automatic deletion (like will add it automatically); system announcements are durable records rather than users and therefore are outside account cleanup (see 6.11)
-- [ ] write a extremely simple and backend server relate documentation that require to now into doc folder relate to this task
+- [x] add account auto delete for not active for 1 months, and mention this in register page (that 1 months can be change in admin dashboard, when admin set to more than 2 months, register page should not mention this) 
+- [x] use the existing activity tracking and separate admin policy surface for the inactivity period
+- [x] create a whitelist which will not be deleted overall, with owner controls in the admin service
+- [x] protect default demo users from automatic deletion; system announcements remain durable records outside account cleanup
+- [x] write a simple backend/server document in `doc/account_auto_delete.md`
 
 #### 6.14 for users profile page that is not friends create a add friends button  
 - [ ] for users profile page that is not friends create a add friends button  
@@ -204,6 +204,7 @@
 #### 9.Fix.3 minor fix
 - [ ] remove Server URL in settings (This should be set based on deploy, do it like what production level do. Still make it possible to do local development, but don't let client can change it)
 - [ ] for the login feature in Time Bank Tracker should not automatically login to the accounts that user login in browser, still ask user to login to the one they want to
+- [ ] in Home page should display user's name
 
 
 #### 10 Add new big feature "Program"

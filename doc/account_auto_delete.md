@@ -1,0 +1,23 @@
+# Automatic account cleanup
+
+The public service records authenticated activity in `users.last_seen_at`. A
+background job checks the database once per hour. Its policy is stored in
+`account_auto_delete_policy`; the default is disabled and the default threshold
+is 30 days. An owner can enable it and choose 30–3,650 days in the private
+admin Policies page.
+
+Every built-in demo account is protected automatically. Owners can also add
+ordinary accounts to `account_auto_delete_whitelist` with a reason. Whitelisted
+accounts are skipped even when they are older than the threshold. Removing an
+entry is an explicit owner action and is audited.
+
+Cleanup runs in one PostgreSQL transaction, re-checks the policy and whitelist,
+deletes only eligible non-demo users, and writes an audit event for each
+deleted account. Re-running the job is safe because deleted rows no longer
+match. The admin preview endpoint reports the current eligible count without
+deleting anything.
+
+The registration page explains the 30-day default. If an administrator raises
+the threshold above two months, it uses a generic message instead of showing
+the exact default period. Infrastructure settings, credentials, and the
+separate admin service remain outside this product policy.

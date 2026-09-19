@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"time"
+
+	"app/internal/accountcleanup"
 )
 
 var (
@@ -106,4 +108,10 @@ type Store interface {
 	PublishAnnouncement(context.Context, Administrator, int64, string) error
 	CancelAnnouncement(context.Context, Administrator, int64, string) error
 	RecordAudit(context.Context, AuditEvent) error
+	AccountPolicy(context.Context) (accountcleanup.Policy, error)
+	UpdateAccountPolicy(context.Context, Administrator, accountcleanup.Policy, string) error
+	Whitelist(context.Context) ([]accountcleanup.WhitelistEntry, error)
+	AddWhitelist(context.Context, Administrator, int64, string, string) error
+	RemoveWhitelist(context.Context, Administrator, int64, string) error
+	AccountCleanupPreview(context.Context) (accountcleanup.Report, error)
 }

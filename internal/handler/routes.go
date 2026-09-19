@@ -10,7 +10,9 @@ func NewMux(authHandlers ...*AuthHandler) *http.ServeMux {
 	mux.HandleFunc("/charts", Charts)
 	mux.HandleFunc("/health", Health)
 	mux.HandleFunc("/login", LoginPage)
-	mux.HandleFunc("/register", RegisterPage)
+	if len(authHandlers) == 0 || authHandlers[0] == nil {
+		mux.HandleFunc("/register", RegisterPage)
+	}
 	mux.HandleFunc("/me", ProfilePage)
 	mux.HandleFunc("/profile/", ProfilePage)
 	mux.HandleFunc("/settings", SettingsPage)
@@ -19,6 +21,7 @@ func NewMux(authHandlers ...*AuthHandler) *http.ServeMux {
 	mux.HandleFunc("/leaderboard", LeaderboardPage)
 	if len(authHandlers) > 0 && authHandlers[0] != nil {
 		auth := authHandlers[0]
+		mux.HandleFunc("/register", auth.RegisterPage)
 		mux.HandleFunc("/api/register", auth.Register)
 		mux.HandleFunc("/api/login", auth.Login)
 		mux.HandleFunc("/api/logout", auth.Logout)
