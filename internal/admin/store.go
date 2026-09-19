@@ -216,22 +216,37 @@ func (s *DatabaseStore) DeleteSession(ctx context.Context, tokenHash string) err
 	return nil
 }
 
-func (s *DatabaseStore) Users(ctx context.Context, search string, page, pageSize int) (UserPage, error) {
+func (s *DatabaseStore) Users(ctx context.Context, search string, page, pageSize int, sort, direction string) (UserPage, error) {
 	pattern := "%" + strings.ToLower(strings.TrimSpace(search)) + "%"
+	orderColumn := "u.created_at"
+	switch sort {
+	case "id":
+		orderColumn = "u.id"
+	case "status":
+		orderColumn = "CASE WHEN u.is_demo OR w.user_id IS NOT NULL THEN 0 WHEN NOT p.enabled THEN 1 ELSE 2 END"
+	}
+	orderDirection := "DESC"
+	if direction == "asc" {
+		orderDirection = "ASC"
+	}
 	result := UserPage{Users: make([]UserSummary, 0), Page: page, PageSize: pageSize}
 	if err := s.pool.QueryRow(ctx, `SELECT COUNT(*) FROM users u JOIN user_settings us ON us.user_id=u.id
 		WHERE $1='%%' OR LOWER(u.email) LIKE $1 OR LOWER(us.display_name) LIKE $1`, pattern).Scan(&result.TotalUsers); err != nil {
 		return UserPage{}, fmt.Errorf("count admin users: %w", err)
 	}
-	rows, err := s.pool.Query(ctx, `SELECT u.id,us.display_name,u.email,u.created_at,
-		GREATEST(u.created_at,us.updated_at,COALESCE(activity.last_session,u.created_at),COALESCE(messages.last_message,u.created_at)),
-		'active',u.is_demo,COALESCE(ls.work_seconds,0),COALESCE(ls.play_seconds,0),COALESCE(ls.work_seconds-ls.play_seconds,0)
+	query := `SELECT u.id,us.display_name,u.email,u.created_at,
+		GREATEST(u.created_at,u.last_seen_at,us.updated_at,COALESCE(activity.last_session,u.created_at),COALESCE(messages.last_message,u.created_at)),
+		CASE WHEN u.is_demo OR w.user_id IS NOT NULL THEN 'protected' WHEN NOT p.enabled THEN 'auto_delete_off' ELSE 'active' END,
+		(u.is_demo OR w.user_id IS NOT NULL),COALESCE(ls.work_seconds,0),COALESCE(ls.play_seconds,0),COALESCE(ls.work_seconds-ls.play_seconds,0)
 		FROM users u JOIN user_settings us ON us.user_id=u.id
 		LEFT JOIN leaderboard_stats ls ON ls.user_id=u.id
+		CROSS JOIN account_auto_delete_policy p
+		LEFT JOIN account_auto_delete_whitelist w ON w.user_id=u.id
 		LEFT JOIN LATERAL (SELECT MAX(ended_at) AS last_session FROM time_bank_sessions WHERE user_id=u.id) activity ON TRUE
 		LEFT JOIN LATERAL (SELECT MAX(created_at) AS last_message FROM direct_messages WHERE sender_id=u.id OR recipient_id=u.id) messages ON TRUE
 		WHERE $1='%%' OR LOWER(u.email) LIKE $1 OR LOWER(us.display_name) LIKE $1
-		ORDER BY u.created_at DESC,u.id DESC LIMIT $2 OFFSET $3`, pattern, pageSize, (page-1)*pageSize)
+		ORDER BY ` + orderColumn + ` ` + orderDirection + `,u.id DESC LIMIT $2 OFFSET $3`
+	rows, err := s.pool.Query(ctx, query, pattern, pageSize, (page-1)*pageSize)
 	if err != nil {
 		return UserPage{}, fmt.Errorf("query admin users: %w", err)
 	}

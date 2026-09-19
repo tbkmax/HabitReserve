@@ -376,7 +376,15 @@ func (h *Handler) users(w http.ResponseWriter, r *http.Request) {
 	if pageSize > 100 {
 		pageSize = 100
 	}
-	result, err := h.store.Users(r.Context(), r.URL.Query().Get("search"), page, pageSize)
+	sort := r.URL.Query().Get("sort")
+	if sort != "id" && sort != "created" && sort != "status" {
+		sort = "created"
+	}
+	direction := strings.ToLower(r.URL.Query().Get("direction"))
+	if direction != "asc" && direction != "desc" {
+		direction = "desc"
+	}
+	result, err := h.store.Users(r.Context(), r.URL.Query().Get("search"), page, pageSize, sort, direction)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "could not load users")
 		return

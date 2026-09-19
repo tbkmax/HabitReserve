@@ -7,6 +7,8 @@
   let page = 1;
   let totalPages = 1;
   let search = '';
+  let sortField = 'created';
+  let sortDirection = 'desc';
   let activeTarget = null;
   let dialogTrigger = null;
 
@@ -59,7 +61,7 @@
     status.textContent = 'Loading account records…';
     rows.replaceChildren();
     try {
-      const data = await jsonFetch(`/api/users?page=${page}&page_size=20&search=${encodeURIComponent(search)}`);
+      const data = await jsonFetch(`/api/users?page=${page}&page_size=20&search=${encodeURIComponent(search)}&sort=${sortField}&direction=${sortDirection}`);
       totalPages = Math.max(1, data.total_pages);
       document.getElementById('userCount').textContent = `${data.total_users} account${data.total_users === 1 ? '' : 's'}`;
       document.getElementById('pageLabel').textContent = `Page ${data.page} of ${totalPages}`;
@@ -76,7 +78,7 @@
         const labels = document.createElement('span'); const name = document.createElement('strong'); name.textContent = user.username; const email = document.createElement('small'); email.textContent = user.email; labels.append(name, email); block.append(avatar, labels); identity.append(block);
         const created = document.createElement('td'); created.textContent = formatDate(user.created_at);
         const activity = document.createElement('td'); activity.textContent = formatDate(user.last_activity);
-        const state = document.createElement('td'); const badge = document.createElement('span'); badge.className = `status-badge${user.is_demo ? ' protected' : ''}`; badge.textContent = user.is_demo ? 'Protected demo' : user.status; state.append(badge);
+        const state = document.createElement('td'); const badge = document.createElement('span'); const statusLabels = {active: 'Active', protected: 'Protected', auto_delete_off: 'Auto-delete off'}; badge.className = `status-badge status-${user.status}`; badge.textContent = statusLabels[user.status] || user.status; state.append(badge);
         const work = document.createElement('td'); work.textContent = formatDuration(user.work_seconds);
         const play = document.createElement('td'); play.textContent = formatDuration(user.play_seconds);
         const actions = document.createElement('td'); const button = document.createElement('button'); button.className = 'row-action'; button.type = 'button'; button.textContent = 'Review'; button.disabled = user.is_demo || document.body.dataset.canDeleteUsers !== 'true'; button.addEventListener('click', () => openDelete(user, button)); actions.append(button);
@@ -148,6 +150,7 @@
     try { const policy=await jsonFetch('/api/account-cleanup/policy'); document.getElementById('cleanupEnabled').checked=policy.enabled; document.getElementById('cleanupDays').value=policy.inactivity_days; const preview=await jsonFetch('/api/account-cleanup/preview'); document.getElementById('cleanupPreview').textContent=`${preview.eligible} account${preview.eligible===1?'':'s'} currently meet the inactivity threshold.`; const data=await jsonFetch('/api/account-cleanup/whitelist'); const list=document.getElementById('whitelistList'); list.replaceChildren(); document.getElementById('whitelistStatus').hidden=!!data.entries.length; data.entries.forEach(item=>{const row=document.createElement('article');row.className='announcement-item';row.textContent=`${item.username} · ${item.reason}${item.protected?' · Protected demo':''}`;list.append(row);});
       form.addEventListener('submit',async event=>{event.preventDefault();const status=document.getElementById('cleanupPolicyStatus');try{await jsonFetch('/api/account-cleanup/policy',{method:'PUT',body:JSON.stringify({enabled:document.getElementById('cleanupEnabled').checked,inactivity_days:Number(document.getElementById('cleanupDays').value)})});status.className='form-status success';status.textContent='Policy saved.';}catch(error){status.textContent=error.message;}});
       if(document.body.dataset.canDeleteUsers!=='true'){form.querySelectorAll('input,button').forEach(control=>control.disabled=true);document.getElementById('cleanupPolicyStatus').textContent='Your role has read-only policy access.';}
+      const whitelistForm=document.getElementById('whitelistForm'); if(!whitelistForm.dataset.bound){whitelistForm.addEventListener('submit',async event=>{event.preventDefault();const button=whitelistForm.querySelector('button');const status=document.getElementById('whitelistStatus');button.disabled=true;try{await jsonFetch('/api/account-cleanup/whitelist',{method:'POST',body:JSON.stringify({user_id:Number(document.getElementById('whitelistUserID').value),reason:document.getElementById('whitelistReason').value})});whitelistForm.reset();await loadCleanupPolicy();}catch(error){status.hidden=false;status.textContent=error.message;}finally{button.disabled=document.body.dataset.canDeleteUsers!=='true';}});whitelistForm.dataset.bound='true';}
     } catch(error){document.getElementById('cleanupPolicyStatus').textContent=error.message;}
   }
   announcementBody.addEventListener('input',updateAnnouncementEditor); announcementDelivery.addEventListener('change',updateAnnouncementEditor);
@@ -161,6 +164,7 @@
   document.getElementById('logoutButton').addEventListener('click', async () => { try { await jsonFetch('/api/session', {method: 'DELETE'}); } finally { location.assign('/login'); } });
   document.getElementById('menuButton').addEventListener('click', event => { const open = document.body.classList.toggle('menu-open'); event.currentTarget.setAttribute('aria-expanded', String(open)); });
   document.getElementById('userSearchForm').addEventListener('submit', event => { event.preventDefault(); search = event.currentTarget.search.value.trim(); page = 1; loadUsers(); });
+  document.querySelectorAll('.table-sort').forEach(button => button.addEventListener('click', () => { if (sortField === button.dataset.sort) sortDirection = sortDirection === 'asc' ? 'desc' : 'asc'; else { sortField = button.dataset.sort; sortDirection = button.dataset.sort === 'status' ? 'asc' : 'desc'; } page = 1; loadUsers(); }));
   document.getElementById('previousPage').addEventListener('click', () => { if (page > 1) { page--; loadUsers(); } });
   document.getElementById('nextPage').addEventListener('click', () => { if (page < totalPages) { page++; loadUsers(); } });
   document.getElementById('deleteClose').addEventListener('click', closeDelete);

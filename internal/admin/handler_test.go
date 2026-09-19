@@ -72,9 +72,11 @@ func (m *memoryStore) CreateSession(_ context.Context, _ int64, _ string, csrf s
 	m.session = Session{Administrator: m.administrator, CSRFToken: csrf, ExpiresAt: expires}
 	return nil
 }
-func (m *memoryStore) SessionByToken(context.Context, string) (Session, error)   { return m.session, nil }
-func (m *memoryStore) DeleteSession(context.Context, string) error               { return nil }
-func (m *memoryStore) Users(context.Context, string, int, int) (UserPage, error) { return m.page, nil }
+func (m *memoryStore) SessionByToken(context.Context, string) (Session, error) { return m.session, nil }
+func (m *memoryStore) DeleteSession(context.Context, string) error             { return nil }
+func (m *memoryStore) Users(context.Context, string, int, int, string, string) (UserPage, error) {
+	return m.page, nil
+}
 func (m *memoryStore) DeletionPreview(context.Context, int64) (DeletionPreview, error) {
 	return m.preview, nil
 }

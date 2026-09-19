@@ -100,7 +100,7 @@ type Store interface {
 	CreateSession(context.Context, int64, string, string, time.Time) error
 	SessionByToken(context.Context, string) (Session, error)
 	DeleteSession(context.Context, string) error
-	Users(context.Context, string, int, int) (UserPage, error)
+	Users(context.Context, string, int, int, string, string) (UserPage, error)
 	DeletionPreview(context.Context, int64) (DeletionPreview, error)
 	DeleteUser(context.Context, Administrator, int64, string, string, string) error
 	Announcements(context.Context) ([]Announcement, error)
