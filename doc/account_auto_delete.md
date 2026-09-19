@@ -2,9 +2,9 @@
 
 The public service records authenticated activity in `users.last_seen_at`. A
 background job checks the database once per hour. Its policy is stored in
-`account_auto_delete_policy`; the default is disabled and the default threshold
-is 30 days. An owner can enable it and choose 30–3,650 days in the private
-admin Policies page.
+`account_auto_delete_policy`; automatic deletion is enabled by default and the
+default threshold is 30 days. An owner can disable it or choose 30–3,650 days
+in the private admin Policies page.
 
 Every built-in demo account is protected automatically. Owners can also add
 ordinary accounts to `account_auto_delete_whitelist` with a reason. Whitelisted
@@ -21,3 +21,8 @@ The registration page explains the 30-day default. If an administrator raises
 the threshold above two months, it uses a generic message instead of showing
 the exact default period. Infrastructure settings, credentials, and the
 separate admin service remain outside this product policy.
+
+The admin Users page shows each user ID and supports sorting by ID, creation
+date, and status. The Policies page shows protected accounts and provides a
+Remove button for ordinary whitelist entries; built-in demo accounts cannot be
+removed from protection.
