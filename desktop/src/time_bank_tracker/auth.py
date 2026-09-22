@@ -35,7 +35,12 @@ class BrowserLogin:
                     self.send_response(200)
                     self.send_header("Content-Type", "text/html; charset=utf-8")
                     self.end_headers()
-                    self.wfile.write(b"<h1>Time Bank Tracker is connected.</h1><p>You can close this window.</p>")
+                    self.wfile.write(
+                        b"<!doctype html><title>Time Bank Tracker</title>"
+                        b"<h1>Time Bank Tracker is connected.</h1>"
+                        b"<p>Return to the Time Bank Tracker app. You can close this window.</p>"
+                        b"<script>window.setTimeout(() => window.close(), 800);</script>"
+                    )
                     completed.set()
                 else:
                     self.send_error(400)
@@ -51,7 +56,8 @@ class BrowserLogin:
         })
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
-        webbrowser.open(f"{self.api.server_url}/desktop/authorize?{query}")
+        if not webbrowser.open_new(f"{self.api.server_url}/desktop/authorize?{query}"):
+            raise RuntimeError("Could not open the browser for sign-in")
         completed.wait(timeout)
         server.shutdown()
         server.server_close()
@@ -62,7 +68,7 @@ class BrowserLogin:
 
 def open_registration(api: TimeBankAPI) -> None:
     """Open account creation in the user's normal browser."""
-    webbrowser.open(f"{api.server_url}/register")
+    webbrowser.open_new(f"{api.server_url}/register")
 
 
 def saved_refresh_token() -> str:

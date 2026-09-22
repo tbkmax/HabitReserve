@@ -211,6 +211,9 @@ class MainWindow(QMainWindow):
         self.login_button.setEnabled(True)
         self.register_button.setEnabled(True)
         self.pages.setCurrentWidget(self.application_page)
+        self.showNormal()
+        self.raise_()
+        self.activateWindow()
 
     def _home(self) -> QWidget:
         page = QWidget()
@@ -447,8 +450,6 @@ class TimeBankApplication:
             self.browser_login()
             return
         effective = "stop" if action in {"work", "play"} and self.state.mode == {"work": "working", "play": "playing"}[action] else action
-        if effective == "stop":
-            self._accept_state(self.state.settled())
         self._submit(lambda: self.api.action(effective), "state")
 
     def refresh_state(self) -> None:
@@ -521,7 +522,13 @@ class TimeBankApplication:
             self.window.set_display_name(result)
 
     def _accept_state(self, state: TimeBankState) -> None:
-        if state.version < self.state.version:
+        if state.version < self.state.version or (
+            state.version == self.state.version
+            and state.balance_seconds == self.state.balance_seconds
+            and state.mode == self.state.mode
+            and state.activity_mode == self.state.activity_mode
+            and state.activity_elapsed_seconds == self.state.activity_elapsed_seconds
+        ):
             return
         self.state = state
         self.overlay.set_state(state)

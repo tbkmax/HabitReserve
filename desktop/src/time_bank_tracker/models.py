@@ -15,13 +15,19 @@ class TimeBankState:
 
     @classmethod
     def from_json(cls, value: dict) -> "TimeBankState":
-        anchor = value.get("anchor_at")
+        mode = str(value.get("mode", "idle"))
+        server_anchor = value.get("anchor_at")
+        # The server settles the state before sending it. Starting the local
+        # display from the server timestamp would count the response latency
+        # a second time. The browser starts its clock when it receives the
+        # state, so the desktop client does the same.
+        anchor = datetime.now(timezone.utc) if mode in {"working", "playing"} and server_anchor else None
         return cls(
             balance_seconds=int(value.get("balance_seconds", 0)),
-            mode=str(value.get("mode", "idle")),
+            mode=mode,
             activity_mode=str(value.get("activity_mode", "")),
             activity_elapsed_seconds=int(value.get("activity_elapsed_seconds", 0)),
-            anchor_at=datetime.fromisoformat(anchor.replace("Z", "+00:00")) if anchor else None,
+            anchor_at=anchor,
             version=int(value.get("version", 0)),
         )
 
@@ -42,20 +48,6 @@ class TimeBankState:
 
     def live_activity(self, now: datetime | None = None) -> int:
         return self.activity_elapsed_seconds + self.elapsed_since_anchor(now)
-
-    def settled(self, now: datetime | None = None) -> "TimeBankState":
-        """Return the locally settled view while a stop request is in flight."""
-        if self.mode not in {"working", "playing"}:
-            return self
-        current = now or datetime.now(timezone.utc)
-        elapsed = self.elapsed_since_anchor(current)
-        return TimeBankState(
-            balance_seconds=self.live_balance(current), mode="idle",
-            activity_mode=self.activity_mode,
-            activity_elapsed_seconds=self.activity_elapsed_seconds + elapsed,
-            anchor_at=None, version=self.version,
-        )
-
 
 def format_duration(seconds: int, signed: bool = False) -> str:
     sign = "-" if seconds < 0 else "+" if signed and seconds > 0 else ""
