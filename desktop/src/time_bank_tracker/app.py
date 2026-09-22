@@ -409,6 +409,7 @@ class TimeBankApplication:
         self.state = TimeBankState()
         self.action_in_flight = False
         self.previous_action_state: TimeBankState | None = None
+        self.pending_action_anchor: datetime | None = None
         self.executor = ThreadPoolExecutor(max_workers=2, thread_name_prefix="time-bank")
         self.bridge = Bridge()
         self.bridge.succeeded.connect(self._task_succeeded)
@@ -458,10 +459,12 @@ class TimeBankApplication:
         if self.action_in_flight:
             return
         effective = "stop" if action in {"work", "play"} and self.state.mode == {"work": "working", "play": "playing"}[action] else action
+        client_elapsed = self.state.elapsed_since_anchor() if self.state.mode in {"working", "playing"} else None
         self.previous_action_state = self.state
         self.action_in_flight = True
+        self.pending_action_anchor = datetime.now(timezone.utc)
         self._apply_optimistic_action(effective)
-        self._submit(lambda: self.api.action(effective), "action")
+        self._submit(lambda: self.api.action(effective, client_elapsed), "action")
 
     def _apply_optimistic_action(self, action: str) -> None:
         now = datetime.now(timezone.utc)
@@ -476,11 +479,6 @@ class TimeBankApplication:
             if activity_mode != mode:
                 activity_mode = mode
                 activity = 0
-            # Show the mode immediately, but do not count time while the
-            # action request is still in flight. The authoritative response
-            # replaces this provisional state and starts from receipt time,
-            # matching the browser client.
-            display_anchor = now + timedelta(days=1)
         elif action == "reset_activity":
             if activity_mode == "working":
                 balance -= activity
@@ -503,7 +501,7 @@ class TimeBankApplication:
             return
         if datetime.now(timezone.utc) >= self.access_expires_at - timedelta(minutes=2):
             self._submit(lambda: self.api.refresh(self.refresh_token), "tokens")
-        else:
+        elif self.state.mode not in {"working", "playing"}:
             self._submit(self.api.state, "state")
 
     def logout(self) -> None:
@@ -563,8 +561,11 @@ class TimeBankApplication:
             self.set_overlay_visible(self.settings.value("overlay/enabled", True, bool))
             self.refresh_state()
         elif kind == "action" and isinstance(result, TimeBankState):
+            if self.pending_action_anchor is not None and result.mode in {"working", "playing"}:
+                result.anchor_at = self.pending_action_anchor
             self.action_in_flight = False
             self.previous_action_state = None
+            self.pending_action_anchor = None
             self._accept_state(result)
         elif kind == "state" and isinstance(result, TimeBankState):
             self._accept_state(result)
@@ -572,6 +573,8 @@ class TimeBankApplication:
             self.window.set_display_name(result)
 
     def _accept_state(self, state: TimeBankState) -> None:
+        if self.action_in_flight and self.pending_action_anchor is not None and state.mode in {"working", "playing"}:
+            state.anchor_at = self.pending_action_anchor
         if state.version < self.state.version or (
             state.version == self.state.version
             and state.balance_seconds == self.state.balance_seconds
@@ -605,6 +608,7 @@ class TimeBankApplication:
     def _task_failed(self, message: str, status: int, kind: str) -> None:
         if kind == "action":
             self.action_in_flight = False
+            self.pending_action_anchor = None
             previous = self.previous_action_state
             self.previous_action_state = None
             if previous is not None:

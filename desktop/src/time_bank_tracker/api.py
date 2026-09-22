@@ -73,8 +73,11 @@ class TimeBankAPI:
         result = self._request("/api/me")
         return str(result.get("profile", {}).get("display_name", ""))
 
-    def action(self, action: str) -> TimeBankState:
-        result = self._request("/api/time-bank", "POST", {"action": action})
+    def action(self, action: str, client_elapsed_seconds: int | None = None) -> TimeBankState:
+        body = {"action": action}
+        if client_elapsed_seconds is not None:
+            body["client_elapsed_seconds"] = max(0, int(client_elapsed_seconds))
+        result = self._request("/api/time-bank", "POST", body)
         return TimeBankState.from_json(result["time_bank"])
 
     def events(self, stopped: threading.Event):

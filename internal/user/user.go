@@ -211,7 +211,7 @@ type Store interface {
 	Ranking(ctx context.Context, id int64) (Ranking, error)
 	Leaderboard(ctx context.Context, metric, direction string, page, pageSize int) (LeaderboardPage, error)
 	TimeBank(ctx context.Context, id int64) (TimeBankState, error)
-	ApplyTimeBankAction(ctx context.Context, id int64, action string) (TimeBankState, error)
+	ApplyTimeBankAction(ctx context.Context, id int64, action string, clientElapsedSeconds *int64) (TimeBankState, error)
 	TimeBankStats(ctx context.Context, id int64) (TimeBankStats, error)
 	Friends(ctx context.Context, id int64, query string) ([]Friend, error)
 	RequestFriend(ctx context.Context, requesterID, addresseeID int64) error

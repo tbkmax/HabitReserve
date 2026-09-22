@@ -148,7 +148,8 @@ func (h *AuthHandler) TimeBank(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var input struct {
-		Action string `json:"action"`
+		Action               string `json:"action"`
+		ClientElapsedSeconds *int64 `json:"client_elapsed_seconds,omitempty"`
 	}
 	if err := decodeJSON(w, r, &input); err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
@@ -158,7 +159,11 @@ func (h *AuthHandler) TimeBank(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "action must be work, play, stop, or reset_activity")
 		return
 	}
-	state, err := h.users.ApplyTimeBankAction(r.Context(), id, input.Action)
+	if input.ClientElapsedSeconds != nil && (*input.ClientElapsedSeconds < 0 || *input.ClientElapsedSeconds > 10*365*24*60*60) {
+		writeError(w, http.StatusBadRequest, "client elapsed time is outside the supported range")
+		return
+	}
+	state, err := h.users.ApplyTimeBankAction(r.Context(), id, input.Action, input.ClientElapsedSeconds)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "could not update time bank")
 		return

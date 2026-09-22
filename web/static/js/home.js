@@ -24,6 +24,10 @@
     let activityElapsed = 0; // elapsed seconds for the displayed activity
     let timerInterval = null;
     let lastTickTimestamp = null;
+    let activeAnchorTimestamp = null;
+    let pendingActionAnchorTimestamp = null;
+    let actionInFlight = false;
+    let previousActionState = null;
     let audioCtx = null;
     let toastTimeout = null;
 	let signedIn = false;
@@ -92,7 +96,8 @@
             activityMode = null;
             activityElapsed = 0;
         }
-		lastTickTimestamp = mode === 'idle' ? null : Date.now();
+	lastTickTimestamp = mode === 'idle' ? null : Date.now();
+        activeAnchorTimestamp = lastTickTimestamp;
         saveState();
     }
 
@@ -106,6 +111,9 @@
 		activityElapsed = Number.isFinite(state.activity_elapsed_seconds)
 			? Math.max(0, Math.floor(state.activity_elapsed_seconds)) : 0;
 		lastTickTimestamp = mode === 'idle' ? null : Date.now();
+		activeAnchorTimestamp = mode === 'idle'
+			? null
+			: (pendingActionAnchorTimestamp || lastTickTimestamp);
 		if (!signedIn) { saveState(); recordHistoryPoint(); }
 		updateDisplay();
 		if (mode !== 'idle') startInterval();
@@ -113,7 +121,7 @@
 	}
 
 	async function syncFromServer() {
-		if (syncInFlight || document.visibilityState === 'hidden') return;
+		if (syncInFlight || document.visibilityState === 'hidden' || mode !== 'idle') return;
 		syncInFlight = true;
 		try {
 			const response = await window.TimeBankAuth.api('/api/time-bank');
@@ -139,18 +147,88 @@
 	}
 
 	async function serverAction(action) {
+		if (actionInFlight) return false;
+		const previous = {
+			timeBank,
+			mode,
+			activityMode,
+			activityElapsed,
+			lastTickTimestamp,
+			activeAnchorTimestamp,
+		};
+		const body = { action };
+		if (mode !== 'idle' && activeAnchorTimestamp) {
+			body.client_elapsed_seconds = Math.max(0,
+				Math.floor((Date.now() - activeAnchorTimestamp) / 1000));
+		}
+		const clickTimestamp = Date.now();
+		pendingActionAnchorTimestamp = clickTimestamp;
+		previousActionState = previous;
+		actionInFlight = true;
+		applyOptimisticServerAction(action, clickTimestamp);
 		try {
 			const response = await window.TimeBankAuth.api('/api/time-bank', {
-				method: 'POST', body: JSON.stringify({ action }),
+				method: 'POST', body: JSON.stringify(body),
 			});
 			if (!response.ok) throw new Error('update failed');
 			const result = await response.json();
 			applyServerState(result.time_bank);
+			pendingActionAnchorTimestamp = null;
+			previousActionState = null;
+			actionInFlight = false;
+			updateButtonStates();
 			return true;
 		} catch (_) {
+			pendingActionAnchorTimestamp = null;
+			actionInFlight = false;
+			if (previousActionState) {
+				stopInterval();
+				timeBank = previousActionState.timeBank;
+				mode = previousActionState.mode;
+				activityMode = previousActionState.activityMode;
+				activityElapsed = previousActionState.activityElapsed;
+				lastTickTimestamp = previousActionState.lastTickTimestamp;
+				activeAnchorTimestamp = previousActionState.activeAnchorTimestamp;
+				const rollbackElapsed = Math.max(0,
+					Math.floor((Date.now() - clickTimestamp) / 1000));
+				if (mode === 'working') {
+					timeBank += rollbackElapsed;
+					activityElapsed += rollbackElapsed;
+				} else if (mode === 'playing') {
+					timeBank -= rollbackElapsed;
+					activityElapsed += rollbackElapsed;
+				}
+				if (mode !== 'idle') startInterval();
+			}
+			previousActionState = null;
+			updateDisplay();
 			showToast('Could not sync that change. Check your connection and try again.', true);
 			return false;
 		}
+	}
+
+	function applyOptimisticServerAction(action, clickTimestamp) {
+		if (action === 'work' || action === 'play') {
+			stopInterval();
+			prepareActivity(action === 'work' ? 'working' : 'playing');
+			mode = action === 'work' ? 'working' : 'playing';
+			activeAnchorTimestamp = clickTimestamp;
+			lastTickTimestamp = clickTimestamp;
+			startInterval();
+		} else if (action === 'stop') {
+			stopInterval();
+			mode = 'idle';
+			activeAnchorTimestamp = null;
+		} else if (action === 'reset_activity') {
+			stopInterval();
+			if (activityMode === 'working') timeBank -= activityElapsed;
+			if (activityMode === 'playing') timeBank += activityElapsed;
+			mode = 'idle';
+			activeAnchorTimestamp = null;
+			activityMode = null;
+			activityElapsed = 0;
+		}
+		updateDisplay();
 	}
 
     // ─── Audio ───
@@ -339,6 +417,14 @@
             btnStop.disabled = true;
             btnWork.disabled = false;
         }
+        if (actionInFlight) {
+            btnWork.disabled = true;
+            btnPlay.disabled = true;
+            btnStop.disabled = true;
+            btnResetActivity.disabled = true;
+        } else {
+            btnResetActivity.disabled = !activityMode || activityElapsed <= 0;
+        }
     }
 
     function updatePageTitle() {
@@ -356,6 +442,7 @@
     function startInterval() {
         stopInterval();
         lastTickTimestamp = Date.now();
+        if (activeAnchorTimestamp === null) activeAnchorTimestamp = lastTickTimestamp;
         timerInterval = setInterval(tick, 1000);
     }
 
@@ -449,6 +536,7 @@
         stopInterval();
         prepareActivity('working');
         mode = 'working';
+        activeAnchorTimestamp = Date.now();
         lastTickTimestamp = Date.now();
         saveState();
         recordHistoryPoint();
@@ -476,6 +564,7 @@
         stopInterval();
         prepareActivity('playing');
         mode = 'playing';
+        activeAnchorTimestamp = Date.now();
         lastTickTimestamp = Date.now();
         saveState();
         recordHistoryPoint();
@@ -490,6 +579,7 @@
 		}
         stopInterval();
         mode = 'idle';
+        activeAnchorTimestamp = null;
         saveState();
         recordHistoryPoint();
         updateDisplay();
@@ -515,6 +605,7 @@
         }
 
         mode = 'idle';
+        activeAnchorTimestamp = null;
         activityMode = null;
         activityElapsed = 0;
         saveState();

@@ -247,7 +247,7 @@ func (s *UserStore) DeleteDesktopSession(ctx context.Context, tokenHash []byte) 
 	return nil
 }
 
-func (s *UserStore) ApplyTimeBankAction(ctx context.Context, id int64, action string) (user.TimeBankState, error) {
+func (s *UserStore) ApplyTimeBankAction(ctx context.Context, id int64, action string, clientElapsedSeconds *int64) (user.TimeBankState, error) {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return user.TimeBankState{}, fmt.Errorf("begin time bank action: %w", err)
@@ -270,6 +270,9 @@ func (s *UserStore) ApplyTimeBankAction(ctx context.Context, id int64, action st
 	if elapsed < 0 {
 		elapsed = 0
 	}
+	if clientElapsedSeconds != nil {
+		elapsed = *clientElapsedSeconds
+	}
 	if state.Mode == "working" {
 		state.BalanceSeconds += elapsed
 		state.ActivityElapsedSeconds += elapsed
@@ -278,9 +281,13 @@ func (s *UserStore) ApplyTimeBankAction(ctx context.Context, id int64, action st
 		state.ActivityElapsedSeconds += elapsed
 	}
 	if elapsed > 0 && (state.Mode == "working" || state.Mode == "playing") {
+		startedAt := state.AnchorAt
+		if clientElapsedSeconds != nil {
+			startedAt = now.Add(-time.Duration(elapsed) * time.Second)
+		}
 		if _, err := tx.Exec(ctx, `INSERT INTO time_bank_sessions
 			(user_id, mode, started_at, ended_at, duration_seconds) VALUES ($1, $2, $3, $4, $5)`,
-			id, state.Mode, state.AnchorAt, now, elapsed); err != nil {
+			id, state.Mode, startedAt, now, elapsed); err != nil {
 			return user.TimeBankState{}, fmt.Errorf("record time bank session: %w", err)
 		}
 		column := "play_seconds"
@@ -305,7 +312,7 @@ func (s *UserStore) ApplyTimeBankAction(ctx context.Context, id int64, action st
 	case "reset_activity":
 		if !state.ActivityStartedAt.IsZero() && state.ActivityMode != "" {
 			if _, err := tx.Exec(ctx, `DELETE FROM time_bank_sessions
-				WHERE user_id=$1 AND mode=$2 AND started_at >= $3`, id, state.ActivityMode, state.ActivityStartedAt); err != nil {
+				WHERE user_id=$1 AND mode=$2 AND ended_at >= $3`, id, state.ActivityMode, state.ActivityStartedAt); err != nil {
 				return user.TimeBankState{}, fmt.Errorf("reset time bank sessions: %w", err)
 			}
 		}

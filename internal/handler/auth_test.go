@@ -125,10 +125,18 @@ func (m *memoryUsers) TimeBank(_ context.Context, id int64) (user.TimeBankState,
 	return state, nil
 }
 
-func (m *memoryUsers) ApplyTimeBankAction(_ context.Context, id int64, action string) (user.TimeBankState, error) {
+func (m *memoryUsers) ApplyTimeBankAction(_ context.Context, id int64, action string, clientElapsedSeconds *int64) (user.TimeBankState, error) {
 	state, ok := m.timeBanks[id]
 	if !ok {
 		return user.TimeBankState{}, user.ErrNotFound
+	}
+	if clientElapsedSeconds != nil && state.Mode != "idle" {
+		if state.Mode == "working" {
+			state.BalanceSeconds += *clientElapsedSeconds
+		} else if state.Mode == "playing" {
+			state.BalanceSeconds -= *clientElapsedSeconds
+		}
+		state.ActivityElapsedSeconds += *clientElapsedSeconds
 	}
 	switch action {
 	case "work":
