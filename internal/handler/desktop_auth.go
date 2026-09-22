@@ -84,6 +84,16 @@ func (h *AuthHandler) DesktopAuthorize(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "invalid desktop authorization request", http.StatusBadRequest)
 		return
 	}
+	// Require explicit credentials instead of silently reusing a browser account.
+	// The marker lets the normal login form return here exactly once.
+	if r.URL.Query().Get("desktop_login") != "1" {
+		destination, _ := url.Parse(r.URL.RequestURI())
+		query := destination.Query()
+		query.Set("desktop_login", "1")
+		destination.RawQuery = query.Encode()
+		http.Redirect(w, r, "/login?next="+url.QueryEscape(destination.String()), http.StatusSeeOther)
+		return
+	}
 	token, err := h.requestToken(r)
 	if err != nil {
 		next := r.URL.RequestURI()

@@ -237,6 +237,9 @@ class MainWindow(QMainWindow):
         self.activity = QLabel("00:00:00")
         self.activity.setObjectName("activity")
         self.activity.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.display_name = QLabel("")
+        self.display_name.setObjectName("bodyMuted")
+        self.display_name.setAlignment(Qt.AlignmentFlag.AlignCenter)
         divider = QFrame()
         divider.setObjectName("divider")
         divider.setFrameShape(QFrame.Shape.HLine)
@@ -257,6 +260,7 @@ class MainWindow(QMainWindow):
         card_layout.addSpacing(4)
         card_layout.addWidget(activity_label)
         card_layout.addWidget(self.activity)
+        card_layout.addWidget(self.display_name)
         card_layout.addSpacing(4)
         card_layout.addWidget(divider)
         card_layout.addSpacing(4)
@@ -333,7 +337,7 @@ class MainWindow(QMainWindow):
         layout.setSpacing(12)
         title = QLabel("Local settings")
         title.setObjectName("pageTitle")
-        subtitle = QLabel("Connection and keyboard shortcuts for this device.")
+        subtitle = QLabel("Keyboard shortcuts for this device.")
         subtitle.setObjectName("bodyMuted")
         card = QWidget()
         card.setObjectName("pageCard")
@@ -342,7 +346,6 @@ class MainWindow(QMainWindow):
         form = QFormLayout()
         form.setHorizontalSpacing(18)
         form.setVerticalSpacing(12)
-        self.server = QLineEdit(self.owner.api.server_url)
         self.work_shortcut = QLineEdit(str(self.owner.settings.value("hotkeys/work", "Ctrl+Alt+W")))
         self.play_shortcut = QLineEdit(str(self.owner.settings.value("hotkeys/play", "Ctrl+Alt+P")))
         save = QPushButton("Save local settings")
@@ -351,7 +354,6 @@ class MainWindow(QMainWindow):
         logout = QPushButton("Log out of this device")
         logout.setObjectName("dangerButton")
         logout.clicked.connect(self.owner.logout)
-        form.addRow("Server URL", self.server)
         form.addRow("Work shortcut", self.work_shortcut)
         form.addRow("Play shortcut", self.play_shortcut)
         actions = QHBoxLayout()
@@ -369,10 +371,13 @@ class MainWindow(QMainWindow):
 
     def _save_settings(self) -> None:
         try:
-            self.owner.update_settings(self.server.text(), self.work_shortcut.text(), self.play_shortcut.text())
+            self.owner.update_settings(self.work_shortcut.text(), self.play_shortcut.text())
             self.status.setText("Settings saved.")
         except ValueError as error:
             QMessageBox.warning(self, "Shortcut unavailable", str(error))
+
+    def set_display_name(self, name: str) -> None:
+        self.display_name.setText(f"Signed in as {name}" if name else "")
 
     def render(self, state: TimeBankState) -> None:
         self.balance.setText(format_duration(state.live_balance(), signed=True))
@@ -392,8 +397,8 @@ class TimeBankApplication:
         self.application = application
         self.application.setStyleSheet(STYLE)
         self.settings = QSettings()
-        default_url = os.environ.get("TIME_BANK_SERVER_URL", "http://localhost:8080")
-        self.api = TimeBankAPI(str(self.settings.value("server/url", default_url)))
+        server_url = os.environ.get("TIME_BANK_SERVER_URL", "http://localhost:8080")
+        self.api = TimeBankAPI(server_url)
         self.state = TimeBankState()
         self.executor = ThreadPoolExecutor(max_workers=2, thread_name_prefix="time-bank")
         self.bridge = Bridge()
@@ -442,6 +447,8 @@ class TimeBankApplication:
             self.browser_login()
             return
         effective = "stop" if action in {"work", "play"} and self.state.mode == {"work": "working", "play": "playing"}[action] else action
+        if effective == "stop":
+            self._accept_state(self.state.settled())
         self._submit(lambda: self.api.action(effective), "state")
 
     def refresh_state(self) -> None:
@@ -462,18 +469,15 @@ class TimeBankApplication:
         self.api.access_token = ""
         self.hotkeys.clear()
         self.state = TimeBankState()
+        self.window.set_display_name("")
         self.overlay.set_state(self.state)
         self.overlay.hide()
         self.window.show_logged_out("Logged out of this device.")
 
-    def update_settings(self, server: str, work: str, play: str) -> None:
-        if not server.startswith(("http://", "https://")):
-            raise ValueError("Server URL must begin with http:// or https://")
+    def update_settings(self, work: str, play: str) -> None:
         self.hotkeys.register(work, play)
-        self.settings.setValue("server/url", server.rstrip("/"))
         self.settings.setValue("hotkeys/work", work)
         self.settings.setValue("hotkeys/play", play)
-        self.api.server_url = server.rstrip("/")
         if self.api.access_token:
             self._start_live_updates()
 
@@ -501,6 +505,7 @@ class TimeBankApplication:
             self.access_expires_at = datetime.now(timezone.utc) + timedelta(seconds=result.expires_in)
             self._start_live_updates()
             self.window.show_authenticated()
+            self._submit(self.api.display_name, "profile")
             try:
                 self.hotkeys.register(
                     str(self.settings.value("hotkeys/work", "Ctrl+Alt+W")),
@@ -512,6 +517,8 @@ class TimeBankApplication:
             self.refresh_state()
         elif kind == "state" and isinstance(result, TimeBankState):
             self._accept_state(result)
+        elif kind == "profile" and isinstance(result, str):
+            self.window.set_display_name(result)
 
     def _accept_state(self, state: TimeBankState) -> None:
         if state.version < self.state.version:
@@ -545,6 +552,7 @@ class TimeBankApplication:
             self.api.access_token = ""
             self.hotkeys.clear()
             self.overlay.hide()
+            self.window.set_display_name("")
             self.window.show_logged_out("Your session ended. Log in again to continue.")
             return
         if self.api.access_token:

@@ -174,6 +174,7 @@
 - [ ] create a system in Time Bank Tracker program that can check and update from server, (in this case should we build another server for this purpose or just create in main server? do what pro will do)
 - [ ] create the necessary version system for this update system
 - [ ] add in system that user can allow auto update or not (and a button for user to manual check update, if there is newer ask user if they want to update or not)
+- [ ] This system also require to create a version system that also will use in 9.5
 
 #### 9.4 Icon
 - [x] review both desktop app and web app's UI and the where icon should be put, should be consider in production level
@@ -186,10 +187,12 @@
 - [x] make sure desktop app use these icon correctly
 
 #### 9.5 Create a windows installer for Time Bank Tracker
+- [ ] finish 9.3
 - [ ] it should write in .ps1 or other type of scripts and pu into scripts
-- [ ] the installer itself should follow what production level do, which have version and every necessary things
+- [ ] the installer itself should follow what production level do, which have version and every necessary things in name
 - [ ] let user possible to choose the folder they want to install, and all the files include the saving files should store in that folder
 - [ ] add a uninstaller for that, like any other complete windows program which user can uninstaller from windows side
+- [ ] also include correct icon
 
 #### 9.Fix.1 clicking issues/ logic change
 - [x] when mouse hover most of time it won't became clickable fast enough,
@@ -209,9 +212,10 @@
 - [x]  add setting to let on-top timer be able to switch between the current one (activity time) or total time
 
 #### 9.Fix.3 minor fix
-- [ ] remove Server URL in settings (This should be set based on deploy, do it like what production level do. Still make it possible to do local development, but don't let client can change it)
-- [ ] for the login feature in Time Bank Tracker should not automatically login to the accounts that user login in browser, still ask user to login to the one they want to
-- [ ] in Home page should display user's name
+- [x] remove Server URL in settings (This should be set based on deploy, do it like what production level do. Still make it possible to do local development, but don't let client can change it)
+- [x] for the login feature in Time Bank Tracker should not automatically login to the accounts that user login in browser, still ask user to login to the one they want to (the auto login, that every time login in automatically will remain same, the place to change in how user login in browser), also the process should like how Valorant's riot client's broswer login, which broswer should pop up a windwos said it is done and redirect back to program
+- [x] in Home page should display user's name
+- [x] there is still the time lag between when user press stop and the timer really stop (although that time itself will back to correct time)
 
 
 #### 10 Add new big feature "Program"

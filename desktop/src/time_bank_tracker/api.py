@@ -69,6 +69,10 @@ class TimeBankAPI:
         result = self._request("/api/time-bank")
         return TimeBankState.from_json(result["time_bank"])
 
+    def display_name(self) -> str:
+        result = self._request("/api/me")
+        return str(result.get("profile", {}).get("display_name", ""))
+
     def action(self, action: str) -> TimeBankState:
         result = self._request("/api/time-bank", "POST", {"action": action})
         return TimeBankState.from_json(result["time_bank"])

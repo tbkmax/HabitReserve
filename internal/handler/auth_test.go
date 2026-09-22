@@ -645,6 +645,14 @@ func TestDesktopBrowserLoginAndRefreshRotation(t *testing.T) {
 	if authorizeResponse.Code != http.StatusSeeOther {
 		t.Fatalf("authorize status = %d; body=%s", authorizeResponse.Code, authorizeResponse.Body.String())
 	}
+	loginDestination, err := url.Parse(authorizeResponse.Header().Get("Location"))
+	if err != nil || loginDestination.Path != "/login" {
+		t.Fatalf("desktop authorization did not require browser login: %q", authorizeResponse.Header().Get("Location"))
+	}
+	authorizeAgain := httptest.NewRequest(http.MethodGet, loginDestination.Query().Get("next"), nil)
+	authorizeAgain.AddCookie(loginResponse.Result().Cookies()[0])
+	authorizeResponse = httptest.NewRecorder()
+	mux.ServeHTTP(authorizeResponse, authorizeAgain)
 	destination, err := url.Parse(authorizeResponse.Header().Get("Location"))
 	if err != nil || destination.Query().Get("code") == "" {
 		t.Fatalf("authorization redirect missing code: %q", authorizeResponse.Header().Get("Location"))

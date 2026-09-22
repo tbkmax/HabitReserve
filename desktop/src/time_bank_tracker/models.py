@@ -43,6 +43,19 @@ class TimeBankState:
     def live_activity(self, now: datetime | None = None) -> int:
         return self.activity_elapsed_seconds + self.elapsed_since_anchor(now)
 
+    def settled(self, now: datetime | None = None) -> "TimeBankState":
+        """Return the locally settled view while a stop request is in flight."""
+        if self.mode not in {"working", "playing"}:
+            return self
+        current = now or datetime.now(timezone.utc)
+        elapsed = self.elapsed_since_anchor(current)
+        return TimeBankState(
+            balance_seconds=self.live_balance(current), mode="idle",
+            activity_mode=self.activity_mode,
+            activity_elapsed_seconds=self.activity_elapsed_seconds + elapsed,
+            anchor_at=None, version=self.version,
+        )
+
 
 def format_duration(seconds: int, signed: bool = False) -> str:
     sign = "-" if seconds < 0 else "+" if signed and seconds > 0 else ""
