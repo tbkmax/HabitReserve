@@ -73,6 +73,7 @@
 ##### 8.3 Runtime policy versus deployment configuration
 - [ ] Treat account inactivity/auto-delete as a product policy that may be managed in the dashboard, but validate safe bounds, audit every change, and show the number of accounts currently affected before activation
 - [ ] Implement inactivity cleanup as a scheduled, idempotent background job with warning and grace periods, dry-run/report mode, retry tracking, and protection for admins, legal holds, and recently active sessions
+- [ ] Add separately scoped, safe anti-cheat policy settings for suspicious-duration thresholds, overlap detection, clock-drift tolerance, excessive-activity thresholds, automatic lock behavior, and review expiry; show an impact preview before enabling automatic locks
 - [ ] Keep security- and infrastructure-critical settings outside the dashboard, including JWT/session secrets, database URL, admin network exposure, TLS, backup retention, cloud credentials, and Docker resource/network configuration; changing these requires a reviewed deployment
 - [ ] Document which settings are live-reloaded and which require restart; do not store secrets in the general application-settings table
 
@@ -136,10 +137,25 @@
 - [ ] Manually verify keyboard-only use, screen-reader labels/status announcements, focus behavior, narrow mobile layout, large tables, slow requests, failed requests, and all read-only/disabled permission states
 - [ ] Keep a separate admin frontend cache version and update it when admin assets change; do not couple it to the public `frontendVersion` unless both asset sets changed
 
+###### 8.5.7 User activity, integrity, and reports
+- [ ] In the existing user detail view, add an `Activity & integrity` sub-tab beside the existing account/remove-user controls; keep the destructive remove-user action separate and clearly labeled
+- [ ] Show a paginated, filterable user log containing timer actions, settled durations, client-reported duration, server-observed timing, session boundaries, active-device/session context, integrity signals, and the resulting account status; never show passwords, tokens, or unnecessary private-message content
+- [ ] Store append-only integrity events with signal type, severity, observed values, thresholds, timestamps, related session/action IDs, detection explanation, and request/correlation ID so an administrator can understand why a user was flagged
+- [ ] Detect and explain suspicious patterns such as huge durations, impossible or overlapping sessions, rapidly changing client clocks, excessive action/heartbeat activity, duplicate concurrent actions, and repeated client/server duration disagreement; treat each detector as evidence rather than automatic proof
+- [ ] Add a separate `Reports` admin tab with user-submitted reports, anti-cheat-generated cases, status filters, severity, assignee, linked user/activity logs, administrator notes, and an append-only review history
+- [ ] Add a user-facing report flow with category, description, optional context, rate limits, duplicate-report handling, safe text escaping, and a clear submitted/under-review/resolved/rejected status; do not reveal reporter identity or private investigation notes to the reported user
+- [ ] Define account statuses for `active`, `flagged`, `review_required`, `locked_for_review`, `suspended`, and `restored`; make the state transition rules explicit and audit every transition
+- [ ] When a high-confidence detector triggers automatic protection, settle and stop the running timer, prevent new timer actions while `locked_for_review`, preserve the evidence, notify the user that review is required, and never delete data automatically
+- [ ] Let authorized administrators inspect the evidence, add a reason, dismiss a false positive, confirm the finding, manually lock an account, restore/unlock an account, or escalate to suspension; require confirmation and re-authentication for lock, unlock, or suspension actions
+- [ ] Add idempotent detector jobs, deduplication keys, retry/error status, notification throttling, and a safe manual re-run path; detector failures must not lock users or alter timer totals
+- [ ] Add backend and frontend tests for detector boundaries, false positives, concurrent actions, locked-user authorization, report permissions, pagination, escaping, audit records, duplicate submissions, retries, and restore/unlock behavior
+- [ ] Follow `doc/DESIGN.txt` for every admin user-log, report, review, status, dialog, table, and responsive layout change; keep privileged controls visually distinct and accessible
+- [ ] Write and maintain the easy implementation summary in `doc/anti_cheat_and_user_reports.md`
+
 ##### 8.6 Optional external production integrations
 - [ ] After the complete admin system works and is tested locally, optionally evaluate hosted MFA/SSO, a managed VPN, a cloud secret manager, and external alert delivery as one production-hardening task; these integrations must not block local development or be required by the initial admin implementation
 
-#### 9 Add a installable Time bank program (Time Bank Tracker) (Window)
+#### 9 Add a installable Time bank client (Time Bank Tracker) (Window)
 - [x] Decide to use Python (qt6) or Go for this program (I assume this type of program will be easier to implement with python)
 - [x] This program is aim for tracking which app user are using, which automatically start working timer or playing timer, and display the current timer on top
 - [x] Now just only focus on Windows version
@@ -176,15 +192,6 @@
 - [ ] add in system that user can allow auto update or not (and a button for user to manual check update, if there is newer ask user if they want to update or not)
 - [ ] This system also require to create a version system that also will use in 9.5
 
-#### 9.4 Icon
-- [x] review both desktop app and web app's UI and the where icon should be put, should be consider in production level
-- [x] List out all the size of icon need, and in production place where should I put the ico file at, and is that only one or need different resolution?
-- [x] this is for Time Bank Tracker program but also for browser to user, for windows also consider about the resolution issues that windows change size will make the icon blurs' one
-- [x] is there any workflow and tools usually use in this case also mention it
-- [x] write this requirements into icon.md into doc
-- [x] check the icon files is place correctly
-- [x] make sure web use these icon correctly
-- [x] make sure desktop app use these icon correctly
 
 #### 9.5 Create a windows installer for Time Bank Tracker
 - [ ] finish 9.3
@@ -193,29 +200,6 @@
 - [ ] let user possible to choose the folder they want to install, and all the files include the saving files should store in that folder
 - [ ] add a uninstaller for that, like any other complete windows program which user can uninstaller from windows side
 - [ ] also include correct icon
-
-#### 9.Fix.1 clicking issues/ logic change
-- [x] when mouse hover most of time it won't became clickable fast enough,
-- [x] I expect when mouse on top of on-top timer(or any of button), it should be clickable if user holding ctrl key, and when user release it will became transparent, and holding ctrl again it will back to clickable again. But current one will require user to hold ctrl first and then moving mouse on to on-top timer, which is not expected
-- [x] and sometime even user hold ctrl key it still will not became clickable
-- [x] remove the black background color for timer itself, and make the font color changeable in settings
-- [x] remove work stop and play button's word, for stop keep that square, for work and play just use color to separate it
-- [x] also remove button's background color, just show a transparent background color when hover and click animation, don't let the button always have background color
-- [x] remove "IDLE" word in on-top timer, user should be understand state by timer's color, even in stop state if it is work timer it should use work timer's color, same with play
-- [x] there is timer lag when I click stop in the web, which the program timer will sync to correct time after around 10 seconds, fix this
-- [x] Create a login page for this local program, which I expected user to login to start to using this program (also add register (just redirect user to register page in browser))
-- [x] App should be useable only after login
-
-#### 9.Fix.2 UI change
-- [x] make the window of the program without that top bar, the windows size should not changeable, and minimize and close app button just do it like discord which don't use Windows' system's one, and no need to show the icon and "Time Bank Tracker" on top. and make the color same as the background color of app itself
-- [x]  design Home page better, create some space, reference what in Home page of Time bank web one in web folder, button's UI design and color should also similar to that (but as 9 mention is not aim to replicate web's one, so keep the design compress but not over simplify)
-- [x]  add setting to let on-top timer be able to switch between the current one (activity time) or total time
-
-#### 9.Fix.3 minor fix
-- [x] remove Server URL in settings (This should be set based on deploy, do it like what production level do. Still make it possible to do local development, but don't let client can change it)
-- [x] for the login feature in Time Bank Tracker should not automatically login to the accounts that user login in browser, still ask user to login to the one they want to (the auto login, that every time login in automatically will remain same, the place to change in how user login in browser), also the process should like how Valorant's riot client's broswer login, which broswer should pop up a windwos said it is done and redirect back to program
-- [x] in Home page should display user's name
-- [x] there is still the time lag between when user press stop and the timer really stop (although that time itself will back to correct time)
 
 
 #### 10 Add new big feature "Program"
@@ -232,6 +216,23 @@
 #### 11 Monthly Report
 - [ ] in web, create a monthly report feature
 - [ ] 
+
+#### 12 User reports and anti-cheat review system
+- [ ] Treat this as a separate report/review feature from the monthly personal report: users can submit reports, and the system can create internal integrity cases from suspicious activity
+- [ ] Add a report queue in the admin dashboard with new, triaged, under-review, resolved, dismissed, and escalated states; support pagination, filters, assignment, severity, administrator notes, and a complete review history
+- [ ] Link every case to the reported account and its relevant activity log entries, timer sessions, client/server timing observations, detector name, evidence snapshot, and audit events without exposing secrets
+- [ ] Add detector rules for huge durations, impossible overlaps, rapidly changing clocks, excessive activity, duplicate concurrent actions, and repeated client/server disagreement; make thresholds configurable through the admin policy surface
+- [ ] Use a confidence-based response: record a low-confidence signal, flag medium-confidence activity for review, and automatically settle/stop the timer and move the account to `locked_for_review` only for configured high-confidence cases
+- [ ] Require administrator review before unlocking an automatically locked account; allow dismissal of false positives, confirmation of abuse, manual lock/suspend, restore/unlock, and escalation, each with a required reason and append-only audit event
+- [ ] Add a user-facing status page/message explaining that activity is under review, what actions are unavailable, how to submit context or appeal, and whether the case is pending, resolved, dismissed, or escalated; do not expose detection heuristics that make abuse easier
+- [ ] Make all lock, unlock, suspend, report, and review actions idempotent, permission-checked, CSRF-protected, rate-limited where applicable, and safe under retries or concurrent administrators
+- [ ] Follow `doc/DESIGN.txt` for the report queue, activity-log sub-tab, status badges, review dialogs, responsive tables, and all new pages
+- [ ] Write or update the easy backend/admin summary in `doc/anti_cheat_and_user_reports.md`
+
+#### 19 rename this project
+- [ ] think about better name, that this time bank is aim to be a better free time tracker that focus on let user willing to spent more time to improving their habit
+- [ ] Make sure that name is not be used 
+- [ ] Update all the name in all frontend client
 
 #### 20 Export feature
 - [ ] add export the current user's Time relate data (play work time, and charts)

@@ -5,14 +5,15 @@ import threading
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 
-from PySide6.QtCore import QObject, QPointF, QRectF, QSettings, Qt, QTimer, Signal
+from PySide6.QtCore import QObject, QPoint, QPointF, QRectF, QSettings, Qt, QTimer, Signal
 from PySide6.QtGui import (
-    QAction, QCloseEvent, QColor, QMouseEvent, QPaintEvent, QPainter,
+    QAction, QCloseEvent, QColor, QCursor, QMouseEvent, QPaintEvent, QPainter,
     QPainterPath, QPen, QRegion, QResizeEvent,
 )
 from PySide6.QtWidgets import (
     QApplication, QCheckBox, QColorDialog, QComboBox, QFormLayout, QFrame, QHBoxLayout,
-    QLabel, QLineEdit, QMainWindow, QMessageBox, QPushButton, QSlider, QSystemTrayIcon,
+    QLabel, QLineEdit, QMainWindow, QMessageBox, QPushButton, QDoubleSpinBox, QSlider, QSpinBox,
+    QSystemTrayIcon,
     QTabWidget, QVBoxLayout, QWidget, QMenu, QStackedWidget,
 )
 
@@ -303,6 +304,30 @@ class MainWindow(QMainWindow):
         timer_display.currentIndexChanged.connect(
             lambda _index: self.owner.settings.setValue("overlay/time_display", timer_display.currentData())
         )
+        outline_width = QDoubleSpinBox()
+        outline_width.setRange(0.0, 8.0)
+        outline_width.setDecimals(1)
+        outline_width.setSingleStep(0.5)
+        outline_width.setSuffix(" px")
+        outline_width.setValue(float(self.owner.settings.value("overlay/outline_width", 1.0)))
+        outline_width.setToolTip("Black edge around the timer and its start/stop marks")
+        outline_width.valueChanged.connect(
+            lambda value: self.owner.settings.setValue("overlay/outline_width", value)
+        )
+        timer_font_size = QSpinBox()
+        timer_font_size.setRange(16, 72)
+        timer_font_size.setSuffix(" px")
+        timer_font_size.setValue(int(float(self.owner.settings.value("overlay/timer_font_size", 36))))
+        timer_font_size.valueChanged.connect(
+            lambda value: self.owner.settings.setValue("overlay/timer_font_size", value)
+        )
+        icon_font_size = QSpinBox()
+        icon_font_size.setRange(8, 32)
+        icon_font_size.setSuffix(" px")
+        icon_font_size.setValue(int(float(self.owner.settings.value("overlay/icon_font_size", 15))))
+        icon_font_size.valueChanged.connect(
+            lambda value: self.owner.settings.setValue("overlay/icon_font_size", value)
+        )
         work_color = QPushButton(str(self.owner.settings.value("overlay/work_color", "#a0c3ec")))
         play_color = QPushButton(str(self.owner.settings.value("overlay/play_color", "#ff6b62")))
         work_color.clicked.connect(lambda: self._choose_overlay_color("work", work_color))
@@ -313,6 +338,9 @@ class MainWindow(QMainWindow):
         form.setLabelAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
         form.addRow("Hover opacity", opacity)
         form.addRow("Timer display", timer_display)
+        form.addRow("Black outline width", outline_width)
+        form.addRow("Timer number size", timer_font_size)
+        form.addRow("Button icon size", icon_font_size)
         form.addRow("Work color", work_color)
         form.addRow("Play color", play_color)
         card_layout.addWidget(self.overlay_enabled)
@@ -636,13 +664,42 @@ class TimeBankApplication:
 
     def _create_tray(self) -> None:
         self.tray = QSystemTrayIcon(self.application.windowIcon())
-        menu = QMenu()
-        show = QAction("Open Time Bank Tracker", menu)
+        self.tray_menu = QMenu()
+        show = QAction("Open Time Bank Tracker", self.tray_menu)
         show.triggered.connect(self.window.show)
-        quit_action = QAction("Quit", menu)
+        quit_action = QAction("Quit", self.tray_menu)
         quit_action.triggered.connect(self.application.quit)
-        menu.addAction(show)
-        menu.addAction(quit_action)
-        self.tray.setContextMenu(menu)
-        self.tray.activated.connect(lambda reason: self.window.show() if reason == QSystemTrayIcon.ActivationReason.Trigger else None)
+        self.tray_menu.addAction(show)
+        self.tray_menu.addAction(quit_action)
+        self.tray.activated.connect(self._tray_activated)
         self.tray.show()
+
+    def _tray_activated(self, reason: QSystemTrayIcon.ActivationReason) -> None:
+        if reason == QSystemTrayIcon.ActivationReason.Trigger:
+            self.window.show()
+        elif reason == QSystemTrayIcon.ActivationReason.Context:
+            self._show_tray_menu()
+
+    def _show_tray_menu(self) -> None:
+        cursor = QCursor.pos()
+        screen = self.application.screenAt(cursor) or self.application.primaryScreen()
+        menu_size = self.tray_menu.sizeHint()
+        if screen is None:
+            self.tray_menu.popup(cursor - QPoint(menu_size.width(), menu_size.height() + 16))
+            return
+
+        available = screen.availableGeometry()
+        margin = 12
+        x = max(available.left() + margin,
+                min(cursor.x() - menu_size.width() + margin,
+                    available.right() - menu_size.width() - margin))
+        if cursor.y() > available.bottom():
+            # A bottom taskbar: keep the menu, including Quit, clearly above it.
+            y = available.bottom() - menu_size.height() - margin
+        elif cursor.y() < available.top():
+            y = available.top() + margin
+        else:
+            y = max(available.top() + margin,
+                    min(cursor.y() - menu_size.height() // 2,
+                        available.bottom() - menu_size.height() - margin))
+        self.tray_menu.popup(QPoint(x, y))

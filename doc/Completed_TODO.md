@@ -54,3 +54,37 @@
 - [x] in friends tab itself, the friends who send DM's Message button's right top should also have that mark
 - [x] the color choice and design should be follow what in DESIGN.txt
 
+
+#### 9.Fix.1 clicking issues/ logic change
+- [x] when mouse hover most of time it won't became clickable fast enough,
+- [x] I expect when mouse on top of on-top timer(or any of button), it should be clickable if user holding ctrl key, and when user release it will became transparent, and holding ctrl again it will back to clickable again. But current one will require user to hold ctrl first and then moving mouse on to on-top timer, which is not expected
+- [x] and sometime even user hold ctrl key it still will not became clickable
+- [x] remove the black background color for timer itself, and make the font color changeable in settings
+- [x] remove work stop and play button's word, for stop keep that square, for work and play just use color to separate it
+- [x] also remove button's background color, just show a transparent background color when hover and click animation, don't let the button always have background color
+- [x] remove "IDLE" word in on-top timer, user should be understand state by timer's color, even in stop state if it is work timer it should use work timer's color, same with play
+- [x] there is timer lag when I click stop in the web, which the program timer will sync to correct time after around 10 seconds, fix this
+- [x] Create a login page for this local program, which I expected user to login to start to using this program (also add register (just redirect user to register page in browser))
+- [x] App should be useable only after login
+
+#### 9.Fix.2 UI change
+- [x] make the window of the program without that top bar, the windows size should not changeable, and minimize and close app button just do it like discord which don't use Windows' system's one, and no need to show the icon and "Time Bank Tracker" on top. and make the color same as the background color of app itself
+- [x]  design Home page better, create some space, reference what in Home page of Time bank web one in web folder, button's UI design and color should also similar to that (but as 9 mention is not aim to replicate web's one, so keep the design compress but not over simplify)
+- [x]  add setting to let on-top timer be able to switch between the current one (activity time) or total time
+
+#### 9.Fix.3 minor fix
+- [x] remove Server URL in settings (This should be set based on deploy, do it like what production level do. Still make it possible to do local development, but don't let client can change it)
+- [x] for the login feature in Time Bank Tracker should not automatically login to the accounts that user login in browser, still ask user to login to the one they want to (the auto login, that every time login in automatically will remain same, the place to change in how user login in browser), also the process should like how Valorant's riot client's broswer login, which broswer should pop up a windwos said it is done and redirect back to program
+- [x] in Home page should display user's name
+- [x] there is still the time lag between when user press stop and the timer really stop (although that time itself will back to correct time)
+
+
+#### 9.4 Icon
+- [x] review both desktop app and web app's UI and the where icon should be put, should be consider in production level
+- [x] List out all the size of icon need, and in production place where should I put the ico file at, and is that only one or need different resolution?
+- [x] this is for Time Bank Tracker program but also for browser to user, for windows also consider about the resolution issues that windows change size will make the icon blurs' one
+- [x] is there any workflow and tools usually use in this case also mention it
+- [x] write this requirements into icon.md into doc
+- [x] check the icon files is place correctly
+- [x] make sure web use these icon correctly
+- [x] make sure desktop app use these icon correctly
