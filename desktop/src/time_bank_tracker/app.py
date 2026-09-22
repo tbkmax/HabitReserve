@@ -62,7 +62,7 @@ QLabel#loginTitle { color: #ffffff; font: 32px 'Segoe UI'; }
 
 class Bridge(QObject):
     succeeded = Signal(object)
-    failed = Signal(str, int)
+    failed = Signal(str, int, str)
     live_state = Signal(object)
 
 
@@ -400,9 +400,15 @@ class TimeBankApplication:
         self.application = application
         self.application.setStyleSheet(STYLE)
         self.settings = QSettings()
-        server_url = os.environ.get("TIME_BANK_SERVER_URL", "http://localhost:8080")
+        # urllib can spend about two seconds trying an unavailable IPv6
+        # localhost listener before falling back to the IPv4 server. Use the
+        # explicit loopback address by default so timer actions reach Go
+        # immediately, matching the browser's local connection behavior.
+        server_url = os.environ.get("TIME_BANK_SERVER_URL", "http://127.0.0.1:8080")
         self.api = TimeBankAPI(server_url)
         self.state = TimeBankState()
+        self.action_in_flight = False
+        self.previous_action_state: TimeBankState | None = None
         self.executor = ThreadPoolExecutor(max_workers=2, thread_name_prefix="time-bank")
         self.bridge = Bridge()
         self.bridge.succeeded.connect(self._task_succeeded)
@@ -449,11 +455,51 @@ class TimeBankApplication:
         if not self.api.access_token:
             self.browser_login()
             return
+        if self.action_in_flight:
+            return
         effective = "stop" if action in {"work", "play"} and self.state.mode == {"work": "working", "play": "playing"}[action] else action
-        self._submit(lambda: self.api.action(effective), "state")
+        self.previous_action_state = self.state
+        self.action_in_flight = True
+        self._apply_optimistic_action(effective)
+        self._submit(lambda: self.api.action(effective), "action")
+
+    def _apply_optimistic_action(self, action: str) -> None:
+        now = datetime.now(timezone.utc)
+        balance = self.state.live_balance()
+        activity = self.state.live_activity()
+        activity_mode = self.state.activity_mode
+        mode = "idle"
+        display_anchor = now
+
+        if action in {"work", "play"}:
+            mode = "working" if action == "work" else "playing"
+            if activity_mode != mode:
+                activity_mode = mode
+                activity = 0
+            # Show the mode immediately, but do not count time while the
+            # action request is still in flight. The authoritative response
+            # replaces this provisional state and starts from receipt time,
+            # matching the browser client.
+            display_anchor = now + timedelta(days=1)
+        elif action == "reset_activity":
+            if activity_mode == "working":
+                balance -= activity
+            elif activity_mode == "playing":
+                balance += activity
+            activity_mode = None
+            activity = 0
+
+        self._accept_state(TimeBankState(
+            balance_seconds=balance,
+            mode=mode,
+            activity_mode=activity_mode,
+            activity_elapsed_seconds=activity,
+            anchor_at=display_anchor,
+            version=self.state.version,
+        ))
 
     def refresh_state(self) -> None:
-        if not self.refresh_token:
+        if not self.refresh_token or self.action_in_flight:
             return
         if datetime.now(timezone.utc) >= self.access_expires_at - timedelta(minutes=2):
             self._submit(lambda: self.api.refresh(self.refresh_token), "tokens")
@@ -492,9 +538,9 @@ class TimeBankApplication:
             try:
                 self.bridge.succeeded.emit((kind, result.result()))
             except APIError as error:
-                self.bridge.failed.emit(str(error), error.status)
+                self.bridge.failed.emit(str(error), error.status, kind)
             except Exception as error:
-                self.bridge.failed.emit(str(error), 0)
+                self.bridge.failed.emit(str(error), 0, kind)
         future.add_done_callback(completed)
 
     def _task_succeeded(self, value: tuple[str, object]) -> None:
@@ -516,6 +562,10 @@ class TimeBankApplication:
                 self.window.status.setText(str(error))
             self.set_overlay_visible(self.settings.value("overlay/enabled", True, bool))
             self.refresh_state()
+        elif kind == "action" and isinstance(result, TimeBankState):
+            self.action_in_flight = False
+            self.previous_action_state = None
+            self._accept_state(result)
         elif kind == "state" and isinstance(result, TimeBankState):
             self._accept_state(result)
         elif kind == "profile" and isinstance(result, str):
@@ -552,7 +602,14 @@ class TimeBankApplication:
         self.live_thread = threading.Thread(target=listen, name="time-bank-live", daemon=True)
         self.live_thread.start()
 
-    def _task_failed(self, message: str, status: int) -> None:
+    def _task_failed(self, message: str, status: int, kind: str) -> None:
+        if kind == "action":
+            self.action_in_flight = False
+            previous = self.previous_action_state
+            self.previous_action_state = None
+            if previous is not None:
+                self.state = previous
+                self._render()
         if status == 401:
             clear_refresh_token()
             self.refresh_token = ""
@@ -564,6 +621,8 @@ class TimeBankApplication:
             return
         if self.api.access_token:
             self.window.status.setText(message)
+            if kind == "action":
+                self.refresh_state()
         else:
             self.window.show_logged_out(message)
 
