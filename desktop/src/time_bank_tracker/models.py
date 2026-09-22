@@ -109,3 +109,26 @@ def format_duration(total_seconds: int | float, signed: bool = False) -> str:
     minutes, seconds = divmod(remainder, 60)
     prefix = "-" if negative and signed else ""
     return f"{prefix}{hours:02d}:{minutes:02d}:{seconds:02d}"
+
+
+def format_duration_parts(
+    total_seconds: int | float,
+    *,
+    signed: bool = False,
+    show_hours: bool = True,
+    show_minutes: bool = True,
+    show_seconds: bool = True,
+) -> str:
+    """Format only the selected clock fields while keeping each field stable."""
+    seconds_value = math.floor(total_seconds)
+    negative = seconds_value < 0
+    seconds = abs(seconds_value)
+    hours, remainder = divmod(seconds, 3600)
+    minutes, seconds = divmod(remainder, 60)
+    parts = (
+        (show_hours, hours),
+        (show_minutes, minutes),
+        (show_seconds, seconds),
+    )
+    prefix = "-" if negative and signed else ""
+    return prefix + ":".join(f"{value:02d}" for visible, value in parts if visible)

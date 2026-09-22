@@ -1,7 +1,7 @@
 import unittest
 from datetime import datetime, timedelta, timezone
 
-from time_bank_tracker.models import TimeBankState, format_duration
+from time_bank_tracker.models import TimeBankState, format_duration, format_duration_parts
 from time_bank_tracker.shortcuts import parse_hotkey
 
 
@@ -35,6 +35,16 @@ class ModelTests(unittest.TestCase):
         modifiers, key = parse_hotkey("Ctrl+Alt+W")
         self.assertTrue(modifiers)
         self.assertEqual(key, ord("W"))
+
+    def test_duration_can_hide_individual_clock_fields(self):
+        self.assertEqual(
+            format_duration_parts(3661, show_hours=False, show_seconds=False),
+            "01",
+        )
+        self.assertEqual(
+            format_duration_parts(-3661, signed=True, show_minutes=False),
+            "-01:01",
+        )
 
 
 if __name__ == "__main__":

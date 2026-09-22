@@ -14,7 +14,22 @@ from PySide6.QtWidgets import (
 )
 
 from .assets import asset_path
-from .models import TimeBankState, format_duration
+from .models import TimeBankState, format_duration_parts
+
+OVERLAY_DEFAULTS = {
+    "enabled": True,
+    "show_buttons": True,
+    "show_hours": True,
+    "show_minutes": True,
+    "show_seconds": True,
+    "hover_opacity": 0.22,
+    "time_display": "activity",
+    "outline_width": 1.0,
+    "timer_font_size": 36,
+    "icon_font_size": 15,
+    "work_color": "#a0c3ec",
+    "play_color": "#ff6b62",
+}
 
 GWL_EXSTYLE = -20
 WS_EX_TRANSPARENT = 0x20
@@ -141,7 +156,10 @@ class TimerOverlay(QWidget):
         # ordinary interactive buttons.
         self.time_label.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
         self.mark_buttons: list[OutlinedButton] = []
-        controls = QHBoxLayout()
+        self.controls = QWidget()
+        self.controls.setObjectName("overlayControls")
+        controls = QHBoxLayout(self.controls)
+        controls.setContentsMargins(0, 0, 0, 0)
         for label, action in (("▶", "work"), ("■", "stop"), ("▶", "play")):
             button = OutlinedButton(label)
             button.setObjectName(action)
@@ -153,10 +171,11 @@ class TimerOverlay(QWidget):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(8, 6, 8, 6)
         layout.addWidget(self.time_label)
-        layout.addLayout(controls)
+        layout.addWidget(self.controls)
 
         self.setStyleSheet("""
             QWidget#overlayRoot { background: transparent; border: 0; }
+            QWidget#overlayControls { background: transparent; border: 0; }
             QLabel { background: transparent; border: 0; }
             QPushButton { background: transparent; border: 0; border-radius: 14px; padding: 5px 12px; }
             QPushButton#work { color: #a0c3ec; }
@@ -178,8 +197,12 @@ class TimerOverlay(QWidget):
         self._tick()
 
     def _apply_font_sizes(self) -> None:
-        timer_size = max(16, min(72, int(float(self.settings.value("overlay/timer_font_size", 36)))))
-        icon_size = max(8, min(32, int(float(self.settings.value("overlay/icon_font_size", 15)))))
+        timer_size = max(16, min(72, int(float(self.settings.value(
+            "overlay/timer_font_size", OVERLAY_DEFAULTS["timer_font_size"]
+        )))))
+        icon_size = max(8, min(32, int(float(self.settings.value(
+            "overlay/icon_font_size", OVERLAY_DEFAULTS["icon_font_size"]
+        )))))
         self.time_label.set_text_pixel_size(timer_size)
         for button in self.mark_buttons:
             button.set_text_pixel_size(icon_size)
@@ -194,18 +217,29 @@ class TimerOverlay(QWidget):
 
     def _tick(self) -> None:
         mode = self.state.mode
-        time_display = str(self.settings.value("overlay/time_display", "activity"))
+        time_display = str(self.settings.value("overlay/time_display", OVERLAY_DEFAULTS["time_display"]))
         seconds = self.state.live_balance() if time_display == "balance" else self.state.live_activity()
-        self.time_label.setText(format_duration(seconds, signed=time_display == "balance"))
+        self.time_label.setText(format_duration_parts(
+            seconds,
+            signed=time_display == "balance",
+            show_hours=self.settings.value("overlay/show_hours", OVERLAY_DEFAULTS["show_hours"], bool),
+            show_minutes=self.settings.value("overlay/show_minutes", OVERLAY_DEFAULTS["show_minutes"], bool),
+            show_seconds=self.settings.value("overlay/show_seconds", OVERLAY_DEFAULTS["show_seconds"], bool),
+        ))
+        self.controls.setVisible(
+            self.settings.value("overlay/show_buttons", OVERLAY_DEFAULTS["show_buttons"], bool)
+        )
         self._apply_font_sizes()
-        outline_width = max(0.0, min(8.0, float(self.settings.value("overlay/outline_width", 1.0))))
+        outline_width = max(0.0, min(8.0, float(self.settings.value(
+            "overlay/outline_width", OVERLAY_DEFAULTS["outline_width"]
+        ))))
         self.time_label.set_outline_width(outline_width)
         for button in self.mark_buttons:
             button.set_outline_width(outline_width)
         self._resize_for_content()
         display_mode = mode if mode in {"working", "playing"} else self.state.activity_mode
-        work_color = str(self.settings.value("overlay/work_color", "#a0c3ec"))
-        play_color = str(self.settings.value("overlay/play_color", "#ff6b62"))
+        work_color = str(self.settings.value("overlay/work_color", OVERLAY_DEFAULTS["work_color"]))
+        play_color = str(self.settings.value("overlay/play_color", OVERLAY_DEFAULTS["play_color"]))
         color = work_color if display_mode == "working" else play_color if display_mode == "playing" else "#ffffff"
         self.time_label.setStyleSheet(f"color: {color}; border: 0;")
         hovering = self.frameGeometry().contains(QCursor.pos())

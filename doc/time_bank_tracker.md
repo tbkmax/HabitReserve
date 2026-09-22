@@ -71,14 +71,17 @@ The main window uses a fixed-size frameless shell with subtly rounded corners
 and precisely drawn in-app minimize and close controls. Dragging its blank top
 area uses the operating system's native window movement when available.
 Closing the window keeps the tracker available in the system tray.
-
+`
 Hovering without Ctrl makes the overlay click-through at the configured
 opacity. Hold Ctrl at any time while the pointer is over it to click its
 controls or drag it. The timer has no background or mode label; its color shows
 the current or most recently stopped activity. It can display either the
-current activity duration or the live total Time Bank balance. Visibility,
-display mode, opacity, work/play colors, shortcuts, server URL, and the last
-overlay position are stored locally.
+current activity duration or the live total Time Bank balance. Its controls
+can be hidden, and its hour, minute, and second fields can be shown separately
+(at least one remains visible). The On-top Timer tab also provides sliders for
+the outline, timer, and icon sizes plus a button that restores the tab's
+defaults. Visibility, display mode, opacity, appearance, shortcuts, server URL,
+and the last overlay position are stored locally.
 
 The client keeps the server's time-bank event stream open while signed in, so a
 change made in the website (including Stop) appears in the desktop timer without

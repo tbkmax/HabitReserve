@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import os
 import threading
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 
@@ -12,7 +13,7 @@ from PySide6.QtGui import (
 )
 from PySide6.QtWidgets import (
     QApplication, QCheckBox, QColorDialog, QComboBox, QFormLayout, QFrame, QHBoxLayout,
-    QLabel, QLineEdit, QMainWindow, QMessageBox, QPushButton, QDoubleSpinBox, QSlider, QSpinBox,
+    QLabel, QLineEdit, QMainWindow, QMessageBox, QPushButton, QSlider,
     QSystemTrayIcon,
     QTabWidget, QVBoxLayout, QWidget, QMenu, QStackedWidget,
 )
@@ -21,7 +22,7 @@ from .api import APIError, TimeBankAPI, TokenPair
 from .auth import BrowserLogin, clear_refresh_token, open_registration, save_refresh_token, saved_refresh_token
 from .hotkeys import WindowsHotkeys
 from .models import TimeBankState, format_duration
-from .overlay import TimerOverlay
+from .overlay import OVERLAY_DEFAULTS, TimerOverlay
 
 STYLE = """
 QWidget { background: #0a0a0a; color: #dadbdf; font: 14px 'Segoe UI'; }
@@ -49,6 +50,7 @@ QComboBox { background: #1a1c20; border: 1px solid #212327; border-radius: 8px; 
 QLabel#eyebrow { color: #7d8187; font: 12px 'Consolas'; letter-spacing: 2px; }
 QLabel#pageTitle { color: #ffffff; font: 24px 'Segoe UI'; }
 QLabel#bodyMuted { color: #7d8187; font-size: 12px; }
+QLabel#sliderValue { color: #dadbdf; font: 12px 'Consolas'; min-width: 42px; }
 QWidget#homeCard, QWidget#pageCard { background: #191919; border: 1px solid #2a2c30; border-radius: 8px; }
 QLabel#metricLabel { color: #7d8187; font: 11px 'Consolas'; letter-spacing: 1px; }
 QLabel#balance { color: #ffffff; font: 44px 'Consolas'; }
@@ -277,80 +279,169 @@ class MainWindow(QMainWindow):
     def _overlay_settings(self) -> QWidget:
         page = QWidget()
         layout = QVBoxLayout(page)
-        layout.setContentsMargins(38, 20, 38, 28)
-        layout.setSpacing(12)
+        layout.setContentsMargins(38, 14, 38, 18)
+        layout.setSpacing(8)
         title = QLabel("On-top timer")
         title.setObjectName("pageTitle")
         card = QWidget()
         card.setObjectName("pageCard")
         card_layout = QVBoxLayout(card)
-        card_layout.setContentsMargins(24, 20, 24, 22)
-        card_layout.setSpacing(12)
+        card_layout.setContentsMargins(24, 14, 24, 16)
+        card_layout.setSpacing(7)
         self.overlay_enabled = QCheckBox("Show the always-on-top timer")
-        self.overlay_enabled.setChecked(self.owner.settings.value("overlay/enabled", True, bool))
+        self.overlay_enabled.setChecked(
+            self.owner.settings.value("overlay/enabled", OVERLAY_DEFAULTS["enabled"], bool)
+        )
         self.overlay_enabled.toggled.connect(self.owner.set_overlay_visible)
+        self.overlay_buttons = QCheckBox("Show start and stop buttons")
+        self.overlay_buttons.setChecked(
+            self.owner.settings.value("overlay/show_buttons", OVERLAY_DEFAULTS["show_buttons"], bool)
+        )
+        self.overlay_buttons.toggled.connect(
+            lambda checked: self.owner.settings.setValue("overlay/show_buttons", checked)
+        )
         hint = QLabel("Move the timer by holding Ctrl while dragging. Without Ctrl, hovering makes it click-through.")
         hint.setObjectName("bodyMuted")
         hint.setWordWrap(True)
         opacity = QSlider(Qt.Orientation.Horizontal)
         opacity.setRange(5, 80)
-        opacity.setValue(int(float(self.owner.settings.value("overlay/hover_opacity", 0.22)) * 100))
+        opacity.setValue(int(float(self.owner.settings.value(
+            "overlay/hover_opacity", OVERLAY_DEFAULTS["hover_opacity"]
+        )) * 100))
         opacity.valueChanged.connect(lambda value: self.owner.settings.setValue("overlay/hover_opacity", value / 100))
         timer_display = QComboBox()
         timer_display.addItem("Current activity time", "activity")
         timer_display.addItem("Total Time Bank balance", "balance")
-        selected_display = str(self.owner.settings.value("overlay/time_display", "activity"))
+        selected_display = str(self.owner.settings.value(
+            "overlay/time_display", OVERLAY_DEFAULTS["time_display"]
+        ))
         timer_display.setCurrentIndex(max(0, timer_display.findData(selected_display)))
         timer_display.currentIndexChanged.connect(
             lambda _index: self.owner.settings.setValue("overlay/time_display", timer_display.currentData())
         )
-        outline_width = QDoubleSpinBox()
-        outline_width.setRange(0.0, 8.0)
-        outline_width.setDecimals(1)
-        outline_width.setSingleStep(0.5)
-        outline_width.setSuffix(" px")
-        outline_width.setValue(float(self.owner.settings.value("overlay/outline_width", 1.0)))
-        outline_width.setToolTip("Black edge around the timer and its start/stop marks")
-        outline_width.valueChanged.connect(
-            lambda value: self.owner.settings.setValue("overlay/outline_width", value)
+        self.outline_width, outline_control = self._setting_slider(
+            0,
+            16,
+            round(float(self.owner.settings.value(
+                "overlay/outline_width", OVERLAY_DEFAULTS["outline_width"]
+            )) * 2),
+            lambda value: f"{value / 2:g} px",
+            lambda value: self.owner.settings.setValue("overlay/outline_width", value / 2),
         )
-        timer_font_size = QSpinBox()
-        timer_font_size.setRange(16, 72)
-        timer_font_size.setSuffix(" px")
-        timer_font_size.setValue(int(float(self.owner.settings.value("overlay/timer_font_size", 36))))
-        timer_font_size.valueChanged.connect(
-            lambda value: self.owner.settings.setValue("overlay/timer_font_size", value)
+        outline_control.setToolTip("Black edge around the timer and its start/stop marks")
+        self.timer_font_size, timer_size_control = self._setting_slider(
+            16,
+            72,
+            int(float(self.owner.settings.value(
+                "overlay/timer_font_size", OVERLAY_DEFAULTS["timer_font_size"]
+            ))),
+            lambda value: f"{value} px",
+            lambda value: self.owner.settings.setValue("overlay/timer_font_size", value),
         )
-        icon_font_size = QSpinBox()
-        icon_font_size.setRange(8, 32)
-        icon_font_size.setSuffix(" px")
-        icon_font_size.setValue(int(float(self.owner.settings.value("overlay/icon_font_size", 15))))
-        icon_font_size.valueChanged.connect(
-            lambda value: self.owner.settings.setValue("overlay/icon_font_size", value)
+        self.icon_font_size, icon_size_control = self._setting_slider(
+            8,
+            32,
+            int(float(self.owner.settings.value(
+                "overlay/icon_font_size", OVERLAY_DEFAULTS["icon_font_size"]
+            ))),
+            lambda value: f"{value} px",
+            lambda value: self.owner.settings.setValue("overlay/icon_font_size", value),
         )
-        work_color = QPushButton(str(self.owner.settings.value("overlay/work_color", "#a0c3ec")))
-        play_color = QPushButton(str(self.owner.settings.value("overlay/play_color", "#ff6b62")))
-        work_color.clicked.connect(lambda: self._choose_overlay_color("work", work_color))
-        play_color.clicked.connect(lambda: self._choose_overlay_color("play", play_color))
+        time_parts = QWidget()
+        time_parts_layout = QHBoxLayout(time_parts)
+        time_parts_layout.setContentsMargins(0, 0, 0, 0)
+        time_parts_layout.setSpacing(14)
+        self.time_part_checks: dict[str, QCheckBox] = {}
+        for component, label in (("hours", "Hours"), ("minutes", "Minutes"), ("seconds", "Seconds")):
+            checkbox = QCheckBox(label)
+            checkbox.setChecked(self.owner.settings.value(
+                f"overlay/show_{component}", OVERLAY_DEFAULTS[f"show_{component}"], bool
+            ))
+            checkbox.toggled.connect(
+                lambda checked, name=component: self._set_time_component(name, checked)
+            )
+            self.time_part_checks[component] = checkbox
+            time_parts_layout.addWidget(checkbox)
+        if not any(checkbox.isChecked() for checkbox in self.time_part_checks.values()):
+            self.time_part_checks["seconds"].setChecked(True)
+        time_parts_layout.addStretch()
+        self.work_color = QPushButton(str(self.owner.settings.value(
+            "overlay/work_color", OVERLAY_DEFAULTS["work_color"]
+        )))
+        self.play_color = QPushButton(str(self.owner.settings.value(
+            "overlay/play_color", OVERLAY_DEFAULTS["play_color"]
+        )))
+        self.work_color.clicked.connect(lambda: self._choose_overlay_color("work", self.work_color))
+        self.play_color.clicked.connect(lambda: self._choose_overlay_color("play", self.play_color))
         form = QFormLayout()
         form.setHorizontalSpacing(18)
-        form.setVerticalSpacing(10)
+        form.setVerticalSpacing(6)
         form.setLabelAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
         form.addRow("Hover opacity", opacity)
         form.addRow("Timer display", timer_display)
-        form.addRow("Black outline width", outline_width)
-        form.addRow("Timer number size", timer_font_size)
-        form.addRow("Button icon size", icon_font_size)
-        form.addRow("Work color", work_color)
-        form.addRow("Play color", play_color)
+        form.addRow("Time parts", time_parts)
+        form.addRow("Black outline width", outline_control)
+        form.addRow("Timer number size", timer_size_control)
+        form.addRow("Button icon size", icon_size_control)
+        form.addRow("Work color", self.work_color)
+        form.addRow("Play color", self.play_color)
         card_layout.addWidget(self.overlay_enabled)
+        card_layout.addWidget(self.overlay_buttons)
         card_layout.addWidget(hint)
-        card_layout.addSpacing(4)
         card_layout.addLayout(form)
+        reset = QPushButton("Reset on-top timer settings")
+        reset.clicked.connect(lambda: self._reset_overlay_settings(opacity, timer_display))
+        card_layout.addWidget(reset)
         layout.addWidget(title)
         layout.addWidget(card)
         layout.addStretch()
         return page
+
+    def _setting_slider(
+        self,
+        minimum: int,
+        maximum: int,
+        value: int,
+        formatter: Callable[[int], str],
+        changed: Callable[[int], None],
+    ) -> tuple[QSlider, QWidget]:
+        container = QWidget()
+        layout = QHBoxLayout(container)
+        layout.setContentsMargins(0, 0, 0, 0)
+        slider = QSlider(Qt.Orientation.Horizontal)
+        slider.setRange(minimum, maximum)
+        slider.setValue(value)
+        value_label = QLabel(formatter(value))
+        value_label.setObjectName("sliderValue")
+        value_label.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        slider.valueChanged.connect(lambda current: value_label.setText(formatter(current)))
+        slider.valueChanged.connect(changed)
+        layout.addWidget(slider, 1)
+        layout.addWidget(value_label)
+        return slider, container
+
+    def _set_time_component(self, component: str, checked: bool) -> None:
+        if not checked and not any(
+            checkbox.isChecked() for name, checkbox in self.time_part_checks.items() if name != component
+        ):
+            self.time_part_checks[component].setChecked(True)
+            return
+        self.owner.settings.setValue(f"overlay/show_{component}", checked)
+
+    def _reset_overlay_settings(self, opacity: QSlider, timer_display: QComboBox) -> None:
+        for key, value in OVERLAY_DEFAULTS.items():
+            self.owner.settings.setValue(f"overlay/{key}", value)
+        self.overlay_enabled.setChecked(OVERLAY_DEFAULTS["enabled"])
+        self.overlay_buttons.setChecked(OVERLAY_DEFAULTS["show_buttons"])
+        opacity.setValue(round(OVERLAY_DEFAULTS["hover_opacity"] * 100))
+        timer_display.setCurrentIndex(timer_display.findData(OVERLAY_DEFAULTS["time_display"]))
+        self.outline_width.setValue(round(OVERLAY_DEFAULTS["outline_width"] * 2))
+        self.timer_font_size.setValue(OVERLAY_DEFAULTS["timer_font_size"])
+        self.icon_font_size.setValue(OVERLAY_DEFAULTS["icon_font_size"])
+        for component, checkbox in self.time_part_checks.items():
+            checkbox.setChecked(OVERLAY_DEFAULTS[f"show_{component}"])
+        self.work_color.setText(OVERLAY_DEFAULTS["work_color"])
+        self.play_color.setText(OVERLAY_DEFAULTS["play_color"])
 
     def _choose_overlay_color(self, mode: str, button: QPushButton) -> None:
         default = "#a0c3ec" if mode == "work" else "#ff6b62"
@@ -448,7 +539,7 @@ class TimeBankApplication:
         self.overlay = TimerOverlay(self.settings)
         self.overlay.action_requested.connect(self.request_action)
         self.window = MainWindow(self)
-        self.hotkeys = WindowsHotkeys()
+        self.hotkeys = WindowsHotkeys(int(self.window.winId()))
         self.hotkeys.activated.connect(self.request_action)
         self.application.installNativeEventFilter(self.hotkeys)
         self.access_expires_at = datetime.min.replace(tzinfo=timezone.utc)

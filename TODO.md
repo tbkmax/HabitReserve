@@ -173,23 +173,11 @@
 - [ ] This is a tab in installable time bank program
 - [ ] 
 
-#### 9.2 On top Timer
-- [ ] for the time bank program, it will contains a feature that can turn on or off, default will turn on
-- [ ] that this will create a always on top timer that shows activity time, and has 3 button under that timer
-- [ ] one button shows icons of start working, and another is start palying
-- [ ] and middle should have a stop buttons
-- [ ] also in the setting, user should be possible to set the shortcut key for working and playing (no need for stop, for play timer running, hit start play timer means stop, and when timer is still in that play timer counting and stop state hit paly timer will restart, but in stop play state hit work will start work timer. for work timer just opposite)
-- [ ] for this timer has 2 color, for playing time it is red, for working time it is blue-ish color
-- [ ] Design should follow what in DESIGN.txt
-- [ ] and for mouse hover without pressing ctrl, it will became Transparent (how Transparent can also be do in settings)
-- [ ] when mouse hover it with ctrl it will be clickable, and if user drag it can move where timer is
-- [ ] for open and close should store where user set position is in user's local
-- [ ] 
 
 #### 9.3 Update system
-- [ ] create a system in Time Bank Tracker program that can check and update from server, (in this case should we build another server for this purpose or just create in main server? do what pro will do)
+- [ ] create a system in Time Bank Tracker program (local python client) that can check and update from server, (in this case should we build another server for this purpose or just create in main server? do what pro will do)
 - [ ] create the necessary version system for this update system
-- [ ] add in system that user can allow auto update or not (and a button for user to manual check update, if there is newer ask user if they want to update or not)
+- [ ] add in system that user can allow auto update or not (default auto update is onm, and a button for user to manual check update, if there is newer ask user if they want to update or not)
 - [ ] This system also require to create a version system that also will use in 9.5
 
 
@@ -200,7 +188,6 @@
 - [ ] let user possible to choose the folder they want to install, and all the files include the saving files should store in that folder
 - [ ] add a uninstaller for that, like any other complete windows program which user can uninstaller from windows side
 - [ ] also include correct icon
-
 
 #### 10 Add new big feature "Program"
 - [ ] which make the timer that only use web timer as default time
