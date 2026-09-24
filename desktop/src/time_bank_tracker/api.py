@@ -5,6 +5,7 @@ import threading
 import urllib.error
 import urllib.request
 from dataclasses import dataclass
+from datetime import datetime
 
 from .models import TimeBankState
 
@@ -73,10 +74,12 @@ class TimeBankAPI:
         result = self._request("/api/me")
         return str(result.get("profile", {}).get("display_name", ""))
 
-    def action(self, action: str, client_elapsed_seconds: int | None = None) -> TimeBankState:
-        body = {"action": action}
-        if client_elapsed_seconds is not None:
-            body["client_elapsed_seconds"] = max(0, int(client_elapsed_seconds))
+    def action(self, action: str, client_action_at: datetime, expected_version: int) -> TimeBankState:
+        body = {
+            "action": action,
+            "client_action_at": client_action_at.isoformat(),
+            "expected_version": expected_version,
+        }
         result = self._request("/api/time-bank", "POST", body)
         return TimeBankState.from_json(result["time_bank"])
 

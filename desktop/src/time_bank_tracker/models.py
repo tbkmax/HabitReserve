@@ -1,8 +1,9 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import math
+import time
 from typing import Any
 
 
@@ -20,6 +21,15 @@ def _as_utc(value: datetime) -> datetime:
     return value.astimezone(timezone.utc)
 
 
+def _parse_server_time(value: Any) -> datetime | None:
+    if not isinstance(value, str) or not value:
+        return None
+    try:
+        return _as_utc(datetime.fromisoformat(value.replace("Z", "+00:00")))
+    except ValueError:
+        return None
+
+
 @dataclass
 class TimeBankState:
     """A server snapshot rendered with the web timer's live-counting rules."""
@@ -30,6 +40,7 @@ class TimeBankState:
     activity_elapsed_seconds: int = 0
     anchor_at: datetime | None = None
     version: int = 0
+    server_now: datetime | None = None
 
     def __post_init__(self) -> None:
         self.balance_seconds = math.floor(self.balance_seconds)
@@ -42,20 +53,25 @@ class TimeBankState:
         )
         self.anchor_at = _as_utc(self.anchor_at) if self.anchor_at else _utc_now()
         self.version = math.floor(self.version)
+        self.server_now = _as_utc(self.server_now) if self.server_now else None
+        wall_elapsed = max(0.0, (_utc_now() - self.anchor_at).total_seconds())
+        self._monotonic_anchor = time.monotonic() - wall_elapsed
 
     @classmethod
     def from_json(cls, payload: dict[str, Any]) -> "TimeBankState":
         """Build a state from an API/SSE payload.
 
-        The web client treats the received balance as authoritative and starts
-        its local counter at receipt time. It does not count from the server's
-        serialized anchor, so request/response latency is not added locally.
+        The server supplies one canonical anchor and snapshot time. Translate
+        their interval onto this process's monotonic clock so all clients use
+        the same running baseline without depending on matching wall clocks.
         """
         balance = payload["balance_seconds"]
         mode = payload.get("mode", "idle")
         activity_mode = payload.get("activity_mode")
         activity_elapsed = payload.get("activity_elapsed_seconds", 0)
         version = payload.get("version", 0)
+        server_anchor = _parse_server_time(payload.get("anchor_at"))
+        server_now = _parse_server_time(payload.get("server_now"))
         if not isinstance(balance, (int, float)) or isinstance(balance, bool):
             raise TypeError("balance_seconds must be a number")
         if not isinstance(activity_elapsed, (int, float)) or isinstance(
@@ -65,19 +81,28 @@ class TimeBankState:
         if not isinstance(version, (int, float)) or isinstance(version, bool):
             raise TypeError("version must be a number")
 
+        received_at = _utc_now()
+        elapsed_at_snapshot = 0.0
+        if server_anchor is not None and server_now is not None:
+            elapsed_at_snapshot = max(0.0, (server_now - server_anchor).total_seconds())
+
         return cls(
             balance_seconds=math.floor(balance),
             mode=mode if isinstance(mode, str) else "idle",
             activity_mode=activity_mode if isinstance(activity_mode, str) else None,
             activity_elapsed_seconds=max(0, math.floor(activity_elapsed)),
-            anchor_at=_utc_now(),
+            anchor_at=received_at - timedelta(seconds=elapsed_at_snapshot),
             version=math.floor(version),
+            server_now=server_now,
         )
 
     def elapsed_since_anchor(self, now: datetime | None = None) -> int:
         """Return elapsed whole seconds, never counting a negative interval."""
-        current = _as_utc(now) if now else _utc_now()
-        elapsed = math.floor((current - self.anchor_at).total_seconds())
+        if now is None:
+            elapsed = math.floor(time.monotonic() - self._monotonic_anchor)
+        else:
+            current = _as_utc(now)
+            elapsed = math.floor((current - self.anchor_at).total_seconds())
         return max(0, elapsed)
 
     def live_balance(self, now: datetime | None = None) -> int:

@@ -22,6 +22,7 @@ OVERLAY_DEFAULTS = {
     "show_hours": True,
     "show_minutes": True,
     "show_seconds": True,
+    "stopped_tint": 0.24,
     "hover_opacity": 0.22,
     "time_display": "activity",
     "outline_width": 1.0,
@@ -30,6 +31,20 @@ OVERLAY_DEFAULTS = {
     "work_color": "#a0c3ec",
     "play_color": "#ff6b62",
 }
+
+STOPPED_ACCENT = "#ffc285"
+
+
+def _blend_color(base_value: str, overlay_value: str, opacity: float) -> str:
+    """Return the opaque result of placing a translucent color over a base."""
+    base = QColor(base_value)
+    overlay = QColor(overlay_value)
+    amount = max(0.0, min(1.0, opacity))
+    return QColor(
+        round(base.red() * (1 - amount) + overlay.red() * amount),
+        round(base.green() * (1 - amount) + overlay.green() * amount),
+        round(base.blue() * (1 - amount) + overlay.blue() * amount),
+    ).name()
 
 GWL_EXSTYLE = -20
 WS_EX_TRANSPARENT = 0x20
@@ -241,6 +256,11 @@ class TimerOverlay(QWidget):
         work_color = str(self.settings.value("overlay/work_color", OVERLAY_DEFAULTS["work_color"]))
         play_color = str(self.settings.value("overlay/play_color", OVERLAY_DEFAULTS["play_color"]))
         color = work_color if display_mode == "working" else play_color if display_mode == "playing" else "#ffffff"
+        if mode == "idle":
+            stopped_tint = max(0.0, min(1.0, float(self.settings.value(
+                "overlay/stopped_tint", OVERLAY_DEFAULTS["stopped_tint"]
+            ))))
+            color = _blend_color(color, STOPPED_ACCENT, stopped_tint)
         self.time_label.setStyleSheet(f"color: {color}; border: 0;")
         hovering = self.frameGeometry().contains(QCursor.pos())
         ctrl = self._control_is_pressed()

@@ -80,8 +80,12 @@ current activity duration or the live total Time Bank balance. Its controls
 can be hidden, and its hour, minute, and second fields can be shown separately
 (at least one remains visible). The On-top Timer tab also provides sliders for
 the outline, timer, and icon sizes plus a button that restores the tab's
-defaults. Visibility, display mode, opacity, appearance, shortcuts, server URL,
-and the last overlay position are stored locally.
+defaults. When stopped, the timer digits receive a configurable translucent
+sunset-yellow tint while retaining their underlying work or play color. The
+tint defaults to 24%; 0% leaves the activity color unchanged and 100% makes the
+stopped timer fully yellow. The On-top Timer tab scrolls when its controls do
+not fit in the available window. Visibility, display mode, opacity, appearance,
+shortcuts, server URL, and the last overlay position are stored locally.
 
 The client keeps the server's time-bank event stream open while signed in, so a
 change made in the website (including Stop) appears in the desktop timer without

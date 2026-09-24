@@ -24,3 +24,28 @@ func TestCalculateTimeBankStats(t *testing.T) {
 		t.Fatalf("unexpected history: %+v", stats.History)
 	}
 }
+
+func TestAcceptedTimeBankActionAt(t *testing.T) {
+	now := time.Date(2026, time.September, 24, 12, 0, 0, 0, time.UTC)
+	anchor := now.Add(-time.Hour)
+	reported := now.Add(-2 * time.Second)
+	if got := acceptedTimeBankActionAt(now, anchor, &reported); !got.Equal(reported) {
+		t.Fatalf("accepted action time = %s, want %s", got, reported)
+	}
+
+	tooOld := now.Add(-maxClientActionAge - time.Second)
+	if got := acceptedTimeBankActionAt(now, anchor, &tooOld); !got.Equal(now) {
+		t.Fatalf("old action time = %s, want server time %s", got, now)
+	}
+
+	future := now.Add(time.Second)
+	if got := acceptedTimeBankActionAt(now, anchor, &future); !got.Equal(now) {
+		t.Fatalf("future action time = %s, want clamped server time %s", got, now)
+	}
+
+	recentAnchor := now.Add(-time.Second)
+	beforeAnchor := now.Add(-2 * time.Second)
+	if got := acceptedTimeBankActionAt(now, recentAnchor, &beforeAnchor); !got.Equal(recentAnchor) {
+		t.Fatalf("pre-anchor action time = %s, want anchor %s", got, recentAnchor)
+	}
+}

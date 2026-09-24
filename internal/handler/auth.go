@@ -148,8 +148,10 @@ func (h *AuthHandler) TimeBank(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var input struct {
-		Action               string `json:"action"`
-		ClientElapsedSeconds *int64 `json:"client_elapsed_seconds,omitempty"`
+		Action                     string     `json:"action"`
+		ClientActionAt             *time.Time `json:"client_action_at,omitempty"`
+		ExpectedVersion            *int64     `json:"expected_version,omitempty"`
+		LegacyClientElapsedSeconds *int64     `json:"client_elapsed_seconds,omitempty"`
 	}
 	if err := decodeJSON(w, r, &input); err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
@@ -159,11 +161,17 @@ func (h *AuthHandler) TimeBank(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "action must be work, play, stop, or reset_activity")
 		return
 	}
-	if input.ClientElapsedSeconds != nil && (*input.ClientElapsedSeconds < 0 || *input.ClientElapsedSeconds > 10*365*24*60*60) {
-		writeError(w, http.StatusBadRequest, "client elapsed time is outside the supported range")
+	if input.ExpectedVersion != nil && *input.ExpectedVersion < 0 {
+		writeError(w, http.StatusBadRequest, "expected version must not be negative")
 		return
 	}
-	state, err := h.users.ApplyTimeBankAction(r.Context(), id, input.Action, input.ClientElapsedSeconds)
+	state, err := h.users.ApplyTimeBankAction(r.Context(), id, user.TimeBankAction{
+		Name: input.Action, ClientActionAt: input.ClientActionAt, ExpectedVersion: input.ExpectedVersion,
+	})
+	if errors.Is(err, user.ErrTimeBankConflict) {
+		writeError(w, http.StatusConflict, "time bank changed on another client; reload and try again")
+		return
+	}
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "could not update time bank")
 		return

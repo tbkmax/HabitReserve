@@ -11,6 +11,7 @@ var (
 	ErrDisplayNameExists    = errors.New("display name already exists")
 	ErrNotFound             = errors.New("user not found")
 	ErrConflict             = errors.New("relationship already exists")
+	ErrTimeBankConflict     = errors.New("time bank state changed")
 	ErrForbidden            = errors.New("operation not allowed")
 	ErrConfirmationMismatch = errors.New("confirmation does not match")
 )
@@ -92,8 +93,15 @@ type TimeBankState struct {
 	ActivityMode           string    `json:"activity_mode,omitempty"`
 	ActivityElapsedSeconds int64     `json:"activity_elapsed_seconds"`
 	AnchorAt               time.Time `json:"anchor_at"`
+	ServerNow              time.Time `json:"server_now"`
 	ActivityStartedAt      time.Time `json:"-"`
 	Version                int64     `json:"version"`
+}
+
+type TimeBankAction struct {
+	Name            string
+	ClientActionAt  *time.Time
+	ExpectedVersion *int64
 }
 
 type TimeBankInitial struct {
@@ -211,7 +219,7 @@ type Store interface {
 	Ranking(ctx context.Context, id int64) (Ranking, error)
 	Leaderboard(ctx context.Context, metric, direction string, page, pageSize int) (LeaderboardPage, error)
 	TimeBank(ctx context.Context, id int64) (TimeBankState, error)
-	ApplyTimeBankAction(ctx context.Context, id int64, action string, clientElapsedSeconds *int64) (TimeBankState, error)
+	ApplyTimeBankAction(ctx context.Context, id int64, action TimeBankAction) (TimeBankState, error)
 	TimeBankStats(ctx context.Context, id int64) (TimeBankStats, error)
 	Friends(ctx context.Context, id int64, query string) ([]Friend, error)
 	RequestFriend(ctx context.Context, requesterID, addresseeID int64) error

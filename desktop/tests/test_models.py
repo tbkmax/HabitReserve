@@ -18,7 +18,7 @@ class ModelTests(unittest.TestCase):
         state = TimeBankState(100, "playing", "playing", 20, anchor, 1)
         self.assertEqual(state.live_balance(anchor + timedelta(seconds=7)), 93)
 
-    def test_received_running_state_uses_client_receipt_time(self):
+    def test_legacy_running_state_uses_client_receipt_time(self):
         state = TimeBankState.from_json({
             "balance_seconds": 100,
             "mode": "working",
@@ -29,6 +29,21 @@ class ModelTests(unittest.TestCase):
         })
         self.assertIsNotNone(state.anchor_at)
         self.assertLessEqual(state.elapsed_since_anchor(), 1)
+
+    def test_server_snapshot_preserves_canonical_running_elapsed(self):
+        state = TimeBankState.from_json({
+            "balance_seconds": 100,
+            "mode": "working",
+            "activity_mode": "working",
+            "activity_elapsed_seconds": 20,
+            "anchor_at": "2026-01-01T00:00:00Z",
+            "server_now": "2026-01-01T00:00:07Z",
+            "version": 2,
+        })
+
+        self.assertIn(state.elapsed_since_anchor(), {7, 8})
+        self.assertIn(state.live_balance(), {107, 108})
+        self.assertIn(state.live_activity(), {27, 28})
 
     def test_duration_and_hotkey_parsing(self):
         self.assertEqual(format_duration(-3661, signed=True), "-01:01:01")

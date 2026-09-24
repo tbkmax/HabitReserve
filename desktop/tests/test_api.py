@@ -1,11 +1,39 @@
 import json
 import threading
 import unittest
+from datetime import datetime, timezone
 
 from time_bank_tracker.api import TimeBankAPI
 
 
 class APIEventTests(unittest.TestCase):
+    def test_action_sends_click_boundary_and_expected_version(self):
+        api = TimeBankAPI("http://127.0.0.1:8080")
+        captured = {}
+
+        def request(path, method="GET", body=None, authenticated=True):
+            captured.update(path=path, method=method, body=body, authenticated=authenticated)
+            return {"time_bank": {
+                "balance_seconds": 12,
+                "mode": "idle",
+                "activity_elapsed_seconds": 7,
+                "version": 4,
+            }}
+
+        api._request = request
+        clicked_at = datetime(2026, 9, 24, 12, 30, tzinfo=timezone.utc)
+
+        state = api.action("stop", clicked_at, 3)
+
+        self.assertEqual(captured["path"], "/api/time-bank")
+        self.assertEqual(captured["method"], "POST")
+        self.assertEqual(captured["body"], {
+            "action": "stop",
+            "client_action_at": clicked_at.isoformat(),
+            "expected_version": 3,
+        })
+        self.assertEqual(state.version, 4)
+
     def test_state_events_reads_state_and_ignores_keepalive(self):
         payload = {
             "balance_seconds": 12,

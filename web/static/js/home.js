@@ -28,6 +28,8 @@
     let pendingActionAnchorTimestamp = null;
     let actionInFlight = false;
     let previousActionState = null;
+    let stateVersion = 0;
+    let lastServerNowTimestamp = 0;
     let audioCtx = null;
     let toastTimeout = null;
 	let signedIn = false;
@@ -103,6 +105,12 @@
 
 	function applyServerState(state, announce = true) {
 		if (!state || !Number.isFinite(state.balance_seconds)) return;
+		const incomingVersion = Number.isFinite(state.version) ? Math.floor(state.version) : 0;
+		const serverNowTimestamp = Date.parse(state.server_now || '');
+		if (actionInFlight && incomingVersion <= stateVersion) return;
+		if (incomingVersion < stateVersion) return;
+		if (incomingVersion === stateVersion && Number.isFinite(serverNowTimestamp)
+			&& serverNowTimestamp <= lastServerNowTimestamp) return;
 		stopInterval();
 		timeBank = Math.floor(state.balance_seconds);
 		mode = state.mode === 'working' || state.mode === 'playing' ? state.mode : 'idle';
@@ -110,10 +118,21 @@
 			? state.activity_mode : null;
 		activityElapsed = Number.isFinite(state.activity_elapsed_seconds)
 			? Math.max(0, Math.floor(state.activity_elapsed_seconds)) : 0;
+		const serverAnchorTimestamp = Date.parse(state.anchor_at || '');
+		const elapsedAtSnapshot = mode !== 'idle'
+			&& Number.isFinite(serverAnchorTimestamp)
+			&& Number.isFinite(serverNowTimestamp)
+			? Math.max(0, Math.floor((serverNowTimestamp - serverAnchorTimestamp) / 1000))
+			: 0;
+		if (mode === 'working') timeBank += elapsedAtSnapshot;
+		if (mode === 'playing') timeBank -= elapsedAtSnapshot;
+		if (mode !== 'idle') activityElapsed += elapsedAtSnapshot;
+		stateVersion = incomingVersion;
+		if (Number.isFinite(serverNowTimestamp)) lastServerNowTimestamp = serverNowTimestamp;
 		lastTickTimestamp = mode === 'idle' ? null : Date.now();
 		activeAnchorTimestamp = mode === 'idle'
 			? null
-			: (pendingActionAnchorTimestamp || lastTickTimestamp);
+			: lastTickTimestamp - elapsedAtSnapshot * 1000;
 		if (!signedIn) { saveState(); recordHistoryPoint(); }
 		updateDisplay();
 		if (mode !== 'idle') startInterval();
@@ -121,7 +140,7 @@
 	}
 
 	async function syncFromServer() {
-		if (syncInFlight || document.visibilityState === 'hidden' || mode !== 'idle') return;
+		if (syncInFlight || document.visibilityState === 'hidden') return;
 		syncInFlight = true;
 		try {
 			const response = await window.TimeBankAuth.api('/api/time-bank');
@@ -155,13 +174,15 @@
 			activityElapsed,
 			lastTickTimestamp,
 			activeAnchorTimestamp,
+			stateVersion,
+			lastServerNowTimestamp,
 		};
-		const body = { action };
-		if (mode !== 'idle' && activeAnchorTimestamp) {
-			body.client_elapsed_seconds = Math.max(0,
-				Math.floor((Date.now() - activeAnchorTimestamp) / 1000));
-		}
 		const clickTimestamp = Date.now();
+		const body = {
+			action,
+			client_action_at: new Date(clickTimestamp).toISOString(),
+			expected_version: stateVersion,
+		};
 		pendingActionAnchorTimestamp = clickTimestamp;
 		previousActionState = previous;
 		actionInFlight = true;
@@ -189,6 +210,8 @@
 				activityElapsed = previousActionState.activityElapsed;
 				lastTickTimestamp = previousActionState.lastTickTimestamp;
 				activeAnchorTimestamp = previousActionState.activeAnchorTimestamp;
+				stateVersion = previousActionState.stateVersion;
+				lastServerNowTimestamp = previousActionState.lastServerNowTimestamp;
 				const rollbackElapsed = Math.max(0,
 					Math.floor((Date.now() - clickTimestamp) / 1000));
 				if (mode === 'working') {
@@ -203,6 +226,7 @@
 			previousActionState = null;
 			updateDisplay();
 			showToast('Could not sync that change. Check your connection and try again.', true);
+			syncFromServer();
 			return false;
 		}
 	}

@@ -247,7 +247,29 @@ func (s *UserStore) DeleteDesktopSession(ctx context.Context, tokenHash []byte) 
 	return nil
 }
 
-func (s *UserStore) ApplyTimeBankAction(ctx context.Context, id int64, action string, clientElapsedSeconds *int64) (user.TimeBankState, error) {
+const (
+	maxClientActionAge    = 30 * time.Second
+	maxClientActionFuture = 2 * time.Second
+)
+
+func acceptedTimeBankActionAt(now, anchor time.Time, reported *time.Time) time.Time {
+	actionAt := now
+	if reported != nil {
+		candidate := reported.UTC()
+		if !candidate.Before(now.Add(-maxClientActionAge)) && !candidate.After(now.Add(maxClientActionFuture)) {
+			actionAt = candidate
+		}
+	}
+	if actionAt.After(now) {
+		actionAt = now
+	}
+	if actionAt.Before(anchor) {
+		actionAt = anchor
+	}
+	return actionAt
+}
+
+func (s *UserStore) ApplyTimeBankAction(ctx context.Context, id int64, action user.TimeBankAction) (user.TimeBankState, error) {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return user.TimeBankState{}, fmt.Errorf("begin time bank action: %w", err)
@@ -264,14 +286,15 @@ func (s *UserStore) ApplyTimeBankAction(ctx context.Context, id int64, action st
 	if err != nil {
 		return user.TimeBankState{}, fmt.Errorf("lock time bank state: %w", err)
 	}
+	if action.ExpectedVersion != nil && state.Version != *action.ExpectedVersion {
+		return user.TimeBankState{}, user.ErrTimeBankConflict
+	}
 
 	now := time.Now().UTC()
-	elapsed := int64(now.Sub(state.AnchorAt) / time.Second)
+	actionAt := acceptedTimeBankActionAt(now, state.AnchorAt, action.ClientActionAt)
+	elapsed := int64(actionAt.Sub(state.AnchorAt) / time.Second)
 	if elapsed < 0 {
 		elapsed = 0
-	}
-	if clientElapsedSeconds != nil {
-		elapsed = *clientElapsedSeconds
 	}
 	if state.Mode == "working" {
 		state.BalanceSeconds += elapsed
@@ -281,13 +304,9 @@ func (s *UserStore) ApplyTimeBankAction(ctx context.Context, id int64, action st
 		state.ActivityElapsedSeconds += elapsed
 	}
 	if elapsed > 0 && (state.Mode == "working" || state.Mode == "playing") {
-		startedAt := state.AnchorAt
-		if clientElapsedSeconds != nil {
-			startedAt = now.Add(-time.Duration(elapsed) * time.Second)
-		}
 		if _, err := tx.Exec(ctx, `INSERT INTO time_bank_sessions
 			(user_id, mode, started_at, ended_at, duration_seconds) VALUES ($1, $2, $3, $4, $5)`,
-			id, state.Mode, startedAt, now, elapsed); err != nil {
+			id, state.Mode, state.AnchorAt, actionAt, elapsed); err != nil {
 			return user.TimeBankState{}, fmt.Errorf("record time bank session: %w", err)
 		}
 		column := "play_seconds"
@@ -298,13 +317,13 @@ func (s *UserStore) ApplyTimeBankAction(ctx context.Context, id int64, action st
 			return user.TimeBankState{}, fmt.Errorf("update leaderboard stats: %w", err)
 		}
 	}
-	switch action {
+	switch action.Name {
 	case "work", "play":
-		next := map[string]string{"work": "working", "play": "playing"}[action]
+		next := map[string]string{"work": "working", "play": "playing"}[action.Name]
 		if state.ActivityMode != next {
 			state.ActivityMode = next
 			state.ActivityElapsedSeconds = 0
-			state.ActivityStartedAt = now
+			state.ActivityStartedAt = actionAt
 		}
 		state.Mode = next
 	case "stop":
@@ -333,7 +352,7 @@ func (s *UserStore) ApplyTimeBankAction(ctx context.Context, id int64, action st
 	default:
 		return user.TimeBankState{}, fmt.Errorf("unknown time bank action")
 	}
-	state.AnchorAt, state.Version = now, state.Version+1
+	state.AnchorAt, state.ServerNow, state.Version = actionAt, now, state.Version+1
 	_, err = tx.Exec(ctx, `UPDATE time_bank_states SET balance_seconds=$2, mode=$3,
 		activity_mode=NULLIF($4, ''), activity_elapsed_seconds=$5, anchor_at=$6,
 		activity_started_at=$7, version=$8, updated_at=$6 WHERE user_id=$1`, id, state.BalanceSeconds, state.Mode,
@@ -404,7 +423,7 @@ func (s *UserStore) timeBankQuery(ctx context.Context, query string, id int64) (
 		state.BalanceSeconds -= elapsed
 		state.ActivityElapsedSeconds += elapsed
 	}
-	state.AnchorAt = now
+	state.AnchorAt, state.ServerNow = now, now
 	return state, nil
 }
 

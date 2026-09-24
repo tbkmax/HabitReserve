@@ -14,7 +14,7 @@ from PySide6.QtGui import (
 from PySide6.QtWidgets import (
     QApplication, QCheckBox, QColorDialog, QComboBox, QFormLayout, QFrame, QHBoxLayout,
     QLabel, QLineEdit, QMainWindow, QMessageBox, QPushButton, QSlider,
-    QSystemTrayIcon,
+    QScrollArea, QSystemTrayIcon,
     QTabWidget, QVBoxLayout, QWidget, QMenu, QStackedWidget,
 )
 
@@ -47,6 +47,13 @@ QPushButton#dangerButton { color: #ff8a8f; border-color: rgba(255, 107, 98, 90);
 QLineEdit { background: #1a1c20; border: 1px solid #212327; border-radius: 8px; padding: 9px; }
 QLineEdit:focus { border-color: rgba(255, 255, 255, 90); }
 QComboBox { background: #1a1c20; border: 1px solid #212327; border-radius: 8px; padding: 7px 10px; }
+QScrollArea#overlaySettingsScroll { background: #0a0a0a; border: 0; }
+QScrollBar:vertical { background: #111214; width: 10px; margin: 0; }
+QScrollBar::handle:vertical { background: #363a3f; border-radius: 5px; min-height: 28px; }
+QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; }
+QScrollBar:horizontal { background: #111214; height: 10px; margin: 0; }
+QScrollBar::handle:horizontal { background: #363a3f; border-radius: 5px; min-width: 28px; }
+QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal { width: 0; }
 QLabel#eyebrow { color: #7d8187; font: 12px 'Consolas'; letter-spacing: 2px; }
 QLabel#pageTitle { color: #ffffff; font: 24px 'Segoe UI'; }
 QLabel#bodyMuted { color: #7d8187; font-size: 12px; }
@@ -347,6 +354,15 @@ class MainWindow(QMainWindow):
             lambda value: f"{value} px",
             lambda value: self.owner.settings.setValue("overlay/icon_font_size", value),
         )
+        self.stopped_tint, stopped_tint_control = self._setting_slider(
+            0,
+            100,
+            round(float(self.owner.settings.value(
+                "overlay/stopped_tint", OVERLAY_DEFAULTS["stopped_tint"]
+            )) * 100),
+            lambda value: f"{value}%",
+            lambda value: self.owner.settings.setValue("overlay/stopped_tint", value / 100),
+        )
         time_parts = QWidget()
         time_parts_layout = QHBoxLayout(time_parts)
         time_parts_layout.setContentsMargins(0, 0, 0, 0)
@@ -383,6 +399,7 @@ class MainWindow(QMainWindow):
         form.addRow("Black outline width", outline_control)
         form.addRow("Timer number size", timer_size_control)
         form.addRow("Button icon size", icon_size_control)
+        form.addRow("Stopped yellow tint", stopped_tint_control)
         form.addRow("Work color", self.work_color)
         form.addRow("Play color", self.play_color)
         card_layout.addWidget(self.overlay_enabled)
@@ -395,7 +412,13 @@ class MainWindow(QMainWindow):
         layout.addWidget(title)
         layout.addWidget(card)
         layout.addStretch()
-        return page
+        scroll = QScrollArea()
+        scroll.setObjectName("overlaySettingsScroll")
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        scroll.setWidgetResizable(True)
+        page.setMinimumHeight(page.sizeHint().height())
+        scroll.setWidget(page)
+        return scroll
 
     def _setting_slider(
         self,
@@ -438,6 +461,7 @@ class MainWindow(QMainWindow):
         self.outline_width.setValue(round(OVERLAY_DEFAULTS["outline_width"] * 2))
         self.timer_font_size.setValue(OVERLAY_DEFAULTS["timer_font_size"])
         self.icon_font_size.setValue(OVERLAY_DEFAULTS["icon_font_size"])
+        self.stopped_tint.setValue(round(OVERLAY_DEFAULTS["stopped_tint"] * 100))
         for component, checkbox in self.time_part_checks.items():
             checkbox.setChecked(OVERLAY_DEFAULTS[f"show_{component}"])
         self.work_color.setText(OVERLAY_DEFAULTS["work_color"])
@@ -578,12 +602,15 @@ class TimeBankApplication:
         if self.action_in_flight:
             return
         effective = "stop" if action in {"work", "play"} and self.state.mode == {"work": "working", "play": "playing"}[action] else action
-        client_elapsed = self.state.elapsed_since_anchor() if self.state.mode in {"working", "playing"} else None
+        expected_version = self.state.version
         self.previous_action_state = self.state
         self.action_in_flight = True
         self.pending_action_anchor = datetime.now(timezone.utc)
         self._apply_optimistic_action(effective)
-        self._submit(lambda: self.api.action(effective, client_elapsed), "action")
+        self._submit(
+            lambda: self.api.action(effective, self.pending_action_anchor, expected_version),
+            "action",
+        )
 
     def _apply_optimistic_action(self, action: str) -> None:
         now = datetime.now(timezone.utc)
@@ -620,7 +647,7 @@ class TimeBankApplication:
             return
         if datetime.now(timezone.utc) >= self.access_expires_at - timedelta(minutes=2):
             self._submit(lambda: self.api.refresh(self.refresh_token), "tokens")
-        elif self.state.mode not in {"working", "playing"}:
+        else:
             self._submit(self.api.state, "state")
 
     def logout(self) -> None:
@@ -680,8 +707,6 @@ class TimeBankApplication:
             self.set_overlay_visible(self.settings.value("overlay/enabled", True, bool))
             self.refresh_state()
         elif kind == "action" and isinstance(result, TimeBankState):
-            if self.pending_action_anchor is not None and result.mode in {"working", "playing"}:
-                result.anchor_at = self.pending_action_anchor
             self.action_in_flight = False
             self.previous_action_state = None
             self.pending_action_anchor = None
@@ -692,8 +717,15 @@ class TimeBankApplication:
             self.window.set_display_name(result)
 
     def _accept_state(self, state: TimeBankState) -> None:
-        if self.action_in_flight and self.pending_action_anchor is not None and state.mode in {"working", "playing"}:
-            state.anchor_at = self.pending_action_anchor
+        if self.action_in_flight and state.version <= self.state.version:
+            return
+        if (
+            state.version == self.state.version
+            and state.server_now is not None
+            and self.state.server_now is not None
+            and state.server_now < self.state.server_now
+        ):
+            return
         if state.version < self.state.version or (
             state.version == self.state.version
             and state.balance_seconds == self.state.balance_seconds

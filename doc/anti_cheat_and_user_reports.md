@@ -7,8 +7,8 @@ unusual measurement as proof of cheating.
 ## What is recorded
 
 The server should keep an append-only integrity log for relevant timer actions.
-An entry may include the user, action/session ID, client-reported duration,
-server-observed duration, session boundaries, detector name, severity,
+An entry may include the user, action/session ID, client-reported click
+boundary, server-accepted boundary, session duration, detector name, severity,
 threshold, explanation, request ID, and creation time. It must not contain
 passwords, tokens, or unnecessary private-message content.
 
@@ -19,7 +19,7 @@ The log should support investigation of:
 - rapid client-clock changes;
 - excessive action or heartbeat activity;
 - duplicate concurrent actions; and
-- repeated disagreement between client-reported and server-observed timing.
+- repeated disagreement between client click boundaries and server-observed timing.
 
 These signals are evidence. Detector thresholds should be configurable, and
 detector failures must never change a user's balance or lock an account.

@@ -18,17 +18,24 @@ This keeps database traffic low.
 ## Changing the timer
 
 Authenticated clients send actions to `POST /api/time-bank`: `work`, `play`,
-`stop`, or `reset_activity`. Clients may include `client_elapsed_seconds`, the
-whole seconds measured locally since the last client-visible running state.
-When supplied, the server uses that value to preserve the user's click-to-click
-duration and avoid adding request latency to the timer. Clients that omit it
-fall back to server-anchor elapsed time.
+`stop`, or `reset_activity`. Current clients include `client_action_at`, the
+UTC click boundary, and `expected_version`, the last canonical state they saw.
+The timestamp is only a latency hint: the server accepts it within a narrow
+window, clamps it to the current session and server receive time, and otherwise
+uses server time. A stale version is rejected with HTTP 409.
+The deprecated `client_elapsed_seconds` field is temporarily accepted for
+rolling upgrades but is ignored; it can no longer replace server-owned time.
 
-The server locks that user's row, applies the client-reported duration when
-available (or server-anchor elapsed time otherwise), performs the action, and
-commits the result in one transaction. This prevents two devices from
-overwriting or double-counting each other's changes; clients should serialize
-their own actions and use the returned version for reconciliation.
+The server locks that user's row, calculates the complete elapsed interval from
+the stored canonical anchor to the accepted action boundary, performs the
+action, and commits the result in one transaction. Clients never replace that
+interval with time measured since their latest refresh. This keeps reconnects,
+page reloads, and multiple devices from truncating a running session.
+
+Responses include `anchor_at`, `server_now`, and `version`. Browser and desktop
+clients immediately render optimistic Start/Stop feedback, then reconcile to
+that canonical snapshot. While running, they advance the snapshot locally; a
+refresh or SSE reconnect safely rebases them onto the same server timeline.
 
 `GET /api/time-bank` returns the current calculated state. A new account's
 initial local state is saved when registration creates its database row.

@@ -125,20 +125,29 @@ func (m *memoryUsers) TimeBank(_ context.Context, id int64) (user.TimeBankState,
 	return state, nil
 }
 
-func (m *memoryUsers) ApplyTimeBankAction(_ context.Context, id int64, action string, clientElapsedSeconds *int64) (user.TimeBankState, error) {
+func (m *memoryUsers) ApplyTimeBankAction(_ context.Context, id int64, action user.TimeBankAction) (user.TimeBankState, error) {
 	state, ok := m.timeBanks[id]
 	if !ok {
 		return user.TimeBankState{}, user.ErrNotFound
 	}
-	if clientElapsedSeconds != nil && state.Mode != "idle" {
-		if state.Mode == "working" {
-			state.BalanceSeconds += *clientElapsedSeconds
-		} else if state.Mode == "playing" {
-			state.BalanceSeconds -= *clientElapsedSeconds
-		}
-		state.ActivityElapsedSeconds += *clientElapsedSeconds
+	if action.ExpectedVersion != nil && state.Version != *action.ExpectedVersion {
+		return user.TimeBankState{}, user.ErrTimeBankConflict
 	}
-	switch action {
+	now := time.Now().UTC()
+	actionAt := now
+	if action.ClientActionAt != nil && !action.ClientActionAt.Before(state.AnchorAt) && !action.ClientActionAt.After(now) {
+		actionAt = action.ClientActionAt.UTC()
+	}
+	elapsed := int64(actionAt.Sub(state.AnchorAt) / time.Second)
+	if elapsed > 0 && state.Mode != "idle" {
+		if state.Mode == "working" {
+			state.BalanceSeconds += elapsed
+		} else if state.Mode == "playing" {
+			state.BalanceSeconds -= elapsed
+		}
+		state.ActivityElapsedSeconds += elapsed
+	}
+	switch action.Name {
 	case "work":
 		state.Mode, state.ActivityMode = "working", "working"
 	case "play":
@@ -149,7 +158,7 @@ func (m *memoryUsers) ApplyTimeBankAction(_ context.Context, id int64, action st
 		state.Mode, state.ActivityMode, state.ActivityElapsedSeconds = "idle", "", 0
 	}
 	state.Version++
-	state.AnchorAt = time.Now().UTC()
+	state.AnchorAt, state.ServerNow = actionAt, now
 	m.timeBanks[id] = state
 	return state, nil
 }
@@ -978,6 +987,12 @@ func TestRegistrationImportsLocalTimeBankAndActionsRequireAuthentication(t *test
 	response = requestJSON(t, mux, http.MethodPost, "/api/time-bank", map[string]string{"action": "play"}, login.Token)
 	if response.Code != http.StatusOK || !bytes.Contains(response.Body.Bytes(), []byte(`"mode":"playing"`)) {
 		t.Fatalf("play action failed: status=%d body=%s", response.Code, response.Body.String())
+	}
+	response = requestJSON(t, mux, http.MethodPost, "/api/time-bank", map[string]any{
+		"action": "stop", "expected_version": 1, "client_action_at": time.Now().UTC(),
+	}, login.Token)
+	if response.Code != http.StatusConflict {
+		t.Fatalf("stale timer action status=%d, want 409; body=%s", response.Code, response.Body.String())
 	}
 	if response := requestJSON(t, mux, http.MethodGet, "/api/time-bank", nil, ""); response.Code != http.StatusUnauthorized {
 		t.Fatalf("unauthenticated time bank status = %d, want 401", response.Code)
