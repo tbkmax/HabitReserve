@@ -11,9 +11,10 @@ from .models import TimeBankState
 
 
 class APIError(RuntimeError):
-    def __init__(self, message: str, status: int = 0):
+    def __init__(self, message: str, status: int = 0, retry_after: int = 0):
         super().__init__(message)
         self.status = status
+        self.retry_after = retry_after
 
 
 @dataclass(frozen=True)
@@ -46,7 +47,13 @@ class TimeBankAPI:
                 message = json.loads(error.read()).get("error", "Request failed")
             except (ValueError, AttributeError):
                 message = "Request failed"
-            raise APIError(message, error.code) from error
+            try:
+                retry_after = max(0, int(error.headers.get("Retry-After", "0")))
+            except (AttributeError, TypeError, ValueError):
+                retry_after = 0
+            if error.code == 429 and retry_after:
+                message = f"{message} Try again in about {retry_after} seconds."
+            raise APIError(message, error.code, retry_after) from error
         except urllib.error.URLError as error:
             raise APIError("Cannot reach the Time Bank server") from error
 

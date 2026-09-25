@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Please wait · Time Bank</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/static/css/pages.css">
+    <link rel="stylesheet" href="/static/css/rate-limited.css?v=20260925.1">
+</head>
+<body>
+    <main class="rate-limit-shell">
+        <section class="rate-limit-card" aria-labelledby="rate-limit-title">
+            <p class="eyebrow">Request paused · 429</p>
+            <h1 id="rate-limit-title">Please wait a moment</h1>
+            <p class="body-copy">This device sent several requests in a short time. Try again in about <span class="retry-time">RETRY_SECONDS seconds</span>.</p>
+            <a class="button" href="/login">Return to login</a>
+        </section>
+    </main>
+</body>
+</html>

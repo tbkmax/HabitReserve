@@ -10,12 +10,14 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"math"
 	"net/http"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
 
+	"app/internal/abuse"
 	"app/internal/accountcleanup"
 	appauth "app/internal/auth"
 )
@@ -31,12 +33,15 @@ type Handler struct {
 	store           Store
 	sessionTTL      time.Duration
 	deletionEnabled bool
-	loginMu         sync.Mutex
-	loginAttempts   map[string][]time.Time
+	loginLimiter    *abuse.Guard
+	loginPolicy     abuse.Limit
 }
 
 func NewHandler(store Store, sessionTTL time.Duration, deletionEnabled bool) *Handler {
-	return &Handler{store: store, sessionTTL: sessionTTL, deletionEnabled: deletionEnabled, loginAttempts: make(map[string][]time.Time)}
+	config := abuse.DefaultConfig()
+	config.MaxEntries = 10_000
+	policy := abuse.Limit{Name: "admin.login.ip", Requests: 5, Window: 5 * time.Minute, Burst: 5}
+	return &Handler{store: store, sessionTTL: sessionTTL, deletionEnabled: deletionEnabled, loginLimiter: abuse.New(config), loginPolicy: policy}
 }
 
 func (h *Handler) Mux() *http.ServeMux {
@@ -71,7 +76,13 @@ func (h *Handler) Mux() *http.ServeMux {
 
 func (h *Handler) login(w http.ResponseWriter, r *http.Request) {
 	requestID := requestID()
-	if !h.allowLogin(r.RemoteAddr) {
+	if decision := h.loginLimiter.Allow(h.loginPolicy, abuse.ClientIP(r)); !decision.Allowed {
+		retryAfter := int(math.Ceil(decision.RetryAfter.Seconds()))
+		if retryAfter < 1 {
+			retryAfter = 1
+		}
+		w.Header().Set("Retry-After", strconv.Itoa(retryAfter))
+		w.Header().Set("Cache-Control", "no-store")
 		h.auditLogin(r.Context(), nil, "", "failure", "rate limited", requestID)
 		writeError(w, http.StatusTooManyRequests, "too many sign-in attempts; try again shortly")
 		return
@@ -86,7 +97,13 @@ func (h *Handler) login(w http.ResponseWriter, r *http.Request) {
 	}
 	input.Email = strings.ToLower(strings.TrimSpace(input.Email))
 	administrator, err := h.store.AdministratorByEmail(r.Context(), input.Email)
-	if errors.Is(err, ErrNotFound) || (err == nil && !appauth.CheckPassword(administrator.PasswordHash, input.Password)) {
+	if errors.Is(err, ErrNotFound) {
+		checkAdminDummyPassword(input.Password)
+		h.auditLogin(r.Context(), nil, input.Email, "failure", "invalid credentials", requestID)
+		writeError(w, http.StatusUnauthorized, "invalid email or password")
+		return
+	}
+	if err == nil && !appauth.CheckPassword(administrator.PasswordHash, input.Password) {
 		h.auditLogin(r.Context(), nil, input.Email, "failure", "invalid credentials", requestID)
 		writeError(w, http.StatusUnauthorized, "invalid email or password")
 		return
@@ -113,6 +130,20 @@ func (h *Handler) login(w http.ResponseWriter, r *http.Request) {
 	h.auditLogin(r.Context(), &administrator.ID, administrator.Email, "success", "", requestID)
 	h.setCookie(w, r, token, expiresAt)
 	writeJSON(w, http.StatusOK, sessionResponse(administrator, csrf, expiresAt))
+}
+
+var (
+	adminDummyPasswordOnce sync.Once
+	adminDummyPasswordHash string
+)
+
+func checkAdminDummyPassword(password string) {
+	adminDummyPasswordOnce.Do(func() {
+		adminDummyPasswordHash, _ = appauth.HashPassword("dummy-admin-password-that-is-never-valid")
+	})
+	if adminDummyPasswordHash != "" {
+		_ = appauth.CheckPassword(adminDummyPasswordHash, password)
+	}
 }
 
 func (h *Handler) currentSession(w http.ResponseWriter, r *http.Request) {
@@ -524,26 +555,6 @@ func (h *Handler) setCookie(w http.ResponseWriter, r *http.Request, token string
 }
 func (h *Handler) clearCookie(w http.ResponseWriter, r *http.Request) {
 	http.SetCookie(w, &http.Cookie{Name: adminCookieName, Value: "", Path: "/", MaxAge: -1, HttpOnly: true, Secure: requestIsHTTPS(r), SameSite: http.SameSiteStrictMode})
-}
-
-func (h *Handler) allowLogin(remote string) bool {
-	now := time.Now()
-	cutoff := now.Add(-5 * time.Minute)
-	h.loginMu.Lock()
-	defer h.loginMu.Unlock()
-	attempts := h.loginAttempts[remote]
-	kept := attempts[:0]
-	for _, attempt := range attempts {
-		if attempt.After(cutoff) {
-			kept = append(kept, attempt)
-		}
-	}
-	if len(kept) >= 5 {
-		h.loginAttempts[remote] = kept
-		return false
-	}
-	h.loginAttempts[remote] = append(kept, now)
-	return true
 }
 
 func (h *Handler) auditLogin(ctx context.Context, actorID *int64, label, result, reason, requestID string) {

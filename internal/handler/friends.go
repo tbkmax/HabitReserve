@@ -107,6 +107,9 @@ func (h *AuthHandler) Friends(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "search must be at most 40 characters")
 		return
 	}
+	if query != "" && !h.abuse.allowAPI(w, r, h.abuse.config.FriendSearch, strconv.FormatInt(id, 10)) {
+		return
+	}
 	friends, err := h.users.Friends(r.Context(), id, query)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "could not load friends")

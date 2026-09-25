@@ -114,7 +114,7 @@ func TestApplicationPagesShareNavigation(t *testing.T) {
 
 func TestFrontendAssetsAndPrivateSources(t *testing.T) {
 	mux := handler.NewMux()
-	for _, path := range []string{"/static/css/navigation.css", "/static/js/home.js"} {
+	for _, path := range []string{"/static/css/navigation.css", "/static/css/rate-limited.css", "/static/js/home.js"} {
 		req := httptest.NewRequest(http.MethodGet, path, nil)
 		rr := httptest.NewRecorder()
 		mux.ServeHTTP(rr, req)
@@ -137,7 +137,7 @@ func TestFrontendAssetsAndPrivateSources(t *testing.T) {
 	if !bytes.Contains(profileResponse.Body.Bytes(), []byte(`id="profileRank"`)) || !bytes.Contains(profileResponse.Body.Bytes(), []byte(`href="/leaderboard"`)) {
 		t.Fatal("profile page is missing its visible ranking panel")
 	}
-	for _, path := range []string{"/navigation.css", "/DESIGN.txt", "/timebank_design.txt", "/nested/charts.html"} {
+	for _, path := range []string{"/navigation.css", "/DESIGN.txt", "/timebank_design.txt", "/rate-limited.html", "/nested/charts.html"} {
 		req := httptest.NewRequest(http.MethodGet, path, nil)
 		rr := httptest.NewRecorder()
 		mux.ServeHTTP(rr, req)

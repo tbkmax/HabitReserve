@@ -29,6 +29,7 @@ type AuthHandler struct {
 	rankingEvents  *rankingEventHub
 	dmEvents       *directMessageEventHub
 	desktopAuth    *desktopAuthorizationCodes
+	abuse          *AbuseProtection
 }
 
 func (h *AuthHandler) RegisterPage(w http.ResponseWriter, r *http.Request) {
@@ -43,8 +44,12 @@ func (h *AuthHandler) RegisterPage(w http.ResponseWriter, r *http.Request) {
 	servePageWithReplacements(w, r, "register.html", "", map[string]string{"ACCOUNT_RETENTION_NOTICE": notice})
 }
 
-func NewAuthHandler(users user.Store, tokens *appauth.TokenManager) *AuthHandler {
-	return &AuthHandler{users: users, tokens: tokens, timeBankEvents: newTimeBankEventHub(), friendEvents: newFriendEventHub(), rankingEvents: newRankingEventHub(), dmEvents: newDirectMessageEventHub(), desktopAuth: newDesktopAuthorizationCodes()}
+func NewAuthHandler(users user.Store, tokens *appauth.TokenManager, protections ...*AbuseProtection) *AuthHandler {
+	protection := defaultAbuseProtection()
+	if len(protections) > 0 && protections[0] != nil {
+		protection = protections[0]
+	}
+	return &AuthHandler{users: users, tokens: tokens, timeBankEvents: newTimeBankEventHub(), friendEvents: newFriendEventHub(), rankingEvents: newRankingEventHub(), dmEvents: newDirectMessageEventHub(), desktopAuth: newDesktopAuthorizationCodes(), abuse: protection}
 }
 
 type credentials struct {
@@ -67,6 +72,10 @@ var presenceClientIDPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{16,64}$`)
 func (h *AuthHandler) Register(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		methodNotAllowed(w, http.MethodPost)
+		return
+	}
+	client := directClientKey(r)
+	if !h.abuse.allowAPI(w, r, h.abuse.config.Registration, client) || !h.abuse.allowAPI(w, r, h.abuse.config.RegistrationDaily, client) {
 		return
 	}
 	var input credentials
@@ -187,14 +196,28 @@ func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 		methodNotAllowed(w, http.MethodPost)
 		return
 	}
+	if !h.abuse.allowAPI(w, r, h.abuse.config.LoginIP, directClientKey(r)) {
+		return
+	}
 	var input credentials
 	if err := decodeJSON(w, r, &input); err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
 	input.Email = strings.ToLower(strings.TrimSpace(input.Email))
+	identity := privateKey(input.Email)
+	if decision := h.abuse.guard.LoginAllowed(identity); !decision.Allowed {
+		h.abuse.denyAPI(w, r, "login.identity", decision.RetryAfter)
+		return
+	}
 	found, err := h.users.ByEmail(r.Context(), input.Email)
-	if errors.Is(err, user.ErrNotFound) || (err == nil && !appauth.CheckPassword(found.PasswordHash, input.Password)) {
+	if errors.Is(err, user.ErrNotFound) {
+		checkDummyPassword(input.Password)
+		decision := h.abuse.guard.LoginFailed(identity)
+		if !decision.Allowed {
+			h.abuse.denyAPI(w, r, "login.identity", decision.RetryAfter)
+			return
+		}
 		writeError(w, http.StatusUnauthorized, "invalid email or password")
 		return
 	}
@@ -202,6 +225,16 @@ func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "could not log in")
 		return
 	}
+	if !appauth.CheckPassword(found.PasswordHash, input.Password) {
+		decision := h.abuse.guard.LoginFailed(identity)
+		if !decision.Allowed {
+			h.abuse.denyAPI(w, r, "login.identity", decision.RetryAfter)
+			return
+		}
+		writeError(w, http.StatusUnauthorized, "invalid email or password")
+		return
+	}
+	h.abuse.guard.LoginSucceeded(identity)
 	token, err := h.tokens.Create(found.ID)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "could not log in")

@@ -33,6 +33,24 @@
 - [x] read TODO 8, and prepare for let admin also can delete user (if no any permissions relate things, don't do anything and check this)
 - [x] write a extremely simple and backend server relate documentation that require to now into doc folder relate to this task
 
+#### 6.8 ask for username
+- [x] make register also require to set a username, not like current one which take the user's name in email
+- [x] for any design change should follow what in DESIGN.txt
+- [x] write a extremely simple and backend server relate documentation that require to now into doc folder relate to this task
+
+#### 6.10 account auto delete
+- [x] add account auto delete for not active for 1 months, and mention this in register page (that 1 months can be change in admin dashboard, when admin set to more than 2 months, register page should not mention this) 
+- [x] use the existing activity tracking and separate admin policy surface for the inactivity period
+- [x] create a whitelist which will not be deleted overall, with owner controls in the admin service
+- [x] protect default demo users from automatic deletion; system announcements remain durable records outside account cleanup
+- [x] write a simple backend/server document in `doc/account_auto_delete.md`
+
+#### 6.14 for users profile page that is not friends create a add friends button  
+- [x] for users profile page that is not friends create a add friends button
+- [x] for the user profile that is already friends, that same button should be change to remove friends button
+- [x] write or update a extremely simple and backend server relate documentation that require to now into doc folder relate to this task
+
+
 #### 6.11 Add a production system-announcement channel
 - [x] Replace the fake Announcement friend/DM with a dedicated Updates page in the primary navigation
 - [x] Keep announcements separate from users, profiles, friendships, presence, Time Bank, and direct-message conversations

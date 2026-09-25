@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"testing"
 	"time"
 
@@ -211,6 +212,23 @@ func TestAdminLoginAndDeletionRequiresCSRFAndReauthentication(t *testing.T) {
 	mux.ServeHTTP(response, request)
 	if response.Code != http.StatusOK || !store.deleted {
 		t.Fatalf("delete = %d, deleted=%v: %s", response.Code, store.deleted, response.Body.String())
+	}
+}
+
+func TestAdminLoginLimitUsesIPWithoutSourcePort(t *testing.T) {
+	handler, _ := newMemoryHandler(t, "owner", true)
+	mux := handler.Mux()
+	for attempt := 0; attempt < 6; attempt++ {
+		request := httptest.NewRequest(http.MethodPost, "/api/session", bytes.NewBufferString(`{"email":"missing@example.test","password":"wrong password"}`))
+		request.RemoteAddr = "192.0.2.25:" + strconv.Itoa(20_000+attempt)
+		response := httptest.NewRecorder()
+		mux.ServeHTTP(response, request)
+		if attempt < 5 && response.Code != http.StatusUnauthorized {
+			t.Fatalf("attempt %d status=%d, want 401", attempt+1, response.Code)
+		}
+		if attempt == 5 && (response.Code != http.StatusTooManyRequests || response.Header().Get("Retry-After") == "") {
+			t.Fatalf("limited attempt status=%d headers=%v body=%s", response.Code, response.Header(), response.Body.String())
+		}
 	}
 }
 

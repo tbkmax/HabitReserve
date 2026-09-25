@@ -4,6 +4,15 @@
     const message = form.querySelector('.form-message');
     const submit = form.querySelector('[type="submit"]');
 
+	function responseError(response, result, fallback) {
+		const retryAfter = Math.max(0, Number.parseInt(response.headers.get('Retry-After') || '0', 10) || 0);
+		const error = new Error(response.status === 429 && retryAfter
+			? `Too many attempts. Try again in about ${retryAfter} seconds.`
+			: result.error || fallback);
+		error.retryAfter = retryAfter;
+		return error;
+	}
+
     function localTimeBank() {
 		const fallback = { balance_seconds: 0, mode: 'idle', activity_mode: '', activity_elapsed_seconds: 0 };
 		try {
@@ -50,6 +59,7 @@
         message.textContent = '';
         submit.disabled = true;
         const values = Object.fromEntries(new FormData(form));
+		let accountCreated = false;
 		if (form.dataset.endpoint === '/api/register') values.time_bank = localTimeBank();
         try {
             let response = await fetch(form.dataset.endpoint, {
@@ -58,23 +68,29 @@
                 body: JSON.stringify(values),
             });
             let result = await response.json();
-            if (!response.ok) throw new Error(result.error || 'Something went wrong');
+            if (!response.ok) throw responseError(response, result, 'Something went wrong');
 
             if (form.dataset.endpoint === '/api/register') {
+				accountCreated = true;
                 response = await fetch('/api/login', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ email: values.email, password: values.password }),
                 });
                 result = await response.json();
-                if (!response.ok) throw new Error(result.error || 'Account created. Please log in.');
+                if (!response.ok) throw responseError(response, result, 'Account created. Please log in.');
             }
             window.TimeBankAuth.setToken('');
 			const next = new URLSearchParams(window.location.search).get('next');
 			window.location.assign(next && next.startsWith('/') && !next.startsWith('//') ? next : '/');
         } catch (error) {
-            message.textContent = error.message;
-            submit.disabled = false;
+			message.textContent = accountCreated ? `Account created. ${error.message} Use “Already registered?” to continue.` : error.message;
+			if (accountCreated) return;
+			if (error.retryAfter > 0) {
+				window.setTimeout(() => { submit.disabled = false; }, error.retryAfter * 1000);
+			} else {
+				submit.disabled = false;
+			}
         }
     });
 })();

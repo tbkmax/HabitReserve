@@ -23,23 +23,6 @@
 - [ ] 
 - [ ] write a extremely simple and backend server relate documentation that require to now into doc folder relate to this task
 
-#### 6.8 ask for username
-- [x] make register also require to set a username, not like current one which take the user's name in email
-- [x] for any design change should follow what in DESIGN.txt
-- [x] write a extremely simple and backend server relate documentation that require to now into doc folder relate to this task
-
-#### 6.10 account auto delete
-- [x] add account auto delete for not active for 1 months, and mention this in register page (that 1 months can be change in admin dashboard, when admin set to more than 2 months, register page should not mention this) 
-- [x] use the existing activity tracking and separate admin policy surface for the inactivity period
-- [x] create a whitelist which will not be deleted overall, with owner controls in the admin service
-- [x] protect default demo users from automatic deletion; system announcements remain durable records outside account cleanup
-- [x] write a simple backend/server document in `doc/account_auto_delete.md`
-
-#### 6.14 for users profile page that is not friends create a add friends button  
-- [x] for users profile page that is not friends create a add friends button
-- [x] for the user profile that is already friends, that same button should be change to remove friends button
-- [x] write or update a extremely simple and backend server relate documentation that require to now into doc folder relate to this task
-
 #### 6.15 Forgot password feature
 - [ ] add forgot password page in login
 - [ ] (but we don't have email system....)
@@ -216,19 +199,62 @@
 - [ ] Follow `doc/DESIGN.txt` for the report queue, activity-log sub-tab, status badges, review dialogs, responsive tables, and all new pages
 - [ ] Write or update the easy backend/admin summary in `doc/anti_cheat_and_user_reports.md`
 
-#### 19 rename this project
+#### 13 Cache
+- [ ]
+
+#### 14 rate limiting
+- [x] Add rate limiting and abuse controls for registration, login, desktop authorization-code exchange, refresh-token use, and expensive search or message endpoints. Include account lockout or progressive delay without making user enumeration easier.
+- [x] Implement this for the current single-public-server architecture with bounded in-memory limiter state, automatic stale-entry cleanup, and progressive login cooldowns rather than permanent account lockout
+- [x] Until TODO 16 is complete, derive the client IP only from the direct socket address and do not trust forwarded client-IP headers
+- [x] Keep `/api/` rate-limit failures as JSON with status `429` and `Retry-After`; when a browser page request is rate limited, serve a simple accessible error page that follows `doc/DESIGN.txt`, including the near-black canvas, regular-weight type, mono uppercase label, hairline card, pill action, responsive layout, and clear focus state
+- [x] This should achieve a production level settings
+- [x] write a short documents about this in doc folder
+
+#### 15 CSRF strategy
+- [ ] Add a deliberate CSRF strategy for every cookie-authenticated public state change. SameSite cookies help, but they are not a complete documented application-level CSRF policy. Keep Bearer-token desktop/API behavior separate from browser-cookie behavior.
+
+#### 16 Reverse Proxy
+- [ ] Put the application behind HTTPS and a trusted reverse proxy. Define which proxy headers are trusted before using `X-Forwarded-Proto` to decide cookie security. Add forwarded-host and proxy trust documentation.
+- [ ] Integrate TODO 14 rate limiting with the reverse proxy: accept a forwarded client IP only when the direct socket peer is in an explicitly configured trusted-proxy CIDR, reject or ignore malformed forwarding chains, and test that untrusted clients cannot spoof an address to bypass a limit
+
+#### 17 Remove insecure production fallbacks
+- [ ] Remove insecure production fallbacks or fail closed when required values are missing
+- [ ] database credentials
+- [ ] JWT secret
+- [ ] admin bootstrap settings
+- [ ] destructive-operation flags
+
+#### 18 Verify Docker images
+- [ ] Verify Docker images and Compose with a clean host
+- [ ] pin important image versions
+- [ ] run a vulnerability scan
+- [ ] add a non-root/read-only runtime posture where compatible
+
+#### 19 rollback/recovery procedures
+- [ ] Establish backups, retention, restore drills, migration rollback/recovery procedures, and a documented incident response path before enabling account deletion or automatic cleanup.
+
+#### 20 CI on every pull request
+- [ ] formatting, 
+- [ ] tests, 
+- [ ] vet, 
+- [ ] JavaScript tests,
+- [ ] desktop tests, 
+- [ ] Docker build/config validation, 
+- [ ] dependency checks, 
+- [ ] secret scanning.
+
+#### 30 rename this project
 - [ ] think about better name, that this time bank is aim to be a better free time tracker that focus on let user willing to spent more time to improving their habit
 - [ ] Make sure that name is not be used 
 - [ ] Update all the name in all frontend client
 
-#### 20 Export feature
+#### 31 Export feature
 - [ ] add export the current user's Time relate data (play work time, and charts)
 - [ ] This is in settings page
 - [ ] This is only for export time to local, in case some user want to switch to local or web end of services
 - [ ] 
 
-
-#### 21 Local only version of Time bank
+#### 32 Local only version of Time bank
 - [ ] create a local only version that should backend is a go program that can run in single execution files (not matter linux, mac, windows)
 - [ ] only left home page, setting (the setting that will needed), charts
 - [ ] 

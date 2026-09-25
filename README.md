@@ -97,6 +97,14 @@ The application is configured using environment variables. All variables include
 | `WRITE_TIMEOUT` | `duration` | `10s` | Maximum duration for writing response |
 | `IDLE_TIMEOUT` | `duration` | `120s` | Maximum time to wait for next request on keep-alive |
 | `SHUTDOWN_TIMEOUT` | `duration` | `10s` | Grace period for completing active requests on exit |
+| `RATE_LIMIT_MAX_ENTRIES` | `integer` | `50000` | Maximum in-memory abuse-protection keys before new keys fail closed |
+
+Registration, login, desktop authorization/token exchange, friend search, and
+direct-message operations have separate production-oriented request limits.
+Their `RATE_LIMIT_*` count, window, burst, and progressive-login-cooldown
+settings are listed in `.env.example`. See
+[`doc/rate_limiting.md`](doc/rate_limiting.md) for behavior, tuning, and the
+current direct-client-IP limitation.
 
 ### Example: Running with Custom Environment
 

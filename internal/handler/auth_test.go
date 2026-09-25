@@ -10,10 +10,12 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"sort"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
+	"app/internal/abuse"
 	"app/internal/auth"
 	"app/internal/handler"
 	"app/internal/user"
@@ -541,8 +543,28 @@ func authMux() *http.ServeMux {
 func authMuxWithHandler() (*http.ServeMux, *handler.AuthHandler) {
 	users := newMemoryUsers()
 	tokens := auth.NewTokenManager("unit-test-secret", time.Hour)
-	authHandler := handler.NewAuthHandler(users, tokens)
+	authHandler := handler.NewAuthHandler(users, tokens, handler.NewAbuseProtection(relaxedAbuseConfig()))
 	return handler.NewMux(authHandler), authHandler
+}
+
+func relaxedAbuseConfig() abuse.Config {
+	config := abuse.DefaultConfig()
+	for _, policy := range []*abuse.Limit{
+		&config.Registration, &config.RegistrationDaily, &config.LoginIP, &config.DesktopAuthorize,
+		&config.DesktopTokenIP, &config.DesktopTokenSecret, &config.FriendSearch, &config.MessageSender,
+		&config.MessagePair, &config.MessageHistory, &config.MessageRead, &config.MessageTyping,
+		&config.MessageList, &config.MessageEvents,
+	} {
+		policy.Requests = 10_000
+		policy.Burst = 10_000
+	}
+	config.LoginFailures.Threshold = 10_000
+	return config
+}
+
+func muxWithAbuse(users *memoryUsers, config abuse.Config) *http.ServeMux {
+	tokens := auth.NewTokenManager("unit-test-secret", time.Hour)
+	return handler.NewMux(handler.NewAuthHandler(users, tokens, handler.NewAbuseProtection(config)))
 }
 
 func requestJSON(t *testing.T, mux http.Handler, method, path string, body any, token string) *httptest.ResponseRecorder {
@@ -571,6 +593,142 @@ func requestJSON(t *testing.T, mux http.Handler, method, path string, body any, 
 	response := httptest.NewRecorder()
 	mux.ServeHTTP(response, req)
 	return response
+}
+
+func TestRegistrationRateLimitReturnsJSONAndRetryAfter(t *testing.T) {
+	config := relaxedAbuseConfig()
+	config.Registration = abuse.Limit{Name: "registration.test", Requests: 1, Window: time.Hour, Burst: 1}
+	mux := muxWithAbuse(newMemoryUsers(), config)
+
+	first := requestJSON(t, mux, http.MethodPost, "/api/register", map[string]string{
+		"username": "First", "email": "first@example.test", "password": "correct horse", "password_confirmation": "correct horse",
+	}, "")
+	if first.Code != http.StatusCreated {
+		t.Fatalf("first registration status=%d body=%s", first.Code, first.Body.String())
+	}
+	second := requestJSON(t, mux, http.MethodPost, "/api/register", map[string]string{
+		"username": "Second", "email": "second@example.test", "password": "correct horse", "password_confirmation": "correct horse",
+	}, "")
+	if second.Code != http.StatusTooManyRequests || second.Header().Get("Retry-After") == "" || second.Header().Get("Cache-Control") != "no-store" {
+		t.Fatalf("rate-limited registration = %d headers=%v body=%s", second.Code, second.Header(), second.Body.String())
+	}
+	if second.Body.String() != "{\"error\":\"too many requests; try again later\"}\n" {
+		t.Fatalf("unexpected rate-limit body %q", second.Body.String())
+	}
+}
+
+func TestLoginProgressiveCooldownDoesNotRevealAccountExistence(t *testing.T) {
+	for _, test := range []struct {
+		name  string
+		email string
+	}{
+		{name: "known account", email: "known@example.test"},
+		{name: "unknown account", email: "missing@example.test"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			users := newMemoryUsers()
+			hash, err := auth.HashPassword("correct horse")
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, _ = users.Create(context.Background(), "known@example.test", "Known", hash, user.TimeBankInitial{Mode: "idle"})
+			config := relaxedAbuseConfig()
+			config.LoginFailures = abuse.LoginPolicy{Threshold: 2, BaseDelay: time.Minute, MaxDelay: 5 * time.Minute, ResetAfter: time.Hour}
+			mux := muxWithAbuse(users, config)
+
+			first := requestJSON(t, mux, http.MethodPost, "/api/login", map[string]string{"email": test.email, "password": "wrong password"}, "")
+			second := requestJSON(t, mux, http.MethodPost, "/api/login", map[string]string{"email": test.email, "password": "wrong password"}, "")
+			if first.Code != http.StatusUnauthorized || first.Body.String() != "{\"error\":\"invalid email or password\"}\n" {
+				t.Fatalf("first failure = %d/%q", first.Code, first.Body.String())
+			}
+			if second.Code != http.StatusTooManyRequests || second.Header().Get("Retry-After") == "" || second.Body.String() != "{\"error\":\"too many requests; try again later\"}\n" {
+				t.Fatalf("second failure = %d headers=%v body=%q", second.Code, second.Header(), second.Body.String())
+			}
+		})
+	}
+}
+
+func TestSuccessfulLoginClearsFailureCount(t *testing.T) {
+	users := newMemoryUsers()
+	hash, _ := auth.HashPassword("correct horse")
+	_, _ = users.Create(context.Background(), "known@example.test", "Known", hash, user.TimeBankInitial{Mode: "idle"})
+	config := relaxedAbuseConfig()
+	config.LoginFailures = abuse.LoginPolicy{Threshold: 2, BaseDelay: time.Minute, MaxDelay: 5 * time.Minute, ResetAfter: time.Hour}
+	mux := muxWithAbuse(users, config)
+
+	if response := requestJSON(t, mux, http.MethodPost, "/api/login", map[string]string{"email": "known@example.test", "password": "wrong password"}, ""); response.Code != http.StatusUnauthorized {
+		t.Fatalf("first failure status=%d", response.Code)
+	}
+	if response := requestJSON(t, mux, http.MethodPost, "/api/login", map[string]string{"email": "known@example.test", "password": "correct horse"}, ""); response.Code != http.StatusOK {
+		t.Fatalf("successful login status=%d body=%s", response.Code, response.Body.String())
+	}
+	if response := requestJSON(t, mux, http.MethodPost, "/api/login", map[string]string{"email": "known@example.test", "password": "wrong password"}, ""); response.Code != http.StatusUnauthorized {
+		t.Fatalf("failure after reset status=%d body=%s", response.Code, response.Body.String())
+	}
+}
+
+func TestDesktopAuthorizeRateLimitUsesDesignedHTMLPage(t *testing.T) {
+	config := relaxedAbuseConfig()
+	config.DesktopAuthorize = abuse.Limit{Name: "desktop.authorize.test", Requests: 1, Window: time.Hour, Burst: 1}
+	mux := muxWithAbuse(newMemoryUsers(), config)
+
+	mux.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/desktop/authorize", nil))
+	response := httptest.NewRecorder()
+	mux.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/desktop/authorize", nil))
+	if response.Code != http.StatusTooManyRequests || response.Header().Get("Content-Type") != "text/html; charset=utf-8" || response.Header().Get("Retry-After") == "" {
+		t.Fatalf("desktop authorize limit = %d headers=%v", response.Code, response.Header())
+	}
+	for _, fragment := range []string{"Request paused · 429", "Please wait a moment", "/static/css/rate-limited.css", "Return to login"} {
+		if !strings.Contains(response.Body.String(), fragment) {
+			t.Errorf("rate-limit page missing %q", fragment)
+		}
+	}
+}
+
+func TestDesktopTokenGrantsAreRateLimited(t *testing.T) {
+	for _, grant := range []map[string]string{
+		{"grant_type": "authorization_code", "code": "invalid", "code_verifier": "invalid", "redirect_uri": "http://127.0.0.1:4567/callback"},
+		{"grant_type": "refresh_token", "refresh_token": "invalid"},
+	} {
+		config := relaxedAbuseConfig()
+		config.DesktopTokenIP = abuse.Limit{Name: "desktop.token.test", Requests: 1, Window: time.Hour, Burst: 1}
+		mux := muxWithAbuse(newMemoryUsers(), config)
+		first := requestJSON(t, mux, http.MethodPost, "/api/desktop/token", grant, "")
+		second := requestJSON(t, mux, http.MethodPost, "/api/desktop/token", grant, "")
+		if first.Code != http.StatusUnauthorized {
+			t.Fatalf("first %s grant status=%d body=%s", grant["grant_type"], first.Code, first.Body.String())
+		}
+		if second.Code != http.StatusTooManyRequests || second.Header().Get("Retry-After") == "" {
+			t.Fatalf("second %s grant status=%d headers=%v body=%s", grant["grant_type"], second.Code, second.Header(), second.Body.String())
+		}
+	}
+}
+
+func TestAuthenticatedSearchAndMessageLimits(t *testing.T) {
+	users := newMemoryUsers()
+	hash, _ := auth.HashPassword("correct horse")
+	first, _ := users.Create(context.Background(), "first@example.test", "First", hash, user.TimeBankInitial{Mode: "idle"})
+	second, _ := users.Create(context.Background(), "second@example.test", "Second", hash, user.TimeBankInitial{Mode: "idle"})
+	config := relaxedAbuseConfig()
+	config.FriendSearch = abuse.Limit{Name: "search.test", Requests: 1, Window: time.Hour, Burst: 1}
+	config.MessageSender = abuse.Limit{Name: "message.test", Requests: 1, Window: time.Hour, Burst: 1}
+	tokens := auth.NewTokenManager("unit-test-secret", time.Hour)
+	token, _ := tokens.Create(first.ID)
+	mux := handler.NewMux(handler.NewAuthHandler(users, tokens, handler.NewAbuseProtection(config)))
+
+	if response := requestJSON(t, mux, http.MethodGet, "/api/friends?q=Second", nil, token); response.Code != http.StatusOK {
+		t.Fatalf("first search status=%d body=%s", response.Code, response.Body.String())
+	}
+	if response := requestJSON(t, mux, http.MethodGet, "/api/friends?q=Second", nil, token); response.Code != http.StatusTooManyRequests {
+		t.Fatalf("second search status=%d body=%s", response.Code, response.Body.String())
+	}
+	path := "/api/dms/" + strconv.FormatInt(second.ID, 10)
+	if response := requestJSON(t, mux, http.MethodPost, path, map[string]string{"body": "hello"}, token); response.Code != http.StatusCreated {
+		t.Fatalf("first message status=%d body=%s", response.Code, response.Body.String())
+	}
+	if response := requestJSON(t, mux, http.MethodPost, path, map[string]string{"body": "again"}, token); response.Code != http.StatusTooManyRequests {
+		t.Fatalf("second message status=%d body=%s", response.Code, response.Body.String())
+	}
 }
 
 type streamRecorder struct {

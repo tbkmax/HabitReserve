@@ -1,12 +1,29 @@
 import json
 import threading
 import unittest
+import urllib.error
+from email.message import Message
 from datetime import datetime, timezone
+from unittest.mock import patch
 
-from time_bank_tracker.api import TimeBankAPI
+from time_bank_tracker.api import APIError, TimeBankAPI
 
 
 class APIEventTests(unittest.TestCase):
+    def test_rate_limit_error_includes_retry_after(self):
+        api = TimeBankAPI("http://127.0.0.1:8080")
+        headers = Message()
+        headers["Retry-After"] = "45"
+        error = urllib.error.HTTPError(
+            "http://127.0.0.1:8080/api/desktop/token", 429, "Too Many Requests", headers, None,
+        )
+        error.read = lambda: b'{"error":"too many requests; try again later"}'
+        with patch("urllib.request.urlopen", side_effect=error):
+            with self.assertRaisesRegex(APIError, "45 seconds") as raised:
+                api.refresh("refresh-token")
+        self.assertEqual(raised.exception.status, 429)
+        self.assertEqual(raised.exception.retry_after, 45)
+
     def test_action_sends_click_boundary_and_expected_version(self):
         api = TimeBankAPI("http://127.0.0.1:8080")
         captured = {}

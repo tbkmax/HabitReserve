@@ -5,10 +5,12 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
+	"time"
 )
 
-const frontendVersion = "20260916.2"
+const frontendVersion = "20260925.1"
 
 // getWebDir resolves the frontend root in development, tests, and the container.
 func getWebDir() string {
@@ -107,6 +109,25 @@ func servePage(w http.ResponseWriter, r *http.Request, name, active string) {
 	content = strings.Replace(content, "</head>", `<link rel="icon" href="/static/icons/time-bank.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/static/icons/time-bank-192.png"><link rel="manifest" href="/static/icons/site.webmanifest"></head>`, 1)
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	_, _ = w.Write([]byte(content))
+}
+
+func writeRateLimitPage(w http.ResponseWriter, r *http.Request, retryAfter time.Duration) {
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Content-Security-Policy", "default-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'")
+	w.Header().Set("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+	w.Header().Set("Referrer-Policy", "no-referrer")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	page, err := os.ReadFile(filepath.Join(getWebDir(), "pages", "rate-limited.html"))
+	if err != nil {
+		http.Error(w, "too many requests; try again later", http.StatusTooManyRequests)
+		return
+	}
+	content := strings.ReplaceAll(string(page), "RETRY_SECONDS", strconv.Itoa(retryAfterSeconds(retryAfter)))
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.WriteHeader(http.StatusTooManyRequests)
+	if r.Method != http.MethodHead {
+		_, _ = w.Write([]byte(content))
+	}
 }
 
 func appNavigation(active string) string {

@@ -2,6 +2,11 @@
 
 Review date: 2026-09-18
 
+Update on 2026-09-25: the P0 application-level rate limiting item was
+completed for the current single-public-server architecture. See
+`doc/rate_limiting.md`. Trusted forwarded client IPs remain part of the reverse
+proxy work.
+
 This review evaluates the repository as a portfolio demonstration and as a
 small internet deployment. The project is a strong, working full-stack demo,
 but it should not currently be described as production-ready SaaS. The
@@ -49,10 +54,9 @@ production-safe host/port values. Do not use the defaults in `.env.example`.
 
 ### P0 — complete before public internet exposure
 
-1. Add rate limiting and abuse controls for registration, login, desktop
-   authorization-code exchange, refresh-token use, and expensive search or
-   message endpoints. Include account lockout or progressive delay without
-   making user enumeration easier.
+1. **Completed 2026-09-25:** application-level rate limiting now covers
+   registration, login, desktop authorization/token use, friend search, and
+   direct-message operations with progressive login cooldowns.
 2. Add a deliberate CSRF strategy for every cookie-authenticated public state
    change. SameSite cookies help, but they are not a complete documented
    application-level CSRF policy. Keep Bearer-token desktop/API behavior
@@ -131,8 +135,9 @@ production-safe host/port values. Do not use the defaults in `.env.example`.
 - The Docker topology is thoughtfully started, but it is not operationally
   complete until backups, restore, TLS/reverse proxy, secret handling, and
   CI/build verification are demonstrated.
-- Public authentication has good password/token tests, but rate limiting,
-  CSRF policy, production secret enforcement, and recovery are still gaps.
+- Public authentication now has password/token tests and application-level
+  rate limiting; CSRF policy, production secret enforcement, and recovery are
+  still gaps.
 - The test suite is stronger than a typical demo, especially around handlers,
   timers, SSE, admin authorization, and direct messages. PostgreSQL integration
   and browser end-to-end coverage are the largest testing gaps.
@@ -153,7 +158,7 @@ certification.
 | Area | Grade | Reason |
 | --- | ---: | --- |
 | Go backend design | 8.0/10 | Clear package boundaries, transactions, migrations, graceful shutdown, and useful domain behavior. |
-| Authentication/security | 6.5/10 | Good token/session/admin foundations, but rate limits, public CSRF policy, recovery, and production secret enforcement remain. |
+| Authentication/security | 6.5/10 | Good token/session/admin and rate-limit foundations, but public CSRF policy, recovery, and production secret enforcement remain. |
 | Database and correctness | 7.5/10 | Strong timer invariants and migration structure; needs PostgreSQL integration/concurrency testing and operational backup proof. |
 | Cloud/deployment readiness | 5.5/10 | Docker topology is promising, but no verified CI, TLS/reverse proxy, backup/restore, observability, or cloud deployment evidence yet. |
 | Testing | 7.5/10 | Broad unit/handler coverage and desktop/JavaScript tests; browser, integration, and security automation are missing. |

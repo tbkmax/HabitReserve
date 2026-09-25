@@ -73,6 +73,9 @@ func (h *AuthHandler) DMConversations(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := r.Context().Value(userIDContextKey{}).(int64)
+	if !h.abuse.allowAPI(w, r, h.abuse.config.MessageList, strconv.FormatInt(id, 10)) {
+		return
+	}
 	values, err := h.users.DMConversations(r.Context(), id)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "could not load conversations")
@@ -89,6 +92,22 @@ func (h *AuthHandler) DirectMessages(w http.ResponseWriter, r *http.Request) {
 	otherID, err := strconv.ParseInt(parts[0], 10, 64)
 	if err != nil || otherID < 1 || otherID == id {
 		writeError(w, http.StatusNotFound, "conversation not found")
+		return
+	}
+	senderKey := strconv.FormatInt(id, 10)
+	pairKey := senderKey + ":" + strconv.FormatInt(otherID, 10)
+	if len(parts) == 1 && r.Method == http.MethodGet && !h.abuse.allowAPI(w, r, h.abuse.config.MessageHistory, senderKey) {
+		return
+	}
+	if len(parts) == 1 && r.Method == http.MethodPost {
+		if !h.abuse.allowAPI(w, r, h.abuse.config.MessageSender, senderKey) || !h.abuse.allowAPI(w, r, h.abuse.config.MessagePair, pairKey) {
+			return
+		}
+	}
+	if len(parts) == 2 && parts[1] == "read" && r.Method == http.MethodPost && !h.abuse.allowAPI(w, r, h.abuse.config.MessageRead, senderKey) {
+		return
+	}
+	if len(parts) == 2 && parts[1] == "typing" && r.Method == http.MethodPost && !h.abuse.allowAPI(w, r, h.abuse.config.MessageTyping, pairKey) {
 		return
 	}
 	profile, err := h.users.ProfileByID(r.Context(), otherID)
@@ -208,6 +227,9 @@ func (h *AuthHandler) DirectMessageEvents(w http.ResponseWriter, r *http.Request
 		return
 	}
 	id := r.Context().Value(userIDContextKey{}).(int64)
+	if !h.abuse.allowAPI(w, r, h.abuse.config.MessageEvents, strconv.FormatInt(id, 10)) {
+		return
+	}
 	updates, unsubscribe := h.dmEvents.subscribe(id)
 	defer unsubscribe()
 	w.Header().Set("Content-Type", "text/event-stream")

@@ -77,6 +77,9 @@ func (h *AuthHandler) DesktopAuthorize(w http.ResponseWriter, r *http.Request) {
 		methodNotAllowed(w, http.MethodGet)
 		return
 	}
+	if !h.abuse.allowPage(w, r, h.abuse.config.DesktopAuthorize, directClientKey(r)) {
+		return
+	}
 	redirectURI := r.URL.Query().Get("redirect_uri")
 	state := r.URL.Query().Get("state")
 	challenge := r.URL.Query().Get("code_challenge")
@@ -126,6 +129,9 @@ func (h *AuthHandler) DesktopToken(w http.ResponseWriter, r *http.Request) {
 		methodNotAllowed(w, http.MethodPost)
 		return
 	}
+	if !h.abuse.allowAPI(w, r, h.abuse.config.DesktopTokenIP, directClientKey(r)) {
+		return
+	}
 	var input struct {
 		GrantType    string `json:"grant_type"`
 		Code         string `json:"code"`
@@ -135,6 +141,13 @@ func (h *AuthHandler) DesktopToken(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := decodeJSON(w, r, &input); err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	secret := input.Code
+	if input.GrantType == "refresh_token" {
+		secret = input.RefreshToken
+	}
+	if !h.abuse.allowAPI(w, r, h.abuse.config.DesktopTokenSecret, privateKey(input.GrantType+"\x00"+secret)) {
 		return
 	}
 	var userID int64
@@ -208,11 +221,17 @@ func (h *AuthHandler) DesktopLogout(w http.ResponseWriter, r *http.Request) {
 		methodNotAllowed(w, http.MethodPost)
 		return
 	}
+	if !h.abuse.allowAPI(w, r, h.abuse.config.DesktopTokenIP, directClientKey(r)) {
+		return
+	}
 	var input struct {
 		RefreshToken string `json:"refresh_token"`
 	}
 	if err := decodeJSON(w, r, &input); err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if !h.abuse.allowAPI(w, r, h.abuse.config.DesktopTokenSecret, privateKey("logout\x00"+input.RefreshToken)) {
 		return
 	}
 	if input.RefreshToken != "" {

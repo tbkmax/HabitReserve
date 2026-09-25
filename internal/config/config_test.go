@@ -57,6 +57,13 @@ func TestLoad_CustomEnv(t *testing.T) {
 	t.Setenv("ADMIN_BOOTSTRAP_EMAIL", " Owner@Example.Test ")
 	t.Setenv("ADMIN_BOOTSTRAP_PASSWORD", "administrator-password")
 	t.Setenv("ADMIN_ENABLE_PERMANENT_DELETE", "true")
+	t.Setenv("RATE_LIMIT_MAX_ENTRIES", "1234")
+	t.Setenv("RATE_LIMIT_LOGIN_IP_REQUESTS", "12")
+	t.Setenv("RATE_LIMIT_LOGIN_IP_WINDOW", "2m")
+	t.Setenv("RATE_LIMIT_LOGIN_IP_BURST", "4")
+	t.Setenv("RATE_LIMIT_LOGIN_FAILURE_THRESHOLD", "3")
+	t.Setenv("RATE_LIMIT_LOGIN_COOLDOWN_BASE", "10s")
+	t.Setenv("RATE_LIMIT_LOGIN_COOLDOWN_MAX", "5m")
 
 	cfg := Load()
 
@@ -84,14 +91,30 @@ func TestLoad_CustomEnv(t *testing.T) {
 	if cfg.AdminSessionTTL != 15*time.Minute || cfg.AdminBootstrapEmail != "owner@example.test" || cfg.AdminBootstrapPassword != "administrator-password" || !cfg.AdminEnablePermanentDelete {
 		t.Errorf("unexpected custom admin configuration: %#v", cfg)
 	}
+	if cfg.RateLimits.MaxEntries != 1234 || cfg.RateLimits.LoginIP.Requests != 12 || cfg.RateLimits.LoginIP.Window != 2*time.Minute || cfg.RateLimits.LoginIP.Burst != 4 {
+		t.Errorf("unexpected rate-limit configuration: %#v", cfg.RateLimits)
+	}
+	if cfg.RateLimits.LoginFailures.Threshold != 3 || cfg.RateLimits.LoginFailures.BaseDelay != 10*time.Second || cfg.RateLimits.LoginFailures.MaxDelay != 5*time.Minute {
+		t.Errorf("unexpected login cooldown configuration: %#v", cfg.RateLimits.LoginFailures)
+	}
 }
 
 func TestLoad_InvalidDurationFallback(t *testing.T) {
 	t.Setenv("READ_TIMEOUT", "invalid_duration")
+	t.Setenv("RATE_LIMIT_LOGIN_IP_REQUESTS", "0")
+	t.Setenv("RATE_LIMIT_LOGIN_IP_WINDOW", "-1s")
+	t.Setenv("RATE_LIMIT_LOGIN_COOLDOWN_BASE", "10m")
+	t.Setenv("RATE_LIMIT_LOGIN_COOLDOWN_MAX", "1m")
 
 	cfg := Load()
 
 	if cfg.ReadTimeout != 10*time.Second {
 		t.Errorf("expected fallback ReadTimeout 10s for invalid input, got %v", cfg.ReadTimeout)
+	}
+	if cfg.RateLimits.LoginIP.Requests != 20 || cfg.RateLimits.LoginIP.Window != 5*time.Minute {
+		t.Errorf("invalid rate-limit values did not use defaults: %#v", cfg.RateLimits.LoginIP)
+	}
+	if cfg.RateLimits.LoginFailures.MaxDelay != 10*time.Minute {
+		t.Errorf("max cooldown should be raised to base cooldown, got %v", cfg.RateLimits.LoginFailures.MaxDelay)
 	}
 }

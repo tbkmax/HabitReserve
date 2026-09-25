@@ -1,0 +1,34 @@
+.rate-limit-shell {
+    width: min(520px, calc(100% - 32px));
+    min-height: 100vh;
+    display: grid;
+    align-items: center;
+    margin: 0 auto;
+    padding: 64px 0;
+}
+
+.rate-limit-card {
+    display: grid;
+    gap: 20px;
+    padding: 24px;
+    background: var(--canvas-card);
+    border: 1px solid var(--hairline);
+    border-radius: var(--radius);
+}
+
+.rate-limit-card h1 {
+    margin: 0;
+    font-size: clamp(32px, 8vw, 48px);
+    font-weight: 400;
+    line-height: 1;
+    letter-spacing: -0.025em;
+}
+
+.rate-limit-card p { margin: 0; }
+.rate-limit-card .button { justify-self: start; }
+.retry-time { color: var(--ink); }
+
+@media (max-width: 520px) {
+    .rate-limit-shell { padding: 32px 0; }
+    .rate-limit-card .button { width: 100%; min-height: 44px; }
+}

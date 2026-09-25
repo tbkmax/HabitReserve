@@ -38,7 +38,7 @@ func main() {
 	// 2. Setup server with middleware
 	users := database.NewUserStore(pool)
 	tokens := auth.NewTokenManager(cfg.JWTSecret, cfg.TokenTTL)
-	authHandler := handler.NewAuthHandler(users, tokens)
+	authHandler := handler.NewAuthHandler(users, tokens, handler.NewAbuseProtection(cfg.RateLimits))
 	cleanupCtx, stopCleanup := context.WithCancel(context.Background())
 	accountcleanup.Runner{Store: users, Interval: time.Hour}.Start(cleanupCtx)
 	mux := handler.NewMux(authHandler)

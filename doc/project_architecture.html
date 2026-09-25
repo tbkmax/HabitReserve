@@ -1,0 +1,413 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Time Bank project architecture</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: light-dark(#f5f7fb, #101318);
+      --surface: light-dark(#ffffff, #191e26);
+      --surface-2: light-dark(#edf2f8, #222a35);
+      --text: light-dark(#172033, #edf3fa);
+      --muted: light-dark(#5c687a, #aeb9c8);
+      --line: light-dark(#c9d3df, #3a4554);
+      --blue: light-dark(#1d5fa7, #7db8f4);
+      --green: light-dark(#267653, #79d7ad);
+      --orange: light-dark(#9b5717, #efb36f);
+      --purple: light-dark(#6946a5, #bca0ed);
+      --shadow: 0 12px 35px light-dark(rgb(27 44 73 / 10%), rgb(0 0 0 / 28%));
+    }
+
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      line-height: 1.55;
+    }
+    button, a { font: inherit; }
+    a { color: var(--blue); }
+    code { font-family: "Cascadia Code", "SFMono-Regular", Consolas, monospace; }
+
+    .shell { width: min(1180px, calc(100% - 32px)); margin: 0 auto; padding: 42px 0 72px; }
+    .eyebrow { margin: 0 0 8px; color: var(--blue); font-size: .78rem; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; }
+    h1, h2, h3, p { margin-top: 0; }
+    h1 { max-width: 760px; margin-bottom: 12px; font-size: clamp(2rem, 5vw, 3.8rem); line-height: 1.03; letter-spacing: -.045em; }
+    h2 { margin-bottom: 18px; font-size: clamp(1.45rem, 3vw, 2rem); letter-spacing: -.025em; }
+    h3 { margin-bottom: 7px; font-size: 1rem; }
+    .lede { max-width: 800px; color: var(--muted); font-size: 1.04rem; }
+
+    .nav {
+      position: sticky;
+      top: 10px;
+      z-index: 10;
+      display: flex;
+      gap: 8px;
+      width: fit-content;
+      margin: 26px 0 40px;
+      padding: 6px;
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      background: color-mix(in srgb, var(--surface) 88%, transparent);
+      box-shadow: var(--shadow);
+      backdrop-filter: blur(14px);
+    }
+    .nav button {
+      border: 0;
+      border-radius: 9px;
+      padding: 8px 13px;
+      background: transparent;
+      color: var(--muted);
+      cursor: pointer;
+    }
+    .nav button[aria-selected="true"] { background: var(--text); color: var(--bg); }
+    .panel[hidden] { display: none; }
+
+    .legend { display: flex; flex-wrap: wrap; gap: 12px 20px; margin: 0 0 20px; color: var(--muted); font-size: .84rem; }
+    .legend span { display: inline-flex; align-items: center; gap: 7px; }
+    .dot { width: 10px; height: 10px; border-radius: 50%; background: currentColor; }
+    .is-client { color: var(--purple); }
+    .is-service { color: var(--blue); }
+    .is-process { color: var(--orange); }
+    .is-data { color: var(--green); }
+
+    .architecture {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 54px minmax(0, 1.12fr) 54px minmax(0, .86fr);
+      align-items: stretch;
+      gap: 12px;
+    }
+    .column { display: grid; gap: 12px; align-content: start; }
+    .column-label { margin: 0 0 2px; color: var(--muted); font-size: .75rem; font-weight: 700; letter-spacing: .11em; text-transform: uppercase; }
+    .node {
+      min-width: 0;
+      border: 1px solid var(--line);
+      border-top: 4px solid currentColor;
+      border-radius: 14px;
+      background: var(--surface);
+      box-shadow: var(--shadow);
+      color: var(--text);
+      padding: 17px;
+    }
+    .node.client { border-top-color: var(--purple); }
+    .node.service { border-top-color: var(--blue); }
+    .node.process { border-top-color: var(--orange); }
+    .node.data { border-top-color: var(--green); }
+    .node p { margin-bottom: 0; color: var(--muted); font-size: .88rem; }
+    .node .meta { display: block; margin-top: 10px; color: var(--text); font-size: .78rem; font-weight: 650; }
+    .service-stack { display: grid; gap: 10px; margin-top: 14px; }
+    .service-layer { border-left: 3px solid var(--line); padding: 2px 0 2px 11px; }
+    .service-layer strong { display: block; font-size: .83rem; }
+    .service-layer span { color: var(--muted); font-size: .78rem; }
+    .arrow {
+      display: grid;
+      place-items: center;
+      align-self: center;
+      color: var(--muted);
+      font-size: 1.5rem;
+    }
+    .arrow small { display: block; width: 70px; transform: rotate(-90deg); color: var(--muted); font-size: .65rem; text-align: center; }
+    .shared-note {
+      grid-column: 3 / 6;
+      margin-top: 2px;
+      border-left: 3px solid var(--orange);
+      padding: 9px 12px;
+      color: var(--muted);
+      font-size: .84rem;
+    }
+
+    .flow-strip { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; margin-top: 26px; }
+    .flow-step { position: relative; border-radius: 10px; background: var(--surface-2); padding: 12px; font-size: .83rem; }
+    .flow-step:not(:last-child)::after { content: "→"; position: absolute; top: 50%; right: -11px; z-index: 2; transform: translateY(-50%); color: var(--muted); }
+    .flow-step strong { display: block; margin-bottom: 3px; }
+    .flow-step span { color: var(--muted); }
+
+    .map-layout { display: grid; grid-template-columns: minmax(230px, .76fr) minmax(0, 1.6fr); gap: 20px; }
+    .filters { display: flex; flex-wrap: wrap; gap: 7px; margin-bottom: 18px; }
+    .filters button {
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      padding: 6px 11px;
+      background: var(--surface);
+      color: var(--muted);
+      cursor: pointer;
+    }
+    .filters button[aria-pressed="true"] { border-color: var(--text); background: var(--text); color: var(--bg); }
+    .tree, .details { border: 1px solid var(--line); border-radius: 14px; background: var(--surface); box-shadow: var(--shadow); }
+    .tree { padding: 18px; }
+    .tree ul { margin: 0; padding: 0; list-style: none; }
+    .tree ul ul { margin-left: 16px; padding-left: 15px; border-left: 1px solid var(--line); }
+    .tree li { margin: 5px 0; }
+    .tree button {
+      width: 100%;
+      border: 0;
+      border-radius: 7px;
+      background: transparent;
+      color: var(--text);
+      padding: 5px 7px;
+      text-align: left;
+      cursor: pointer;
+    }
+    .tree button:hover, .tree button:focus-visible, .tree button.active { background: var(--surface-2); }
+    .tree [data-kind][hidden] { display: none; }
+    .folder { color: var(--blue); font-weight: 700; }
+    .details { min-height: 330px; padding: 24px; }
+    .details .path { margin-bottom: 16px; color: var(--blue); font-family: "Cascadia Code", Consolas, monospace; font-size: .9rem; }
+    .details p { color: var(--muted); }
+    .details ul { padding-left: 20px; color: var(--muted); }
+    .details li + li { margin-top: 6px; }
+
+    .rules { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 34px; }
+    .rule { border-top: 1px solid var(--line); padding-top: 13px; }
+    .rule p { color: var(--muted); font-size: .86rem; }
+
+    @media (max-width: 820px) {
+      .architecture { grid-template-columns: 1fr; }
+      .arrow { min-height: 34px; transform: rotate(90deg); }
+      .arrow small { display: none; }
+      .shared-note { grid-column: 1; }
+      .map-layout { grid-template-columns: 1fr; }
+      .flow-strip { grid-template-columns: 1fr; }
+      .flow-step:not(:last-child)::after { content: "↓"; top: auto; right: 50%; bottom: -16px; transform: translateX(50%); }
+      .rules { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 520px) {
+      .shell { width: min(100% - 20px, 1180px); padding-top: 24px; }
+      .nav { top: 5px; width: 100%; }
+      .nav button { flex: 1; padding-inline: 8px; }
+    }
+    @media print {
+      .nav, .filters { display: none; }
+      .panel[hidden] { display: block; }
+      .panel + .panel { margin-top: 36px; }
+      .node, .tree, .details { box-shadow: none; break-inside: avoid; }
+    }
+  </style>
+</head>
+<body>
+  <main class="shell">
+    <p class="eyebrow">Current implementation</p>
+    <h1>Time Bank project map</h1>
+    <p class="lede">A code-level view of the public web service, private admin service, Windows tracker, PostgreSQL data, and the live event paths that keep clients synchronized.</p>
+
+    <div class="nav" role="tablist" aria-label="Architecture views">
+      <button id="runtime-tab" role="tab" aria-controls="runtime-panel" aria-selected="true">Service architecture</button>
+      <button id="project-tab" role="tab" aria-controls="project-panel" aria-selected="false">Project structure</button>
+    </div>
+
+    <section id="runtime-panel" class="panel" role="tabpanel" aria-labelledby="runtime-tab">
+      <h2>Overall service architecture</h2>
+      <div class="legend" aria-label="Diagram legend">
+        <span class="is-client"><i class="dot"></i> Client</span>
+        <span class="is-service"><i class="dot"></i> Go service</span>
+        <span class="is-process"><i class="dot"></i> In-process worker or stream</span>
+        <span class="is-data"><i class="dot"></i> Durable data</span>
+      </div>
+
+      <div class="architecture" aria-label="Clients connect to separate public and admin Go services, which share PostgreSQL">
+        <div class="column">
+          <p class="column-label">Clients</p>
+          <article class="node client">
+            <h3>Browser application</h3>
+            <p>Server-read HTML plus vanilla CSS and JavaScript. Uses JSON APIs and EventSource; guest timer data stays in localStorage.</p>
+            <span class="meta">Public network · cookie or Bearer auth</span>
+          </article>
+          <article class="node client">
+            <h3>Windows tracker</h3>
+            <p>Python/PySide6 window, overlay, tray, and hotkeys. Browser-based PKCE login; refresh token is kept in the OS keyring.</p>
+            <span class="meta">JSON + Time Bank SSE</span>
+          </article>
+          <article class="node client">
+            <h3>Administrator browser</h3>
+            <p>Private dashboard for user operations, announcements, cleanup policy, protected accounts, and audited destructive actions.</p>
+            <span class="meta">Loopback / SSH tunnel · admin cookie + CSRF</span>
+          </article>
+        </div>
+
+        <div class="arrow" aria-hidden="true"><span>→</span><small>HTTP · JSON · SSE</small></div>
+
+        <div class="column">
+          <p class="column-label">Application services</p>
+          <article class="node service">
+            <h3>Public service · <code>cmd/server</code></h3>
+            <p>Accounts, profiles, timer, friends, presence, rankings, messages, announcements, public pages, and desktop authorization.</p>
+            <div class="service-stack">
+              <div class="service-layer"><strong>Middleware</strong><span>request logging → panic recovery</span></div>
+              <div class="service-layer"><strong>HTTP handlers</strong><span>validation, authentication, pages, JSON, SSE</span></div>
+              <div class="service-layer"><strong>Domain contract</strong><span><code>user.Store</code> and sentinel errors</span></div>
+              <div class="service-layer"><strong>PostgreSQL store</strong><span>transactions, locks, timer settlement</span></div>
+            </div>
+          </article>
+          <article class="node process">
+            <h3>Public in-process state</h3>
+            <p>Four non-blocking SSE hubs for Time Bank, friend/presence, ranking, and direct messages. An hourly cleanup runner applies the stored inactivity policy.</p>
+            <span class="meta">Single public process; no cross-replica fan-out</span>
+          </article>
+          <article class="node service">
+            <h3>Private admin service · <code>cmd/admin</code></h3>
+            <p>Separate mux, identities, sessions, role checks, CSRF enforcement, audit writes, guarded deletion, announcements, and cleanup controls.</p>
+            <span class="meta">Compose binds 127.0.0.1:8081</span>
+          </article>
+        </div>
+
+        <div class="arrow" aria-hidden="true"><span>→</span><small>pgx pool · SQL transactions</small></div>
+
+        <div class="column">
+          <p class="column-label">Shared data</p>
+          <article class="node data">
+            <h3>PostgreSQL 16</h3>
+            <p>Users and profiles, timer state and sessions, leaderboard totals, friendships, presence, messages, announcements, desktop sessions, admin identities/sessions/audit, and cleanup policy.</p>
+            <span class="meta">Private Compose network · cascading account cleanup</span>
+          </article>
+          <article class="node data">
+            <h3>Embedded migrations</h3>
+            <p>Numbered <code>*.up.sql</code> files are embedded in both Go binaries, applied alphabetically, and recorded in <code>schema_migrations</code>.</p>
+            <span class="meta">Forward-only schema history</span>
+          </article>
+        </div>
+
+        <p class="shared-note"><strong>Separation boundary:</strong> the public and admin processes share the database and selected infrastructure packages, but not routes, browser assets, login sessions, or authorization policies.</p>
+      </div>
+
+      <div class="flow-strip" aria-label="Public request path">
+        <div class="flow-step"><strong>1 · Client</strong><span>browser or tracker request</span></div>
+        <div class="flow-step"><strong>2 · Middleware</strong><span>log and recover</span></div>
+        <div class="flow-step"><strong>3 · Handler</strong><span>validate and authorize</span></div>
+        <div class="flow-step"><strong>4 · Store</strong><span>domain operation / transaction</span></div>
+        <div class="flow-step"><strong>5 · Database + events</strong><span>persist, then publish updates</span></div>
+      </div>
+
+      <div class="rules">
+        <article class="rule"><h3>Timer authority</h3><p>PostgreSQL stores mode, anchor, elapsed activity, balance, and version. Clients render between updates; actions settle atomically under a row lock.</p></article>
+        <article class="rule"><h3>Durable vs. live</h3><p>Messages, read state, announcements, sessions, and totals are durable. SSE only signals live changes; typing state is deliberately ephemeral.</p></article>
+        <article class="rule"><h3>Graceful shutdown</h3><p>The public process stops cleanup, closes streams, drains HTTP, settles running timers to idle, and finally closes the pool.</p></article>
+      </div>
+    </section>
+
+    <section id="project-panel" class="panel" role="tabpanel" aria-labelledby="project-tab" hidden>
+      <h2>Project structure</h2>
+      <div class="filters" aria-label="Filter project tree">
+        <button type="button" data-filter="all" aria-pressed="true">All</button>
+        <button type="button" data-filter="runtime" aria-pressed="false">Go services</button>
+        <button type="button" data-filter="web" aria-pressed="false">Web UI</button>
+        <button type="button" data-filter="desktop" aria-pressed="false">Desktop</button>
+        <button type="button" data-filter="data" aria-pressed="false">Data & docs</button>
+      </div>
+
+      <div class="map-layout">
+        <nav class="tree" aria-label="Repository folders">
+          <ul>
+            <li data-kind="runtime"><button data-key="cmd"><span class="folder">cmd/</span></button>
+              <ul>
+                <li><button data-key="server">server/</button></li>
+                <li><button data-key="admincmd">admin/</button></li>
+              </ul>
+            </li>
+            <li data-kind="runtime"><button data-key="internal"><span class="folder">internal/</span></button>
+              <ul>
+                <li><button data-key="handlers">handler/</button></li>
+                <li><button data-key="admin">admin/</button></li>
+                <li><button data-key="database">database/</button></li>
+                <li><button data-key="domain">user/</button></li>
+                <li><button data-key="support">auth · config · middleware · server/</button></li>
+                <li><button data-key="cleanup">accountcleanup/</button></li>
+              </ul>
+            </li>
+            <li data-kind="web"><button data-key="web"><span class="folder">web/</span></button>
+              <ul>
+                <li><button data-key="pages">pages/</button></li>
+                <li><button data-key="static">static/</button></li>
+                <li><button data-key="adminweb">admin/</button></li>
+              </ul>
+            </li>
+            <li data-kind="desktop"><button data-key="desktop"><span class="folder">desktop/</span></button>
+              <ul>
+                <li><button data-key="desktopsrc">src/time_bank_tracker/</button></li>
+                <li><button data-key="desktoptests">tests/ · build.ps1 · installer.iss</button></li>
+              </ul>
+            </li>
+            <li data-kind="data"><button data-key="docs"><span class="folder">doc/</span></button></li>
+            <li data-kind="data"><button data-key="ops">Dockerfile · docker-compose.yml · Makefile</button></li>
+            <li data-kind="data"><button data-key="root">go.mod · .env.example · README.md</button></li>
+          </ul>
+        </nav>
+
+        <article class="details" aria-live="polite">
+          <p class="path" id="detail-path">cmd/server/</p>
+          <h3 id="detail-title">Public service entry point</h3>
+          <p id="detail-copy">Loads configuration, opens PostgreSQL, runs migrations, composes the store, tokens, handlers, middleware, cleanup runner, and HTTP server.</p>
+          <ul id="detail-list">
+            <li>Owns public startup and graceful shutdown order.</li>
+            <li>Closes event streams before draining HTTP.</li>
+            <li>Settles running timers before closing PostgreSQL.</li>
+          </ul>
+        </article>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const tabs = [...document.querySelectorAll('[role="tab"]')];
+    tabs.forEach((tab) => tab.addEventListener('click', () => {
+      tabs.forEach((item) => {
+        const selected = item === tab;
+        item.setAttribute('aria-selected', String(selected));
+        document.getElementById(item.getAttribute('aria-controls')).hidden = !selected;
+      });
+    }));
+
+    const details = {
+      cmd: ['cmd/', 'Runnable Go entry points', 'The repository builds two independent HTTP binaries with shared internal packages and one database.', ['server is public-facing on port 8080 by default.', 'admin is private and loopback-bound on port 8081 in Compose.']],
+      server: ['cmd/server/', 'Public service entry point', 'Loads configuration, opens PostgreSQL, runs migrations, composes the store, tokens, handlers, middleware, cleanup runner, and HTTP server.', ['Owns public startup and graceful shutdown order.', 'Closes event streams before draining HTTP.', 'Settles running timers before closing PostgreSQL.']],
+      admincmd: ['cmd/admin/', 'Private admin entry point', 'Bootstraps the first owner, supports the explicit password-reset command, then runs the private dashboard service.', ['Uses independent admin sessions and authorization.', 'Shares migrations and PostgreSQL with the public service.']],
+      internal: ['internal/', 'Backend packages', 'Small packages divide HTTP concerns, domain contracts, persistence, authentication, server lifecycle, and background work.', ['Dependencies point inward toward domain contracts.', 'Public and admin handlers remain separate.']],
+      handlers: ['internal/handler/', 'Public HTTP layer', 'Registers public pages and APIs, authenticates users, serves static assets, and manages four SSE hubs.', ['Strict JSON decoding and safe API errors.', 'Pages inject shared navigation at request time.', 'Time Bank, friend, ranking, and DM streams are in memory.']],
+      admin: ['internal/admin/', 'Admin HTTP and data layer', 'Contains admin roles, sessions, CSRF checks, audit behavior, dashboard routes, pages, and PostgreSQL operations.', ['Dangerous operations are explicitly guarded.', 'Admin identities are separate from public users.']],
+      database: ['internal/database/', 'Public PostgreSQL adapter', 'Implements user.Store with pgx, embeds migrations, and owns transactional behavior for public product data.', ['Timer actions use row locking and versions.', 'Forward-only migrations run at process startup.']],
+      domain: ['internal/user/', 'Public domain contract', 'Defines public data types, sentinel errors, and the Store interface consumed by handlers.', ['Does not depend on HTTP.', 'Does not expose PostgreSQL details.']],
+      support: ['internal/auth · config · middleware · server/', 'Shared infrastructure', 'Password and token helpers, environment configuration, logging/recovery middleware, and HTTP lifecycle code.', ['Used by both Go services where appropriate.', 'Contains no product page or SQL behavior.']],
+      cleanup: ['internal/accountcleanup/', 'Inactive-account cleanup', 'Defines policy/report types and runs an hourly public-service job against a storage interface.', ['Policy and whitelist are durable.', 'Deletion is rechecked transactionally by the database store.']],
+      web: ['web/', 'Browser assets', 'Two framework-free browser surfaces: the public application and the private dashboard.', ['No frontend compilation step.', 'Public and admin assets are served by different processes.']],
+      pages: ['web/pages/', 'Public HTML pages', 'Page bodies are read by Go and receive shared navigation through the APP_NAVIGATION marker.', ['Not exposed as a general static directory.', 'Includes timer, charts, friends, profiles, settings, leaderboard, updates, login, and registration.']],
+      static: ['web/static/', 'Public CSS, JavaScript, and icons', 'Browser modules call JSON APIs, manage guest localStorage, and subscribe to EventSource streams.', ['account-nav.js owns shared account and presence behavior.', 'direct-messages.js contains reusable message UI behavior.']],
+      adminweb: ['web/admin/', 'Private dashboard assets', 'Admin-only HTML, CSS, JavaScript, and icons served by cmd/admin under its own static prefix.', ['Never mounted by the public service.', 'Uses admin session and CSRF APIs.']],
+      desktop: ['desktop/', 'Windows desktop package', 'A separate Python 3.12+ PySide6 application with its own packaging, tests, build, and installer files.', ['Can later move to a separate repository.', 'Uses the same server-authoritative timer API.']],
+      desktopsrc: ['desktop/src/time_bank_tracker/', 'Tracker implementation', 'Provides browser/PKCE authorization, rotating refresh, API and SSE clients, main window, system tray, global hotkeys, and topmost overlay.', ['Refresh token uses the OS keyring.', 'Preferences use QSettings.', 'Network work is kept off the UI thread.']],
+      desktoptests: ['desktop/tests/ and desktop build files', 'Desktop verification and packaging', 'pytest covers the API, models, and hotkey behavior; PyInstaller and Inno Setup produce the Windows executable and installer.', ['Run tests from desktop/.', 'Build the release on Windows.']],
+      docs: ['doc/', 'Feature contracts and architecture notes', 'Focused documents record invariants for Time Bank sync, rankings, messaging, admin operations, cleanup, design, and template reuse.', ['Update the focused document when behavior changes.', 'This page is the high-level visual index.']],
+      ops: ['Dockerfile · docker-compose.yml · Makefile', 'Build and local operations', 'Multi-stage images build the public and admin binaries. Compose runs both services plus PostgreSQL on separated networks.', ['Public: 8080.', 'Admin: 127.0.0.1:8081.', 'Database: private network only.']],
+      root: ['go.mod · .env.example · README.md', 'Project contract and setup', 'The Go module, supported environment variables, and user-facing setup documentation define the expected development environment.', ['Go 1.25 module.', 'PostgreSQL connection and secrets come from OS environment variables.']]
+    };
+
+    const path = document.getElementById('detail-path');
+    const title = document.getElementById('detail-title');
+    const copy = document.getElementById('detail-copy');
+    const list = document.getElementById('detail-list');
+    const treeButtons = [...document.querySelectorAll('.tree button[data-key]')];
+    treeButtons.forEach((button) => button.addEventListener('click', () => {
+      treeButtons.forEach((item) => item.classList.toggle('active', item === button));
+      const [nextPath, nextTitle, nextCopy, items] = details[button.dataset.key];
+      path.textContent = nextPath;
+      title.textContent = nextTitle;
+      copy.textContent = nextCopy;
+      list.replaceChildren(...items.map((item) => {
+        const li = document.createElement('li');
+        li.textContent = item;
+        return li;
+      }));
+    }));
+
+    document.querySelectorAll('.filters button').forEach((button) => button.addEventListener('click', () => {
+      document.querySelectorAll('.filters button').forEach((item) => item.setAttribute('aria-pressed', String(item === button)));
+      document.querySelectorAll('.tree [data-kind]').forEach((item) => {
+        item.hidden = button.dataset.filter !== 'all' && item.dataset.kind !== button.dataset.filter;
+      });
+    }));
+  </script>
+</body>
+</html>
