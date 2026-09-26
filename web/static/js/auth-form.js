@@ -62,9 +62,8 @@
 		let accountCreated = false;
 		if (form.dataset.endpoint === '/api/register') values.time_bank = localTimeBank();
         try {
-            let response = await fetch(form.dataset.endpoint, {
+            let response = await window.TimeBankAuth.api(form.dataset.endpoint, {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(values),
             });
             let result = await response.json();
@@ -72,9 +71,8 @@
 
             if (form.dataset.endpoint === '/api/register') {
 				accountCreated = true;
-                response = await fetch('/api/login', {
+                response = await window.TimeBankAuth.api('/api/login', {
                     method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ email: values.email, password: values.password }),
                 });
                 result = await response.json();

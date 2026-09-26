@@ -9,6 +9,7 @@ run-admin:
 
 test:
 	go test -v ./...
+	node --test web/static/js/account-nav.test.js
 	node --test web/static/js/direct-messages.test.js
 
 build:

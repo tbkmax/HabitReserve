@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"mime"
 	"net/http"
 	"net/mail"
 	"regexp"
@@ -18,8 +19,21 @@ import (
 	"app/internal/user"
 )
 
-const maxJSONBody = 1 << 20
-const sessionCookieName = "timebank_session"
+const (
+	maxJSONBody          = 1 << 20
+	sessionCookieName    = "timebank_session"
+	csrfCookieName       = "timebank_csrf"
+	csrfHeaderName       = "X-CSRF-Token"
+	browserRequestHeader = "X-TimeBank-Browser"
+)
+
+type credentialSource uint8
+
+const (
+	credentialNone credentialSource = iota
+	credentialCookie
+	credentialBearer
+)
 
 type AuthHandler struct {
 	users          user.Store
@@ -72,6 +86,9 @@ var presenceClientIDPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{16,64}$`)
 func (h *AuthHandler) Register(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		methodNotAllowed(w, http.MethodPost)
+		return
+	}
+	if !requireBrowserMutation(w, r) {
 		return
 	}
 	client := directClientKey(r)
@@ -196,6 +213,9 @@ func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 		methodNotAllowed(w, http.MethodPost)
 		return
 	}
+	if !requireBrowserMutation(w, r) {
+		return
+	}
 	if !h.abuse.allowAPI(w, r, h.abuse.config.LoginIP, directClientKey(r)) {
 		return
 	}
@@ -244,7 +264,7 @@ func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "could not log in")
 		return
 	}
-	h.setSessionCookie(w, r, token)
+	h.setSessionCookies(w, r, token)
 	writeJSON(w, http.StatusOK, map[string]any{"token": token, "user": found})
 }
 
@@ -301,8 +321,11 @@ func (h *AuthHandler) Logout(w http.ResponseWriter, r *http.Request) {
 		methodNotAllowed(w, http.MethodPost)
 		return
 	}
-	token, tokenErr := h.requestToken(r)
-	h.clearSessionCookie(w, r)
+	token, source, tokenErr := h.requestCredential(r)
+	if source == credentialCookie && !h.requireCSRF(w, r, token) {
+		return
+	}
+	h.clearSessionCookies(w, r)
 	if tokenErr == nil {
 		if claims, err := h.tokens.Parse(token); err == nil {
 			if err := h.users.EndAllPresence(r.Context(), claims.UserID); err != nil && !errors.Is(err, user.ErrNotFound) {
@@ -315,16 +338,20 @@ func (h *AuthHandler) Logout(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-func (h *AuthHandler) clearSessionCookie(w http.ResponseWriter, r *http.Request) {
+func (h *AuthHandler) clearSessionCookies(w http.ResponseWriter, r *http.Request) {
 	http.SetCookie(w, &http.Cookie{
 		Name: sessionCookieName, Value: "", Path: "/", MaxAge: -1,
 		HttpOnly: true, Secure: requestIsHTTPS(r), SameSite: http.SameSiteLaxMode,
+	})
+	http.SetCookie(w, &http.Cookie{
+		Name: csrfCookieName, Value: "", Path: "/", MaxAge: -1,
+		Secure: requestIsHTTPS(r), SameSite: http.SameSiteStrictMode,
 	})
 }
 
 func (h *AuthHandler) Authenticate(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		token, err := h.requestToken(r)
+		token, source, err := h.requestCredential(r)
 		if err != nil {
 			writeError(w, http.StatusUnauthorized, "authentication required")
 			return
@@ -332,6 +359,9 @@ func (h *AuthHandler) Authenticate(next http.Handler) http.Handler {
 		claims, err := h.tokens.Parse(token)
 		if err != nil {
 			writeError(w, http.StatusUnauthorized, "invalid or expired token")
+			return
+		}
+		if source == credentialCookie && isUnsafeMethod(r.Method) && !h.requireCSRF(w, r, token) {
 			return
 		}
 		if _, err := h.users.ByID(r.Context(), claims.UserID); err != nil {
@@ -544,7 +574,7 @@ func (h *AuthHandler) deleteAccount(w http.ResponseWriter, r *http.Request, id i
 		return
 	}
 	h.rankingEvents.publish()
-	h.clearSessionCookie(w, r)
+	h.clearSessionCookies(w, r)
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -621,22 +651,65 @@ func (h *AuthHandler) optionalUserID(r *http.Request) (int64, bool) {
 }
 
 func (h *AuthHandler) requestToken(r *http.Request) (string, error) {
+	token, _, err := h.requestCredential(r)
+	return token, err
+}
+
+func (h *AuthHandler) requestCredential(r *http.Request) (string, credentialSource, error) {
 	if r.Header.Get("Authorization") != "" {
-		return appauth.BearerToken(r.Header.Get("Authorization"))
+		token, err := appauth.BearerToken(r.Header.Get("Authorization"))
+		return token, credentialBearer, err
 	}
 	cookie, err := r.Cookie(sessionCookieName)
 	if err != nil || cookie.Value == "" {
-		return "", appauth.ErrInvalidToken
+		return "", credentialNone, appauth.ErrInvalidToken
 	}
-	return cookie.Value, nil
+	return cookie.Value, credentialCookie, nil
 }
 
-func (h *AuthHandler) setSessionCookie(w http.ResponseWriter, r *http.Request, token string) {
+func (h *AuthHandler) setSessionCookies(w http.ResponseWriter, r *http.Request, token string) {
 	http.SetCookie(w, &http.Cookie{
 		Name: sessionCookieName, Value: token, Path: "/",
 		MaxAge: int(h.tokens.TTL().Seconds()), HttpOnly: true,
 		Secure: requestIsHTTPS(r), SameSite: http.SameSiteLaxMode,
 	})
+	http.SetCookie(w, &http.Cookie{
+		Name: csrfCookieName, Value: h.tokens.CSRFToken(token), Path: "/",
+		MaxAge: int(h.tokens.TTL().Seconds()), Secure: requestIsHTTPS(r), SameSite: http.SameSiteStrictMode,
+	})
+}
+
+func (h *AuthHandler) requireCSRF(w http.ResponseWriter, r *http.Request, sessionToken string) bool {
+	w.Header().Add("Vary", "Sec-Fetch-Site")
+	if strings.EqualFold(strings.TrimSpace(r.Header.Get("Sec-Fetch-Site")), "cross-site") {
+		writeError(w, http.StatusForbidden, "invalid CSRF token")
+		return false
+	}
+	csrfCookie, err := r.Cookie(csrfCookieName)
+	provided := strings.TrimSpace(r.Header.Get(csrfHeaderName))
+	if err != nil || !h.tokens.ValidCSRFToken(sessionToken, csrfCookie.Value) || !h.tokens.ValidCSRFToken(sessionToken, provided) {
+		writeError(w, http.StatusForbidden, "invalid CSRF token")
+		return false
+	}
+	return true
+}
+
+func requireBrowserMutation(w http.ResponseWriter, r *http.Request) bool {
+	w.Header().Add("Vary", "Sec-Fetch-Site")
+	if r.Header.Get(browserRequestHeader) != "1" || strings.EqualFold(strings.TrimSpace(r.Header.Get("Sec-Fetch-Site")), "cross-site") {
+		writeError(w, http.StatusForbidden, "same-origin browser request required")
+		return false
+	}
+	return true
+}
+
+func isUnsafeMethod(method string) bool {
+	switch method {
+	case http.MethodGet, http.MethodHead, http.MethodOptions:
+		return false
+	default:
+		return true
+	}
 }
 
 func requestIsHTTPS(r *http.Request) bool {
@@ -728,6 +801,10 @@ func validateSettings(displayName, bio, countryCode, accentColor, bannerPreset s
 }
 
 func decodeJSON(w http.ResponseWriter, r *http.Request, destination any) error {
+	mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
+	if err != nil || !strings.EqualFold(mediaType, "application/json") {
+		return errors.New("Content-Type must be application/json")
+	}
 	r.Body = http.MaxBytesReader(w, r.Body, maxJSONBody)
 	decoder := json.NewDecoder(r.Body)
 	decoder.DisallowUnknownFields()

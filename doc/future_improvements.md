@@ -57,10 +57,10 @@ production-safe host/port values. Do not use the defaults in `.env.example`.
 1. **Completed 2026-09-25:** application-level rate limiting now covers
    registration, login, desktop authorization/token use, friend search, and
    direct-message operations with progressive login cooldowns.
-2. Add a deliberate CSRF strategy for every cookie-authenticated public state
-   change. SameSite cookies help, but they are not a complete documented
-   application-level CSRF policy. Keep Bearer-token desktop/API behavior
-   separate from browser-cookie behavior.
+2. **Completed 2026-09-25:** cookie-authenticated public state changes use a
+   signed, session-bound CSRF cookie/header pair, while Bearer-token desktop
+   and API requests remain separate. Login and registration require a
+   same-origin browser marker. See `csrf.md`.
 3. Put the application behind HTTPS and a trusted reverse proxy. Define which
    proxy headers are trusted before using `X-Forwarded-Proto` to decide cookie
    security. Add forwarded-host and proxy trust documentation.

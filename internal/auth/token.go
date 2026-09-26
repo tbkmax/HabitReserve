@@ -36,6 +36,24 @@ func NewTokenManager(secret string, ttl time.Duration) *TokenManager {
 
 func (m *TokenManager) TTL() time.Duration { return m.ttl }
 
+// CSRFToken derives a purpose-separated token bound to one exact session
+// token. It lets the public web application validate browser writes without
+// keeping additional server-side session state.
+func (m *TokenManager) CSRFToken(sessionToken string) string {
+	mac := hmac.New(sha256.New, m.secret)
+	_, _ = mac.Write([]byte("csrf:v1\x00"))
+	_, _ = mac.Write([]byte(sessionToken))
+	return encode(mac.Sum(nil))
+}
+
+// ValidCSRFToken verifies a CSRF token without leaking comparison timing.
+func (m *TokenManager) ValidCSRFToken(sessionToken, csrfToken string) bool {
+	if sessionToken == "" || csrfToken == "" {
+		return false
+	}
+	return hmac.Equal([]byte(m.CSRFToken(sessionToken)), []byte(csrfToken))
+}
+
 func (m *TokenManager) Create(userID int64) (string, error) {
 	header, _ := json.Marshal(map[string]string{"alg": "HS256", "typ": "JWT"})
 	claims, err := json.Marshal(tokenClaims{Subject: strconv.FormatInt(userID, 10), Expiry: m.now().Add(m.ttl).Unix()})

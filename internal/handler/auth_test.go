@@ -587,12 +587,61 @@ func requestJSON(t *testing.T, mux http.Handler, method, path string, body any, 
 	}
 	req := httptest.NewRequest(method, path, bytes.NewReader(data))
 	req.Header.Set("Content-Type", "application/json")
+	requestPath := strings.SplitN(path, "?", 2)[0]
+	if requestPath == "/api/register" || requestPath == "/api/login" {
+		req.Header.Set("X-TimeBank-Browser", "1")
+	}
 	if token != "" {
 		req.Header.Set("Authorization", "Bearer "+token)
 	}
 	response := httptest.NewRecorder()
 	mux.ServeHTTP(response, req)
 	return response
+}
+
+func responseCookie(t *testing.T, response *httptest.ResponseRecorder, name string) *http.Cookie {
+	t.Helper()
+	for _, cookie := range response.Result().Cookies() {
+		if cookie.Name == name {
+			return cookie
+		}
+	}
+	t.Fatalf("response did not set cookie %q: %+v", name, response.Result().Cookies())
+	return nil
+}
+
+func TestLoginAndRegistrationRequireSameOriginBrowserRequests(t *testing.T) {
+	mux := authMux()
+	registration, _ := json.Marshal(map[string]string{
+		"username": "Person", "email": "person@example.test", "password": "correct horse", "password_confirmation": "correct horse",
+	})
+
+	missingMarker := httptest.NewRequest(http.MethodPost, "/api/register", bytes.NewReader(registration))
+	missingMarker.Header.Set("Content-Type", "application/json")
+	response := httptest.NewRecorder()
+	mux.ServeHTTP(response, missingMarker)
+	if response.Code != http.StatusForbidden {
+		t.Fatalf("registration without browser marker status=%d body=%s", response.Code, response.Body.String())
+	}
+
+	crossSite := httptest.NewRequest(http.MethodPost, "/api/register", bytes.NewReader(registration))
+	crossSite.Header.Set("Content-Type", "application/json")
+	crossSite.Header.Set("X-TimeBank-Browser", "1")
+	crossSite.Header.Set("Sec-Fetch-Site", "cross-site")
+	response = httptest.NewRecorder()
+	mux.ServeHTTP(response, crossSite)
+	if response.Code != http.StatusForbidden {
+		t.Fatalf("cross-site registration status=%d body=%s", response.Code, response.Body.String())
+	}
+
+	wrongContentType := httptest.NewRequest(http.MethodPost, "/api/login", bytes.NewBufferString(`{"email":"person@example.test","password":"correct horse"}`))
+	wrongContentType.Header.Set("Content-Type", "text/plain")
+	wrongContentType.Header.Set("X-TimeBank-Browser", "1")
+	response = httptest.NewRecorder()
+	mux.ServeHTTP(response, wrongContentType)
+	if response.Code != http.StatusBadRequest || !strings.Contains(response.Body.String(), "Content-Type must be application/json") {
+		t.Fatalf("login content-type status=%d body=%s", response.Code, response.Body.String())
+	}
 }
 
 func TestRegistrationRateLimitReturnsJSONAndRetryAfter(t *testing.T) {
@@ -764,8 +813,10 @@ func TestRegisterLoginAndMe(t *testing.T) {
 		t.Fatalf("login status = %d, want 200; body=%s", response.Code, response.Body.String())
 	}
 	cookies := response.Result().Cookies()
-	if len(cookies) != 1 || !cookies[0].HttpOnly || cookies[0].SameSite != http.SameSiteLaxMode {
-		t.Fatalf("login did not set a protected session cookie: %+v", cookies)
+	sessionCookie := responseCookie(t, response, "timebank_session")
+	csrfCookie := responseCookie(t, response, "timebank_csrf")
+	if len(cookies) != 2 || !sessionCookie.HttpOnly || sessionCookie.SameSite != http.SameSiteLaxMode || csrfCookie.HttpOnly || csrfCookie.SameSite != http.SameSiteStrictMode {
+		t.Fatalf("login did not set protected session and CSRF cookies: %+v", cookies)
 	}
 	var login struct {
 		Token string `json:"token"`
@@ -787,11 +838,106 @@ func TestRegisterLoginAndMe(t *testing.T) {
 	}
 
 	cookieRequest := httptest.NewRequest(http.MethodGet, "/api/me", nil)
-	cookieRequest.AddCookie(cookies[0])
+	cookieRequest.AddCookie(sessionCookie)
 	cookieResponse := httptest.NewRecorder()
 	mux.ServeHTTP(cookieResponse, cookieRequest)
 	if cookieResponse.Code != http.StatusOK {
 		t.Fatalf("cookie-authenticated me status = %d, want 200", cookieResponse.Code)
+	}
+}
+
+func TestCookieMutationsRequireSessionBoundCSRFToken(t *testing.T) {
+	mux := authMux()
+	registration := map[string]string{
+		"username": "CSRF Person", "email": "csrf@example.test", "password": "correct horse", "password_confirmation": "correct horse",
+	}
+	if response := requestJSON(t, mux, http.MethodPost, "/api/register", registration, ""); response.Code != http.StatusCreated {
+		t.Fatalf("register status=%d body=%s", response.Code, response.Body.String())
+	}
+	login := requestJSON(t, mux, http.MethodPost, "/api/login", map[string]string{"email": "csrf@example.test", "password": "correct horse"}, "")
+	if login.Code != http.StatusOK {
+		t.Fatalf("login status=%d body=%s", login.Code, login.Body.String())
+	}
+	sessionCookie := responseCookie(t, login, "timebank_session")
+	csrfCookie := responseCookie(t, login, "timebank_csrf")
+
+	request := func(csrfHeader string, includeCSRFCookie bool, fetchSite string) *httptest.ResponseRecorder {
+		body, _ := json.Marshal(map[string]string{"action": "work"})
+		req := httptest.NewRequest(http.MethodPost, "/api/time-bank", bytes.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		req.AddCookie(sessionCookie)
+		if includeCSRFCookie {
+			req.AddCookie(csrfCookie)
+		}
+		if csrfHeader != "" {
+			req.Header.Set("X-CSRF-Token", csrfHeader)
+		}
+		if fetchSite != "" {
+			req.Header.Set("Sec-Fetch-Site", fetchSite)
+		}
+		response := httptest.NewRecorder()
+		mux.ServeHTTP(response, req)
+		return response
+	}
+
+	if response := request("", true, "same-origin"); response.Code != http.StatusForbidden {
+		t.Fatalf("missing CSRF header status=%d body=%s", response.Code, response.Body.String())
+	}
+	if response := request(csrfCookie.Value, false, "same-origin"); response.Code != http.StatusForbidden {
+		t.Fatalf("missing CSRF cookie status=%d body=%s", response.Code, response.Body.String())
+	}
+	if response := request("invalid", true, "same-origin"); response.Code != http.StatusForbidden {
+		t.Fatalf("invalid CSRF token status=%d body=%s", response.Code, response.Body.String())
+	}
+	if response := request(csrfCookie.Value, true, "cross-site"); response.Code != http.StatusForbidden {
+		t.Fatalf("cross-site mutation status=%d body=%s", response.Code, response.Body.String())
+	}
+	if response := request(csrfCookie.Value, true, "same-origin"); response.Code != http.StatusOK {
+		t.Fatalf("valid CSRF mutation status=%d body=%s", response.Code, response.Body.String())
+	}
+
+	malformed := httptest.NewRequest(http.MethodGet, "/api/me", nil)
+	malformed.Header.Set("Authorization", "not-bearer")
+	malformed.AddCookie(sessionCookie)
+	response := httptest.NewRecorder()
+	mux.ServeHTTP(response, malformed)
+	if response.Code != http.StatusUnauthorized {
+		t.Fatalf("malformed Authorization fell back to cookie: status=%d body=%s", response.Code, response.Body.String())
+	}
+}
+
+func TestCookieLogoutRequiresCSRFAndClearsBothCookies(t *testing.T) {
+	mux := authMux()
+	if response := requestJSON(t, mux, http.MethodPost, "/api/register", map[string]string{
+		"username": "Logout", "email": "logout@example.test", "password": "correct horse", "password_confirmation": "correct horse",
+	}, ""); response.Code != http.StatusCreated {
+		t.Fatalf("register status=%d body=%s", response.Code, response.Body.String())
+	}
+	login := requestJSON(t, mux, http.MethodPost, "/api/login", map[string]string{"email": "logout@example.test", "password": "correct horse"}, "")
+	sessionCookie := responseCookie(t, login, "timebank_session")
+	csrfCookie := responseCookie(t, login, "timebank_csrf")
+
+	withoutToken := httptest.NewRequest(http.MethodPost, "/api/logout", nil)
+	withoutToken.AddCookie(sessionCookie)
+	response := httptest.NewRecorder()
+	mux.ServeHTTP(response, withoutToken)
+	if response.Code != http.StatusForbidden {
+		t.Fatalf("logout without CSRF status=%d body=%s", response.Code, response.Body.String())
+	}
+
+	request := httptest.NewRequest(http.MethodPost, "/api/logout", nil)
+	request.AddCookie(sessionCookie)
+	request.AddCookie(csrfCookie)
+	request.Header.Set("X-CSRF-Token", csrfCookie.Value)
+	response = httptest.NewRecorder()
+	mux.ServeHTTP(response, request)
+	if response.Code != http.StatusNoContent {
+		t.Fatalf("logout status=%d body=%s", response.Code, response.Body.String())
+	}
+	for _, name := range []string{"timebank_session", "timebank_csrf"} {
+		if cookie := responseCookie(t, response, name); cookie.MaxAge >= 0 {
+			t.Fatalf("logout did not clear %s: %+v", name, cookie)
+		}
 	}
 }
 
@@ -975,8 +1121,8 @@ func TestAccountDeletionRequiresExactUsername(t *testing.T) {
 		t.Fatalf("delete status=%d body=%s", response.Code, response.Body.String())
 	}
 	cookies := response.Result().Cookies()
-	if len(cookies) != 1 || cookies[0].Name != "timebank_session" || cookies[0].MaxAge >= 0 {
-		t.Fatalf("delete did not clear session cookie: %+v", cookies)
+	if len(cookies) != 2 || responseCookie(t, response, "timebank_session").MaxAge >= 0 || responseCookie(t, response, "timebank_csrf").MaxAge >= 0 {
+		t.Fatalf("delete did not clear session and CSRF cookies: %+v", cookies)
 	}
 	if response := requestJSON(t, mux, http.MethodGet, "/api/me", nil, login.Token); response.Code != http.StatusUnauthorized {
 		t.Fatalf("deleted account remained accessible: status=%d body=%s", response.Code, response.Body.String())

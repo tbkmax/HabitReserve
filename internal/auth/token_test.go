@@ -23,3 +23,18 @@ func TestTokenRoundTripAndExpiry(t *testing.T) {
 		t.Fatalf("expired token error = %v, want ErrInvalidToken", err)
 	}
 }
+
+func TestCSRFTokenIsBoundToSession(t *testing.T) {
+	m := NewTokenManager("test-secret", time.Hour)
+	first := m.CSRFToken("session-one")
+	second := m.CSRFToken("session-two")
+	if first == "" || first == second {
+		t.Fatalf("CSRF tokens are not session-bound: %q %q", first, second)
+	}
+	if !m.ValidCSRFToken("session-one", first) {
+		t.Fatal("valid CSRF token was rejected")
+	}
+	if m.ValidCSRFToken("session-two", first) || m.ValidCSRFToken("session-one", second) || m.ValidCSRFToken("", first) {
+		t.Fatal("mismatched CSRF token was accepted")
+	}
+}

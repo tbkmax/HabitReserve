@@ -1,4 +1,28 @@
 (function () {
+    function isUnsafeMethod(method) {
+        return !['GET', 'HEAD', 'OPTIONS'].includes(String(method || 'GET').toUpperCase());
+    }
+
+    function cookieValue(cookieText, name) {
+        const prefix = `${encodeURIComponent(name)}=`;
+        const item = String(cookieText || '').split(';').map(value => value.trim()).find(value => value.startsWith(prefix));
+        if (!item) return '';
+        try { return decodeURIComponent(item.slice(prefix.length)); } catch (_) { return ''; }
+    }
+
+    function browserSecurityHeaders(method, cookieText) {
+        if (!isUnsafeMethod(method)) return {};
+        const result = { 'X-TimeBank-Browser': '1' };
+        const csrfToken = cookieValue(cookieText, 'timebank_csrf');
+        if (csrfToken) result['X-CSRF-Token'] = csrfToken;
+        return result;
+    }
+
+    if (typeof module !== 'undefined' && module.exports) {
+        module.exports = { isUnsafeMethod, cookieValue, browserSecurityHeaders };
+    }
+    if (typeof window === 'undefined' || typeof document === 'undefined') return;
+
     let currentUserID = null;
     let dmEvents = null;
     let presenceTimer = null;
@@ -20,6 +44,9 @@
     async function api(path, options = {}) {
         const headers = new Headers(options.headers || {});
         if (options.body && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json');
+        for (const [name, value] of Object.entries(browserSecurityHeaders(options.method, document.cookie))) {
+            headers.set(name, value);
+        }
         return fetch(path, { ...options, headers, credentials: 'same-origin' });
     }
 
@@ -103,7 +130,7 @@
 
 	function leavePresence() {
 		if (!currentUserID) return;
-		navigator.sendBeacon(`/api/presence/leave?client_id=${encodeURIComponent(presenceClientID)}`);
+		api(`/api/presence/leave?client_id=${encodeURIComponent(presenceClientID)}`, { method: 'POST', keepalive: true }).catch(() => {});
 	}
 
     function userIcon() {

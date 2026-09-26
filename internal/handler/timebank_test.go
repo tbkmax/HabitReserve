@@ -201,7 +201,7 @@ func TestFriendPresenceAssets(t *testing.T) {
 	for path, fragments := range map[string][][]byte{
 		"/static/css/friends.css":   {[]byte(".friend-presence.online { color: #63d391;"), []byte(".friend-presence { display: block;")},
 		"/static/js/friends.js":     {[]byte("Offline · ${detail}"), []byte("'7+ days ago'"), []byte("addEventListener('presence'")},
-		"/static/js/account-nav.js": {[]byte("api('/api/presence'"), []byte("navigator.sendBeacon"), []byte("60000")},
+		"/static/js/account-nav.js": {[]byte("api('/api/presence'"), []byte("keepalive: true"), []byte("X-CSRF-Token"), []byte("60000")},
 	} {
 		response := httptest.NewRecorder()
 		mux.ServeHTTP(response, httptest.NewRequest(http.MethodGet, path, nil))

@@ -246,7 +246,9 @@ If authentication is kept:
 - keep protected routes behind `Authenticate`;
 - use a long random `JWT_SECRET` in every non-development environment;
 - decide whether accepting both cookies and Bearer tokens is necessary;
-- add CSRF protection before using session cookies for cross-site requests;
+- preserve or replace the signed, session-bound CSRF protection before using
+  public session cookies, and explicitly design any credentialed cross-origin
+  browser access;
 - add login/register rate limits before public deployment.
 
 The current logout endpoint clears the browser cookie. It does not revoke a

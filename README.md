@@ -106,6 +106,11 @@ settings are listed in `.env.example`. See
 [`doc/rate_limiting.md`](doc/rate_limiting.md) for behavior, tuning, and the
 current direct-client-IP limitation.
 
+Cookie-authenticated browser writes use a signed, session-bound CSRF token;
+Bearer-token desktop/API requests remain separate. The public browser UI is
+same-origin only. See [`doc/csrf.md`](doc/csrf.md) for the route and cookie
+policy.
+
 ### Example: Running with Custom Environment
 
 ```bash

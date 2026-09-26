@@ -211,7 +211,7 @@
 - [x] write a short documents about this in doc folder
 
 #### 15 CSRF strategy
-- [ ] Add a deliberate CSRF strategy for every cookie-authenticated public state change. SameSite cookies help, but they are not a complete documented application-level CSRF policy. Keep Bearer-token desktop/API behavior separate from browser-cookie behavior.
+- [x] Add a deliberate CSRF strategy for every cookie-authenticated public state change. SameSite cookies help, but they are not a complete documented application-level CSRF policy. Keep Bearer-token desktop/API behavior separate from browser-cookie behavior. See `doc/csrf.md`.
 
 #### 16 Reverse Proxy
 - [ ] Put the application behind HTTPS and a trusted reverse proxy. Define which proxy headers are trusted before using `X-Forwarded-Proto` to decide cookie security. Add forwarded-host and proxy trust documentation.
@@ -242,6 +242,16 @@
 - [ ] Docker build/config validation, 
 - [ ] dependency checks, 
 - [ ] secret scanning.
+
+#### 21 Final step before Deploy
+- [ ] Complete TODO 16 before public exposure: terminate TLS at a trusted reverse proxy, make the Go public-service port reachable only from that proxy/private network, overwrite forwarded headers at the proxy, and trust `X-Forwarded-Proto`, forwarded host, and forwarded client IP only when the direct peer is in a configured trusted-proxy CIDR
+- [ ] Serve the public pages and `/api/` from the same external origin (same scheme, host, and port); do not enable wildcard, broad-subdomain, or credentialed cross-origin CORS without a new reviewed CORS/CSRF design
+- [ ] Set a long cryptographically random production `JWT_SECRET` in protected deployment secrets, fail closed instead of using the development fallback, keep it stable between releases, and give every public-service replica the same value so sessions and their session-bound CSRF tokens remain valid
+- [ ] Redirect all public HTTP traffic to HTTPS before it reaches login or registration; after HTTPS is verified, enable an appropriate HSTS policy at the public reverse proxy
+- [ ] Verify on the real HTTPS domain that `timebank_session` is `Secure`, `HttpOnly`, `SameSite=Lax`, `Path=/`, and host-only, and that `timebank_csrf` is `Secure`, JavaScript-readable, `SameSite=Strict`, `Path=/`, and host-only
+- [ ] Configure the reverse proxy, CDN, and WAF to preserve `X-CSRF-Token`, `X-TimeBank-Browser`, and browser Fetch Metadata headers; do not cache `/api/`, authentication responses, responses containing `Set-Cookie`, or SSE routes
+- [ ] Run a production CSRF smoke test: normal browser timer/settings/friend/message/logout writes succeed; missing, incorrect, and cross-session CSRF tokens return JSON `403`; a cross-site browser request is rejected; login/register without the browser marker are rejected; and Bearer-authenticated desktop writes still succeed without CSRF headers
+- [ ] Test login, logout, session expiry, external-link navigation, desktop PKCE login, and at least one state-changing browser request through the real reverse proxy—not only against the container port—and record the verified deployment configuration in the deployment runbook
 
 #### 30 rename this project
 - [ ] think about better name, that this time bank is aim to be a better free time tracker that focus on let user willing to spent more time to improving their habit

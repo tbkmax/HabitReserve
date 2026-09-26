@@ -61,9 +61,15 @@ Web pages return HTML and `/health` returns plain text. See
 - Passwords are stored as bcrypt hashes, never as plain text.
 - Login returns a token and also sets an HTTP-only session cookie.
 - Protected routes accept either the session cookie or a Bearer token.
+- Cookie-authenticated `POST`, `PUT`, `PATCH`, and `DELETE` requests require
+  the signed session-bound CSRF token added by the shared browser API helper.
+- Bearer requests do not require CSRF tokens. Login and registration require
+  the same-origin browser marker and JSON content type.
 - Set a strong, private `JWT_SECRET` in production.
 - Invalid input receives a safe client error; internal details are logged only
   on the server.
+
+See [`csrf.md`](csrf.md) for the complete route, cookie, and client policy.
 
 ## Database
 
