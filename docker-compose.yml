@@ -95,8 +95,9 @@ services:
       timeout: 3s
       retries: 10
     networks:
-      - public
-      - private
+      public:
+        ipv4_address: 172.30.0.3
+      private:
 
   admin:
     build:

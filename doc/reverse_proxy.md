@@ -19,6 +19,10 @@ general private-network range or an internet-facing load-balancer range
 without first confirming that only trusted infrastructure can originate
 connections from it.
 
+The public Go container uses `172.30.0.3` on the same network. Both addresses
+are explicit so Docker cannot dynamically assign the proxy's trusted `.2`
+address to the application while the proxy is waiting for its health check.
+
 If `172.30.0.0/24` conflicts with an existing Docker or host network, change
 the Compose subnet, the proxy's static address, and
 `TRUSTED_PROXY_CIDRS` together. A mismatch intentionally makes forwarded
