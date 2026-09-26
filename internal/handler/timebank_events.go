@@ -87,7 +87,7 @@ func (h *AuthHandler) TimeBankEvents(w http.ResponseWriter, r *http.Request) {
 	}
 	updates, unsubscribe := h.timeBankEvents.subscribe(userID)
 	defer unsubscribe()
-	state, err := h.users.TimeBank(r.Context(), userID)
+	state, err := h.timeBanks.TimeBank(r.Context(), userID)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "could not load time bank")
 		return

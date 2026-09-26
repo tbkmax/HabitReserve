@@ -74,7 +74,7 @@ func (h *AuthHandler) Leaderboard(w http.ResponseWriter, r *http.Request) {
 		}
 		page = parsed
 	}
-	result, err := h.users.Leaderboard(r.Context(), metric, direction, page, 50)
+	result, err := h.rankings.Leaderboard(r.Context(), metric, direction, page, 50)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "could not load leaderboard")
 		return

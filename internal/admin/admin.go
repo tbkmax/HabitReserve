@@ -94,24 +94,46 @@ type AnnouncementInput struct {
 	ExpiresAt *time.Time
 }
 
-type Store interface {
+type SessionStore interface {
 	BootstrapAdmin(context.Context, string, string) error
 	AdministratorByEmail(context.Context, string) (Administrator, error)
 	CreateSession(context.Context, int64, string, string, time.Time) error
 	SessionByToken(context.Context, string) (Session, error)
 	DeleteSession(context.Context, string) error
+}
+
+type UserAdministrationStore interface {
 	Users(context.Context, string, int, int, string, string) (UserPage, error)
 	DeletionPreview(context.Context, int64) (DeletionPreview, error)
 	DeleteUser(context.Context, Administrator, int64, string, string, string) error
+}
+
+type AnnouncementStore interface {
 	Announcements(context.Context) ([]Announcement, error)
 	CreateAnnouncement(context.Context, Administrator, AnnouncementInput, string) (Announcement, error)
 	PublishAnnouncement(context.Context, Administrator, int64, string) error
 	CancelAnnouncement(context.Context, Administrator, int64, string) error
+}
+
+type AuditStore interface {
 	RecordAudit(context.Context, AuditEvent) error
+}
+
+type AccountCleanupStore interface {
 	AccountPolicy(context.Context) (accountcleanup.Policy, error)
 	UpdateAccountPolicy(context.Context, Administrator, accountcleanup.Policy, string) error
 	Whitelist(context.Context) ([]accountcleanup.WhitelistEntry, error)
 	AddWhitelist(context.Context, Administrator, int64, string, string) error
 	RemoveWhitelist(context.Context, Administrator, int64, string) error
 	AccountCleanupPreview(context.Context) (accountcleanup.Report, error)
+}
+
+// Store is the complete admin persistence contract. Feature-specific code can
+// depend on the narrower capability interfaces above.
+type Store interface {
+	SessionStore
+	UserAdministrationStore
+	AnnouncementStore
+	AuditStore
+	AccountCleanupStore
 }

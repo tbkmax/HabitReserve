@@ -76,7 +76,7 @@ func (h *AuthHandler) DMConversations(w http.ResponseWriter, r *http.Request) {
 	if !h.abuse.allowAPI(w, r, h.abuse.config.MessageList, strconv.FormatInt(id, 10)) {
 		return
 	}
-	values, err := h.users.DMConversations(r.Context(), id)
+	values, err := h.messages.DMConversations(r.Context(), id)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "could not load conversations")
 		return
@@ -110,7 +110,7 @@ func (h *AuthHandler) DirectMessages(w http.ResponseWriter, r *http.Request) {
 	if len(parts) == 2 && parts[1] == "typing" && r.Method == http.MethodPost && !h.abuse.allowAPI(w, r, h.abuse.config.MessageTyping, pairKey) {
 		return
 	}
-	profile, err := h.users.ProfileByID(r.Context(), otherID)
+	profile, err := h.accounts.ProfileByID(r.Context(), otherID)
 	if errors.Is(err, user.ErrNotFound) {
 		writeError(w, http.StatusNotFound, "user not found")
 		return
@@ -119,7 +119,7 @@ func (h *AuthHandler) DirectMessages(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "could not load conversation")
 		return
 	}
-	allowed, err := h.users.CanDirectMessage(r.Context(), id, otherID)
+	allowed, err := h.friends.CanDirectMessage(r.Context(), id, otherID)
 	if err != nil && !errors.Is(err, user.ErrNotFound) {
 		writeError(w, http.StatusInternalServerError, "could not check message permission")
 		return
@@ -127,7 +127,7 @@ func (h *AuthHandler) DirectMessages(w http.ResponseWriter, r *http.Request) {
 
 	if len(parts) == 1 && r.Method == http.MethodGet {
 		before, _ := strconv.ParseInt(r.URL.Query().Get("before"), 10, 64)
-		messages, err := h.users.DirectMessages(r.Context(), id, otherID, before, 50)
+		messages, err := h.messages.DirectMessages(r.Context(), id, otherID, before, 50)
 		if err != nil {
 			writeError(w, http.StatusInternalServerError, "could not load messages")
 			return
@@ -135,7 +135,7 @@ func (h *AuthHandler) DirectMessages(w http.ResponseWriter, r *http.Request) {
 		for index := range messages {
 			messages[index].IsMine = messages[index].SenderID == id
 		}
-		currentProfile, err := h.users.ProfileByID(r.Context(), id)
+		currentProfile, err := h.accounts.ProfileByID(r.Context(), id)
 		if err != nil {
 			writeError(w, http.StatusInternalServerError, "could not load conversation")
 			return
@@ -156,7 +156,7 @@ func (h *AuthHandler) DirectMessages(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusBadRequest, "message must be between 1 and 2000 characters")
 			return
 		}
-		message, err := h.users.CreateDirectMessage(r.Context(), id, otherID, input.Body)
+		message, err := h.messages.CreateDirectMessage(r.Context(), id, otherID, input.Body)
 		if errors.Is(err, user.ErrForbidden) {
 			writeError(w, http.StatusForbidden, "this user does not allow direct messages from you")
 			return
@@ -183,7 +183,7 @@ func (h *AuthHandler) DirectMessages(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusBadRequest, "up_to_message_id must be a positive message ID")
 			return
 		}
-		receipt, err := h.users.MarkDirectMessagesRead(r.Context(), id, otherID, input.UpToMessageID)
+		receipt, err := h.messages.MarkDirectMessagesRead(r.Context(), id, otherID, input.UpToMessageID)
 		if errors.Is(err, user.ErrNotFound) {
 			w.WriteHeader(http.StatusNoContent)
 			return

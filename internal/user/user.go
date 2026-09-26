@@ -203,24 +203,38 @@ type DirectMessageReadReceipt struct {
 	ReadAt        time.Time `json:"read_at"`
 }
 
-type Store interface {
+// AccountStore owns public account and profile persistence.
+type AccountStore interface {
 	Create(ctx context.Context, email, username, passwordHash string, initial TimeBankInitial) (User, error)
 	ByEmail(ctx context.Context, email string) (User, error)
 	ByID(ctx context.Context, id int64) (User, error)
 	RecordActivity(ctx context.Context, id int64) error
-	HeartbeatPresence(ctx context.Context, id int64, clientID string) error
-	EndPresence(ctx context.Context, id int64, clientID string) error
-	EndAllPresence(ctx context.Context, id int64) error
-	IsOnline(ctx context.Context, id int64) (bool, error)
 	ProfileByID(ctx context.Context, id int64) (Profile, error)
 	UpdateSettings(ctx context.Context, id int64, update SettingsUpdate) (Profile, error)
 	UpdateAccount(ctx context.Context, id int64, update AccountUpdate) (User, error)
 	DeleteAccount(ctx context.Context, id int64, confirmedDisplayName string) error
+}
+
+type PresenceStore interface {
+	HeartbeatPresence(ctx context.Context, id int64, clientID string) error
+	EndPresence(ctx context.Context, id int64, clientID string) error
+	EndAllPresence(ctx context.Context, id int64) error
+	IsOnline(ctx context.Context, id int64) (bool, error)
+}
+
+type RankingStore interface {
 	Ranking(ctx context.Context, id int64) (Ranking, error)
 	Leaderboard(ctx context.Context, metric, direction string, page, pageSize int) (LeaderboardPage, error)
+}
+
+type TimeBankStore interface {
 	TimeBank(ctx context.Context, id int64) (TimeBankState, error)
 	ApplyTimeBankAction(ctx context.Context, id int64, action TimeBankAction) (TimeBankState, error)
 	TimeBankStats(ctx context.Context, id int64) (TimeBankStats, error)
+	StopAllTimeBanks(ctx context.Context) error
+}
+
+type FriendStore interface {
 	Friends(ctx context.Context, id int64, query string) ([]Friend, error)
 	RequestFriend(ctx context.Context, requesterID, addresseeID int64) error
 	AcceptFriend(ctx context.Context, addresseeID, requesterID int64) error
@@ -228,15 +242,36 @@ type Store interface {
 	FriendIDs(ctx context.Context, id int64) ([]int64, error)
 	AreFriends(ctx context.Context, firstID, secondID int64) (bool, error)
 	CanDirectMessage(ctx context.Context, senderID, recipientID int64) (bool, error)
+}
+
+type DirectMessageStore interface {
 	DMConversations(ctx context.Context, id int64) ([]DMConversation, error)
 	DirectMessages(ctx context.Context, id, otherID int64, beforeID int64, limit int) ([]DirectMessage, error)
 	CreateDirectMessage(ctx context.Context, senderID, recipientID int64, body string) (DirectMessage, error)
 	MarkDirectMessagesRead(ctx context.Context, recipientID, senderID, upToMessageID int64) (DirectMessageReadReceipt, error)
+}
+
+type AnnouncementStore interface {
 	SystemAnnouncements(ctx context.Context, userID int64, beforeID int64, limit int) ([]SystemAnnouncement, error)
 	MarkSystemAnnouncementsRead(ctx context.Context, userID, upToAnnouncementID int64) error
 	SystemAnnouncementUnreadCount(ctx context.Context, userID int64) (int64, error)
+}
+
+type DesktopSessionStore interface {
 	CreateDesktopSession(ctx context.Context, userID int64, tokenHash []byte, expiresAt time.Time) error
 	RotateDesktopSession(ctx context.Context, oldTokenHash, newTokenHash []byte, expiresAt time.Time) (DesktopSession, error)
 	DeleteDesktopSession(ctx context.Context, tokenHash []byte) error
-	StopAllTimeBanks(ctx context.Context) error
+}
+
+// Store is the complete public application persistence contract. Feature
+// consumers can depend on one of the narrower capability interfaces above.
+type Store interface {
+	AccountStore
+	PresenceStore
+	RankingStore
+	TimeBankStore
+	FriendStore
+	DirectMessageStore
+	AnnouncementStore
+	DesktopSessionStore
 }

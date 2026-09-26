@@ -1,0 +1,89 @@
+package handler
+
+import (
+	"errors"
+	"net/http"
+	"strings"
+
+	appauth "app/internal/auth"
+	"app/internal/user"
+)
+
+func (h *AuthHandler) RegisterPage(w http.ResponseWriter, r *http.Request) {
+	notice := "Accounts inactive for 30 days may be automatically deleted. This period can be changed by an administrator."
+	if h.retentionPolicy != nil {
+		if policy, err := h.retentionPolicy.AccountCleanupPolicy(r.Context()); err == nil && policy.InactivityDays > 60 {
+			notice = "Accounts may be automatically deleted after a period of inactivity set by the administrator."
+		}
+	}
+	servePageWithReplacements(w, r, "register.html", "", map[string]string{"ACCOUNT_RETENTION_NOTICE": notice})
+}
+
+func (h *AuthHandler) Register(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		methodNotAllowed(w, http.MethodPost)
+		return
+	}
+	if !requireBrowserMutation(w, r) {
+		return
+	}
+	client := directClientKey(r)
+	if !h.abuse.allowAPI(w, r, h.abuse.config.Registration, client) || !h.abuse.allowAPI(w, r, h.abuse.config.RegistrationDaily, client) {
+		return
+	}
+	var input credentials
+	if err := decodeJSON(w, r, &input); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	input.Email = strings.ToLower(strings.TrimSpace(input.Email))
+	input.Username = strings.TrimSpace(input.Username)
+	if err := validateEmail(input.Email); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if err := validateUsername(input.Username); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if err := validatePassword(input.Password); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if input.Password != input.PasswordConfirmation {
+		writeError(w, http.StatusBadRequest, "passwords do not match")
+		return
+	}
+	initial := user.TimeBankInitial{Mode: "idle"}
+	if input.TimeBank != nil {
+		initial = user.TimeBankInitial{
+			BalanceSeconds: input.TimeBank.BalanceSeconds, Mode: input.TimeBank.Mode,
+			ActivityMode:           input.TimeBank.ActivityMode,
+			ActivityElapsedSeconds: input.TimeBank.ActivityElapsedSeconds,
+			Sessions:               input.TimeBank.Sessions,
+		}
+		if err := validateInitialTimeBank(initial); err != nil {
+			writeError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+	}
+	hash, err := appauth.HashPassword(input.Password)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "could not register user")
+		return
+	}
+	created, err := h.accounts.Create(r.Context(), input.Email, input.Username, hash, initial)
+	if errors.Is(err, user.ErrEmailExists) {
+		writeError(w, http.StatusConflict, "email already exists")
+		return
+	}
+	if errors.Is(err, user.ErrDisplayNameExists) {
+		writeError(w, http.StatusConflict, "username is already in use")
+		return
+	}
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "could not register user")
+		return
+	}
+	writeJSON(w, http.StatusCreated, map[string]any{"user": created})
+}

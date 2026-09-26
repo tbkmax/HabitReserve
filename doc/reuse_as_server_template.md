@@ -37,13 +37,19 @@ Use this if the new project needs email/password accounts. Keep:
 - everything from Option A;
 - `internal/auth` for bcrypt password hashing and signed tokens;
 - the user parts of `internal/user/user.go`;
-- the user/profile parts of `internal/database/user_store.go`;
-- register, login, logout, authentication, profile, and settings code from
-  `internal/handler/auth.go`;
+- `internal/database/user_store.go`, `user_account_store.go`,
+  `user_registration_store.go`, and `user_presence_store.go` for the retained
+  account and profile behavior;
+- `internal/handler/auth.go`, `session_handler.go`,
+  `registration_handler.go`, `profile_handler.go`, `validation.go`, and
+  `api_helpers.go` for register, login, logout, authentication, profiles, and
+  settings;
 - migrations `000001`, `000002`, and `000003` if their schema fits the new app.
 
-The existing authentication handler also contains TimeBank code, so it must be
-edited rather than copied unchanged. See Step 4.
+Time Bank HTTP behavior is isolated in `timebank_api.go`, and its PostgreSQL
+behavior is isolated in `user_timebank_store.go`. Registration still imports an
+optional local Time Bank state, so remove that request field and the related
+transaction steps when keeping accounts without Time Bank. See Step 4.
 
 ### Option C: Keep the complete TimeBank application
 
@@ -98,13 +104,21 @@ For Option A, delete:
 
 ```text
 web/
-internal/handler/timebank.go
+internal/handler/pages.go
+internal/handler/timebank_api.go
 internal/handler/timebank_test.go
 internal/handler/timebank_events.go
 internal/handler/timebank_events_test.go
 internal/handler/auth.go
+internal/handler/session_handler.go
+internal/handler/registration_handler.go
+internal/handler/profile_handler.go
+internal/handler/presence_handler.go
+internal/handler/validation.go
+internal/handler/api_helpers.go
 internal/handler/auth_test.go
 internal/database/user_store.go
+internal/database/user_*_store.go
 internal/user/
 internal/auth/
 internal/database/migrations/000001_create_users.up.sql
@@ -124,10 +138,12 @@ For Option B, delete only the TimeBank files and migration `000004`. In the
 remaining files, remove:
 
 - `TimeBankState` and `TimeBankInitial` from `internal/user/user.go`;
-- `TimeBank`, `ApplyTimeBankAction`, and `StopAllTimeBanks` from `user.Store`;
-- their matching methods and TimeBank creation logic from `user_store.go`;
-- `TimeBank`, `TimeBankEvents`, and `CloseEventStreams` from the authentication
-  handler;
+- the `TimeBankStore` capability and its embedding in the aggregate
+  `user.Store`;
+- `user_timebank_store.go` and the Time Bank initialization steps from
+  `user_registration_store.go`;
+- `timebank_api.go`, `timebank_events.go`, and the Time Bank hub fields and
+  shutdown calls from `AuthHandler`;
 - `time_bank` registration input and its validation;
 - `/api/time-bank` and `/api/time-bank/events` from the route table;
 - TimeBank shutdown calls from `cmd/server/main.go`.

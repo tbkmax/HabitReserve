@@ -169,7 +169,7 @@ func (h *AuthHandler) DesktopToken(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusInternalServerError, "could not refresh desktop session")
 			return
 		}
-		session, err := h.users.RotateDesktopSession(r.Context(), tokenHash(input.RefreshToken), tokenHash(newRefresh), time.Now().Add(desktopRefreshTTL))
+		session, err := h.desktopSessions.RotateDesktopSession(r.Context(), tokenHash(input.RefreshToken), tokenHash(newRefresh), time.Now().Add(desktopRefreshTTL))
 		if errors.Is(err, user.ErrNotFound) {
 			writeError(w, http.StatusUnauthorized, "invalid or expired desktop session")
 			return
@@ -190,7 +190,7 @@ func (h *AuthHandler) DesktopToken(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "could not create desktop session")
 		return
 	}
-	if err := h.users.CreateDesktopSession(r.Context(), userID, tokenHash(refreshToken), time.Now().Add(desktopRefreshTTL)); err != nil {
+	if err := h.desktopSessions.CreateDesktopSession(r.Context(), userID, tokenHash(refreshToken), time.Now().Add(desktopRefreshTTL)); err != nil {
 		writeError(w, http.StatusInternalServerError, "could not create desktop session")
 		return
 	}
@@ -204,7 +204,7 @@ func (h *AuthHandler) writeDesktopTokens(w http.ResponseWriter, r *http.Request,
 		return
 	}
 	if recordActivity {
-		if err := h.users.RecordActivity(r.Context(), userID); err != nil {
+		if err := h.accounts.RecordActivity(r.Context(), userID); err != nil {
 			writeError(w, http.StatusInternalServerError, "could not create desktop session")
 			return
 		}
@@ -235,7 +235,7 @@ func (h *AuthHandler) DesktopLogout(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if input.RefreshToken != "" {
-		if err := h.users.DeleteDesktopSession(r.Context(), tokenHash(input.RefreshToken)); err != nil {
+		if err := h.desktopSessions.DeleteDesktopSession(r.Context(), tokenHash(input.RefreshToken)); err != nil {
 			writeError(w, http.StatusInternalServerError, "could not log out desktop session")
 			return
 		}

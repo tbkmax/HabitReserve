@@ -1,0 +1,123 @@
+package admin
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+
+	"github.com/jackc/pgx/v5"
+)
+
+func (s *DatabaseStore) Users(ctx context.Context, search string, page, pageSize int, sort, direction string) (UserPage, error) {
+	pattern := "%" + strings.ToLower(strings.TrimSpace(search)) + "%"
+	orderColumn := "u.created_at"
+	switch sort {
+	case "id":
+		orderColumn = "u.id"
+	case "status":
+		orderColumn = "CASE WHEN u.is_demo OR w.user_id IS NOT NULL THEN 0 WHEN NOT p.enabled THEN 1 ELSE 2 END"
+	}
+	orderDirection := "DESC"
+	if direction == "asc" {
+		orderDirection = "ASC"
+	}
+	result := UserPage{Users: make([]UserSummary, 0), Page: page, PageSize: pageSize}
+	if err := s.pool.QueryRow(ctx, `SELECT COUNT(*) FROM users u JOIN user_settings us ON us.user_id=u.id
+		WHERE $1='%%' OR LOWER(u.email) LIKE $1 OR LOWER(us.display_name) LIKE $1`, pattern).Scan(&result.TotalUsers); err != nil {
+		return UserPage{}, fmt.Errorf("count admin users: %w", err)
+	}
+	query := `SELECT u.id,us.display_name,u.email,u.created_at,
+		GREATEST(u.created_at,u.last_seen_at,us.updated_at,COALESCE(activity.last_session,u.created_at),COALESCE(messages.last_message,u.created_at)),
+		CASE WHEN u.is_demo OR w.user_id IS NOT NULL THEN 'protected' WHEN NOT p.enabled THEN 'auto_delete_off' ELSE 'active' END,
+		(u.is_demo OR w.user_id IS NOT NULL),COALESCE(ls.work_seconds,0),COALESCE(ls.play_seconds,0),COALESCE(ls.work_seconds-ls.play_seconds,0)
+		FROM users u JOIN user_settings us ON us.user_id=u.id
+		LEFT JOIN leaderboard_stats ls ON ls.user_id=u.id
+		CROSS JOIN account_auto_delete_policy p
+		LEFT JOIN account_auto_delete_whitelist w ON w.user_id=u.id
+		LEFT JOIN LATERAL (SELECT MAX(ended_at) AS last_session FROM time_bank_sessions WHERE user_id=u.id) activity ON TRUE
+		LEFT JOIN LATERAL (SELECT MAX(created_at) AS last_message FROM direct_messages WHERE sender_id=u.id OR recipient_id=u.id) messages ON TRUE
+		WHERE $1='%%' OR LOWER(u.email) LIKE $1 OR LOWER(us.display_name) LIKE $1
+		ORDER BY ` + orderColumn + ` ` + orderDirection + `,u.id DESC LIMIT $2 OFFSET $3`
+	rows, err := s.pool.Query(ctx, query, pattern, pageSize, (page-1)*pageSize)
+	if err != nil {
+		return UserPage{}, fmt.Errorf("query admin users: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var value UserSummary
+		if err := rows.Scan(&value.ID, &value.Username, &value.Email, &value.CreatedAt, &value.LastActivity, &value.Status, &value.IsDemo, &value.WorkSeconds, &value.PlaySeconds, &value.TotalSeconds); err != nil {
+			return UserPage{}, fmt.Errorf("scan admin user: %w", err)
+		}
+		result.Users = append(result.Users, value)
+	}
+	if err := rows.Err(); err != nil {
+		return UserPage{}, fmt.Errorf("read admin users: %w", err)
+	}
+	result.TotalPages = int((result.TotalUsers + int64(pageSize) - 1) / int64(pageSize))
+	return result, nil
+}
+
+func (s *DatabaseStore) DeletionPreview(ctx context.Context, id int64) (DeletionPreview, error) {
+	var value DeletionPreview
+	err := s.pool.QueryRow(ctx, `SELECT u.id,us.display_name,u.email,u.created_at,
+		GREATEST(u.created_at,us.updated_at,COALESCE((SELECT MAX(ended_at) FROM time_bank_sessions WHERE user_id=u.id),u.created_at),COALESCE((SELECT MAX(created_at) FROM direct_messages WHERE sender_id=u.id OR recipient_id=u.id),u.created_at)),
+		'active',u.is_demo,COALESCE(ls.work_seconds,0),COALESCE(ls.play_seconds,0),COALESCE(ls.work_seconds-ls.play_seconds,0),
+		(SELECT COUNT(*) FROM time_bank_sessions WHERE user_id=u.id),
+		(SELECT COUNT(*) FROM friendships WHERE user_id=u.id OR friend_id=u.id),
+		(SELECT COUNT(*) FROM direct_messages WHERE sender_id=u.id OR recipient_id=u.id)
+		FROM users u JOIN user_settings us ON us.user_id=u.id LEFT JOIN leaderboard_stats ls ON ls.user_id=u.id WHERE u.id=$1`, id).Scan(
+		&value.User.ID, &value.User.Username, &value.User.Email, &value.User.CreatedAt, &value.User.LastActivity, &value.User.Status, &value.User.IsDemo,
+		&value.User.WorkSeconds, &value.User.PlaySeconds, &value.User.TotalSeconds, &value.SessionCount, &value.FriendshipCount, &value.MessageCount)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return DeletionPreview{}, ErrNotFound
+	}
+	if err != nil {
+		return DeletionPreview{}, fmt.Errorf("preview user deletion: %w", err)
+	}
+	value.Permanent = true
+	return value, nil
+}
+
+func (s *DatabaseStore) DeleteUser(ctx context.Context, actor Administrator, targetID int64, confirmedUsername, reason, requestID string) error {
+	if !actor.CanDeleteUsers() {
+		return ErrForbidden
+	}
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("begin admin deletion: %w", err)
+	}
+	defer tx.Rollback(ctx)
+	var username string
+	var demo bool
+	err = tx.QueryRow(ctx, `SELECT us.display_name,u.is_demo FROM users u JOIN user_settings us ON us.user_id=u.id WHERE u.id=$1 FOR UPDATE`, targetID).Scan(&username, &demo)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrNotFound
+	}
+	if err != nil {
+		return fmt.Errorf("load deletion target: %w", err)
+	}
+	if demo {
+		return ErrProtectedUser
+	}
+	if username != confirmedUsername {
+		return ErrConfirmation
+	}
+	_, err = tx.Exec(ctx, `INSERT INTO admin_audit_events
+		(actor_admin_id,actor_label,action,target_type,target_id,target_label,result,reason,request_id)
+		VALUES ($1,$2,'user.delete','user',$3,$4,'success',$5,$6)`, actor.ID, actor.Email, targetID, username, reason, requestID)
+	if err != nil {
+		return fmt.Errorf("audit admin deletion: %w", err)
+	}
+	command, err := tx.Exec(ctx, `DELETE FROM users WHERE id=$1`, targetID)
+	if err != nil {
+		return fmt.Errorf("delete user as admin: %w", err)
+	}
+	if command.RowsAffected() != 1 {
+		return ErrNotFound
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return fmt.Errorf("commit admin deletion: %w", err)
+	}
+	return nil
+}

@@ -18,7 +18,7 @@ func (h *AuthHandler) Announcements(w http.ResponseWriter, r *http.Request) {
 			methodNotAllowed(w, http.MethodGet)
 			return
 		}
-		count, err := h.users.SystemAnnouncementUnreadCount(r.Context(), userID)
+		count, err := h.announcements.SystemAnnouncementUnreadCount(r.Context(), userID)
 		if err != nil {
 			writeError(w, http.StatusInternalServerError, "could not load announcement status")
 			return
@@ -39,7 +39,7 @@ func (h *AuthHandler) Announcements(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusBadRequest, "up_to_announcement_id must be a positive announcement ID")
 			return
 		}
-		if err := h.users.MarkSystemAnnouncementsRead(r.Context(), userID, input.UpToAnnouncementID); err != nil {
+		if err := h.announcements.MarkSystemAnnouncementsRead(r.Context(), userID, input.UpToAnnouncementID); err != nil {
 			writeError(w, http.StatusInternalServerError, "could not update announcement status")
 			return
 		}
@@ -56,12 +56,12 @@ func (h *AuthHandler) Announcements(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	before, _ := strconv.ParseInt(r.URL.Query().Get("before"), 10, 64)
-	values, err := h.users.SystemAnnouncements(r.Context(), userID, before, 50)
+	values, err := h.announcements.SystemAnnouncements(r.Context(), userID, before, 50)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "could not load announcements")
 		return
 	}
-	count, err := h.users.SystemAnnouncementUnreadCount(r.Context(), userID)
+	count, err := h.announcements.SystemAnnouncementUnreadCount(r.Context(), userID)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "could not load announcement status")
 		return

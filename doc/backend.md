@@ -14,11 +14,33 @@ Browser -> Logger -> Panic recovery -> Route handler -> PostgreSQL
 - `cmd/server/main.go` starts and stops the application.
 - `internal/config` reads environment variables.
 - `internal/server` configures the HTTP server and its timeouts.
-- `internal/handler` contains routes and HTTP behavior.
+- `internal/handler` contains routes and feature-grouped HTTP behavior. The
+  shared `AuthHandler` composition type stays in `auth.go`; session,
+  registration, profile, presence, and Time Bank endpoints live in focused
+  files beside it.
 - `internal/middleware` logs requests and handles unexpected panics.
 - `internal/auth` hashes passwords and creates login tokens.
-- `internal/database` runs migrations and stores user data.
+- `internal/database` runs migrations and stores user data. `UserStore` is one
+  PostgreSQL adapter whose methods are grouped into `user_*_store.go` files by
+  capability so cross-table transactions can remain atomic without one large
+  source file.
 - `internal/user` defines the user and TimeBank data types.
+
+The Go package, rather than an individual file, is the architectural boundary.
+Splitting handlers and stores by feature does not create separate databases or
+change dependency construction: `cmd/server` still creates one `UserStore` and
+one `AuthHandler`. Registration, Time Bank settlement, account deletion, and
+other multi-table operations must continue to commit as a single transaction.
+`internal/user` exposes narrow account, presence, ranking, Time Bank, friend,
+message, announcement, and desktop-session store interfaces; its aggregate
+`Store` embeds them for application composition. `AuthHandler` keeps each
+feature dependency under the corresponding narrow interface.
+
+The private admin package follows the same organization. Its session, user,
+announcement, account-cleanup, and audit behavior is separated into focused
+handler and store files while retaining one `Handler` and one `DatabaseStore`.
+The handler stores those dependencies through capability-specific interfaces,
+while `admin.Store` remains the aggregate accepted by `NewHandler`.
 
 ## API routes
 

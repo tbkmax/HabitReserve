@@ -71,7 +71,7 @@ func (h *friendEventHub) publish(userID int64, update friendProgress) {
 }
 
 func (h *AuthHandler) publishFriendProgress(ctx context.Context, userID int64, state user.TimeBankState) {
-	friendIDs, err := h.users.FriendIDs(ctx, userID)
+	friendIDs, err := h.friends.FriendIDs(ctx, userID)
 	if err != nil {
 		return
 	}
@@ -82,7 +82,7 @@ func (h *AuthHandler) publishFriendProgress(ctx context.Context, userID int64, s
 }
 
 func (h *AuthHandler) publishFriendPresence(ctx context.Context, userID int64, online bool) {
-	friendIDs, err := h.users.FriendIDs(ctx, userID)
+	friendIDs, err := h.friends.FriendIDs(ctx, userID)
 	if err != nil {
 		return
 	}
@@ -110,7 +110,7 @@ func (h *AuthHandler) Friends(w http.ResponseWriter, r *http.Request) {
 	if query != "" && !h.abuse.allowAPI(w, r, h.abuse.config.FriendSearch, strconv.FormatInt(id, 10)) {
 		return
 	}
-	friends, err := h.users.Friends(r.Context(), id, query)
+	friends, err := h.friends.Friends(r.Context(), id, query)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "could not load friends")
 		return
@@ -135,7 +135,7 @@ func (h *AuthHandler) FriendAction(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusBadRequest, "you cannot add yourself")
 			return
 		}
-		err = h.users.RequestFriend(r.Context(), id, otherID)
+		err = h.friends.RequestFriend(r.Context(), id, otherID)
 		if errors.Is(err, user.ErrNotFound) {
 			writeError(w, http.StatusNotFound, "user not found")
 			return
@@ -156,7 +156,7 @@ func (h *AuthHandler) FriendAction(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if len(parts) == 2 && parts[1] == "accept" && r.Method == http.MethodPost {
-		err = h.users.AcceptFriend(r.Context(), id, otherID)
+		err = h.friends.AcceptFriend(r.Context(), id, otherID)
 		if errors.Is(err, user.ErrNotFound) {
 			writeError(w, http.StatusNotFound, "incoming request not found")
 			return
@@ -169,7 +169,7 @@ func (h *AuthHandler) FriendAction(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if len(parts) == 1 && r.Method == http.MethodDelete {
-		err = h.users.DeleteFriend(r.Context(), id, otherID)
+		err = h.friends.DeleteFriend(r.Context(), id, otherID)
 		if errors.Is(err, user.ErrNotFound) {
 			writeError(w, http.StatusNotFound, "friendship not found")
 			return
