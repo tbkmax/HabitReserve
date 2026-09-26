@@ -37,6 +37,11 @@ go run ./scripts/generate_dev_tls.go
 docker compose up --build
 ```
 
+If the development certificate is regenerated while Compose is already
+running, recreate the proxy with
+`docker compose up -d --force-recreate proxy`. Nginx loads certificates at
+startup and otherwise continues serving the previous certificate from memory.
+
 Open `https://localhost`. The development CA is self-signed, so a browser or
 API client will report the server certificate as untrusted until
 `deploy/nginx/certs/dev-ca.crt` is deliberately trusted locally. The generated
@@ -48,15 +53,15 @@ Compose topology. Run `go run ./cmd/server` separately only when a focused,
 direct HTTP development path is useful. Direct execution should leave
 `TRUSTED_PROXY_CIDRS` empty.
 
-The Windows tracker still defaults to the focused direct-development address.
-To test it against Compose, launch it with
-`TIME_BANK_SERVER_URL=https://localhost`. Python/OpenSSL can trust the local CA
-for that process through `SSL_CERT_FILE`. For example, from the repository root
-in PowerShell:
+The Windows tracker defaults to `https://localhost`. When it runs from this
+source checkout, it automatically adds `deploy/nginx/certs/dev-ca.crt` to its
+verified TLS context. `TIME_BANK_TLS_CA_FILE` can provide an explicit path if
+the client is launched from another directory or package. For example, from
+the repository root in PowerShell:
 
 ```powershell
 $env:TIME_BANK_SERVER_URL = "https://localhost"
-$env:SSL_CERT_FILE = (Resolve-Path "deploy/nginx/certs/dev-ca.crt")
+$env:TIME_BANK_TLS_CA_FILE = (Resolve-Path "deploy/nginx/certs/dev-ca.crt")
 ```
 
 The browser used for PKCE login must also trust that local CA or have the local
@@ -117,10 +122,23 @@ For a real host:
 2. Replace `deploy/nginx/certs/tls.crt` and `tls.key` with a publicly trusted
    certificate and private key for that hostname. Keep both out of Git and
    restrict access to the private key.
-3. Allow inbound TCP 80 and 443 only. Do not open 8080, 8081, or 5432.
-4. Keep admin access behind an SSH tunnel or private network.
-5. Verify certificate renewal before the first expiry.
-6. Complete every smoke test in TODO 21 through the real public hostname.
+3. Give the VM an intentional public route/address and allow inbound TCP 80
+   and 443 in both the cloud firewall/security group and any operating-system
+   firewall. Docker's published ports do not bypass those outer controls.
+4. Do not allow public inbound traffic to 8080, 8081, or 5432. Restrict SSH to
+   a known operator address or use the cloud provider's managed access path.
+5. Keep admin access behind an SSH tunnel or private network.
+6. Verify the result from a different network, not only with a request made
+   inside the VM. Check both the HTTPS site and that private ports are closed.
+7. Verify certificate renewal before the first expiry.
+8. Complete every smoke test in TODO 21 through the real public hostname.
+
+For the initial single-host deployment, the simplest topology is a public VM
+running this Nginx container directly. If a cloud load balancer or CDN is later
+placed in front of Nginx, its addresses become another proxy trust layer. Do
+not simply trust all cloud/private ranges: define the load balancer-to-Nginx
+header contract and update the client-IP chain tests before relying on those
+headers for rate limiting.
 
 HSTS is deliberately not set by the repository Nginx configuration yet. Add
 it only after the real hostname, redirects, certificate renewal, and all

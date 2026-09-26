@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import ssl
 import threading
 import urllib.error
 import urllib.request
@@ -25,9 +26,15 @@ class TokenPair:
 
 
 class TimeBankAPI:
-    def __init__(self, server_url: str):
+    def __init__(self, server_url: str, ca_file: str | None = None):
         self.server_url = server_url.rstrip("/")
         self.access_token = ""
+        self.ssl_context = ssl.create_default_context()
+        if ca_file:
+            try:
+                self.ssl_context.load_verify_locations(cafile=ca_file)
+            except (OSError, ssl.SSLError) as error:
+                raise APIError(f"Cannot load the configured TLS certificate authority: {ca_file}") from error
 
     def _request(self, path: str, method: str = "GET", body: dict | None = None, authenticated: bool = True) -> dict:
         headers = {"Accept": "application/json"}
@@ -39,7 +46,7 @@ class TimeBankAPI:
             headers["Authorization"] = f"Bearer {self.access_token}"
         request = urllib.request.Request(self.server_url + path, data=data, headers=headers, method=method)
         try:
-            with urllib.request.urlopen(request, timeout=10) as response:
+            with urllib.request.urlopen(request, timeout=10, context=self.ssl_context) as response:
                 payload = response.read()
                 return json.loads(payload) if payload else {}
         except urllib.error.HTTPError as error:
@@ -55,7 +62,9 @@ class TimeBankAPI:
                 message = f"{message} Try again in about {retry_after} seconds."
             raise APIError(message, error.code, retry_after) from error
         except urllib.error.URLError as error:
-            raise APIError("Cannot reach the Time Bank server") from error
+            if isinstance(error.reason, ssl.SSLCertVerificationError):
+                raise APIError("Cannot verify the Time Bank server certificate") from error
+            raise APIError(f"Cannot reach the Time Bank server at {self.server_url}") from error
 
     def exchange_code(self, code: str, verifier: str, redirect_uri: str) -> TokenPair:
         result = self._request("/api/desktop/token", "POST", {
@@ -100,7 +109,7 @@ class TimeBankAPI:
             },
         )
         try:
-            with urllib.request.urlopen(request, timeout=35) as response:
+            with urllib.request.urlopen(request, timeout=35, context=self.ssl_context) as response:
                 yield from self._state_events(response, stopped)
         except urllib.error.HTTPError as error:
             raise APIError("Live timer sync was rejected", error.code) from error

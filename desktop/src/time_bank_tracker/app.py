@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import os
 import threading
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
@@ -20,6 +19,7 @@ from PySide6.QtWidgets import (
 
 from .api import APIError, TimeBankAPI, TokenPair
 from .auth import BrowserLogin, clear_refresh_token, open_registration, save_refresh_token, saved_refresh_token
+from .config import server_url, tls_ca_file
 from .hotkeys import WindowsHotkeys
 from .models import TimeBankState, format_duration
 from .overlay import OVERLAY_DEFAULTS, TimerOverlay
@@ -543,12 +543,8 @@ class TimeBankApplication:
         self.application = application
         self.application.setStyleSheet(STYLE)
         self.settings = QSettings()
-        # urllib can spend about two seconds trying an unavailable IPv6
-        # localhost listener before falling back to the IPv4 server. Use the
-        # explicit loopback address by default so timer actions reach Go
-        # immediately, matching the browser's local connection behavior.
-        server_url = os.environ.get("TIME_BANK_SERVER_URL", "http://127.0.0.1:8080")
-        self.api = TimeBankAPI(server_url)
+        configured_server_url = server_url()
+        self.api = TimeBankAPI(configured_server_url, tls_ca_file(configured_server_url))
         self.state = TimeBankState()
         self.action_in_flight = False
         self.previous_action_state: TimeBankState | None = None

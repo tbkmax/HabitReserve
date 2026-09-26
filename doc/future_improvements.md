@@ -151,9 +151,9 @@ production-safe host/port values. Do not use the defaults in `.env.example`.
 - The README currently calls the server “production-ready” and says Go 1.24+,
   while the module and Dockerfile target Go 1.25. Update that wording/version
   before publishing the repository.
-- `doc/time_bank_tracker.md` still says the desktop server URL can be changed
-  in local settings. That conflicts with the planned production direction in
-  TODO 9.Fix.3; make deployment configuration authoritative before release.
+- **Completed 2026-09-26:** the desktop server URL is deployment-controlled,
+  defaults to the local HTTPS proxy for source development, and uses normal
+  certificate verification with an explicit private-CA override when needed.
 
 ## Portfolio grade
 

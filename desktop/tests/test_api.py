@@ -1,4 +1,5 @@
 import json
+import ssl
 import threading
 import unittest
 import urllib.error
@@ -18,11 +19,23 @@ class APIEventTests(unittest.TestCase):
             "http://127.0.0.1:8080/api/desktop/token", 429, "Too Many Requests", headers, None,
         )
         error.read = lambda: b'{"error":"too many requests; try again later"}'
-        with patch("urllib.request.urlopen", side_effect=error):
+        with patch("urllib.request.urlopen", side_effect=error) as urlopen:
             with self.assertRaisesRegex(APIError, "45 seconds") as raised:
                 api.refresh("refresh-token")
         self.assertEqual(raised.exception.status, 429)
         self.assertEqual(raised.exception.retry_after, 45)
+        self.assertIs(urlopen.call_args.kwargs["context"], api.ssl_context)
+
+    def test_certificate_error_is_reported_separately(self):
+        api = TimeBankAPI("https://localhost")
+        certificate_error = ssl.SSLCertVerificationError(1, "certificate verify failed")
+        with patch("urllib.request.urlopen", side_effect=urllib.error.URLError(certificate_error)):
+            with self.assertRaisesRegex(APIError, "Cannot verify"):
+                api.refresh("refresh-token")
+
+    def test_invalid_additional_ca_has_clear_error(self):
+        with self.assertRaisesRegex(APIError, "Cannot load the configured TLS certificate authority"):
+            TimeBankAPI("https://localhost", "missing-development-ca.crt")
 
     def test_action_sends_click_boundary_and_expected_version(self):
         api = TimeBankAPI("http://127.0.0.1:8080")

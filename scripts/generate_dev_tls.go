@@ -85,6 +85,7 @@ func main() {
 		fatalf("write private key: %v", err)
 	}
 	fmt.Printf("Created development-only CA and TLS certificate in %s\n", *directory)
+	fmt.Println("If Nginx is already running, recreate the proxy container so it loads the new certificate.")
 }
 
 func randomSerial() *big.Int {

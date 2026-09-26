@@ -44,14 +44,17 @@ python -m pip install -e ".[dev]"
 time-bank-tracker
 ```
 
-The development client defaults to a directly run Go server at
-`http://127.0.0.1:8080`. The Compose stack does not publish that internal port;
-when testing the client through Compose, set
-`TIME_BANK_SERVER_URL=https://localhost` and make the development certificate
-authority trusted by the Python runtime, as described in
-[`reverse_proxy.md`](reverse_proxy.md). A real release must provide its
-deployment URL through the release configuration and use a publicly trusted
-certificate.
+The development client defaults to the Compose reverse proxy at
+`https://localhost`. When run from this source checkout, it automatically adds
+the generated `deploy/nginx/certs/dev-ca.crt` to Python's normal TLS trust
+context without disabling certificate verification. The browser used for
+PKCE login must also trust that development CA.
+
+A deployment can set `TIME_BANK_SERVER_URL` to its authoritative public HTTPS
+origin. Production domains use the normal system/Python trust store and must
+have a publicly trusted certificate. `TIME_BANK_TLS_CA_FILE` is an explicit
+development or private-PKI override; it must never point at an unreviewed
+certificate supplied by another user or server.
 
 Build the single-file Windows executable with:
 
@@ -91,7 +94,8 @@ sunset-yellow tint while retaining their underlying work or play color. The
 tint defaults to 24%; 0% leaves the activity color unchanged and 100% makes the
 stopped timer fully yellow. The On-top Timer tab scrolls when its controls do
 not fit in the available window. Visibility, display mode, opacity, appearance,
-shortcuts, server URL, and the last overlay position are stored locally.
+shortcuts, and the last overlay position are stored locally. The server URL
+remains deployment-controlled.
 
 The client keeps the server's time-bank event stream open while signed in, so a
 change made in the website (including Stop) appears in the desktop timer without
