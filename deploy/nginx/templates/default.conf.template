@@ -40,5 +40,6 @@ server {
         include /etc/nginx/timebank-proxy.conf;
         proxy_pass http://time_bank_public;
         proxy_cache off;
+        proxy_read_timeout 120s;
     }
 }
