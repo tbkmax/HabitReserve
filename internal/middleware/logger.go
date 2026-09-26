@@ -4,6 +4,8 @@ import (
 	"log/slog"
 	"net/http"
 	"time"
+
+	"app/internal/requestinfo"
 )
 
 type responseWriter struct {
@@ -37,6 +39,7 @@ func Logger(next http.Handler) http.Handler {
 			"path", r.URL.Path,
 			"status", wrapped.statusCode,
 			"duration", duration,
+			"client_ip", requestinfo.ClientIP(r),
 			"remote_addr", r.RemoteAddr,
 		)
 	})

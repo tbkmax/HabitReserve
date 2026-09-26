@@ -18,6 +18,7 @@ import (
 	"app/internal/abuse"
 	"app/internal/auth"
 	"app/internal/handler"
+	"app/internal/requestinfo"
 	"app/internal/user"
 )
 
@@ -843,6 +844,89 @@ func TestRegisterLoginAndMe(t *testing.T) {
 	mux.ServeHTTP(cookieResponse, cookieRequest)
 	if cookieResponse.Code != http.StatusOK {
 		t.Fatalf("cookie-authenticated me status = %d, want 200", cookieResponse.Code)
+	}
+}
+
+func TestSecureCookiesRequireTrustedHTTPSProxy(t *testing.T) {
+	base := authMux()
+	registration := map[string]string{
+		"username": "Proxy Person", "email": "proxy@example.test", "password": "correct horse", "password_confirmation": "correct horse",
+	}
+	if response := requestJSON(t, base, http.MethodPost, "/api/register", registration, ""); response.Code != http.StatusCreated {
+		t.Fatalf("register status=%d body=%s", response.Code, response.Body.String())
+	}
+	resolver, err := requestinfo.New("172.30.0.2/32")
+	if err != nil {
+		t.Fatal(err)
+	}
+	proxied := resolver.Middleware(base)
+	loginBody, _ := json.Marshal(map[string]string{"email": "proxy@example.test", "password": "correct horse"})
+
+	trusted := httptest.NewRequest(http.MethodPost, "/api/login", bytes.NewReader(loginBody))
+	trusted.RemoteAddr = "172.30.0.2:4567"
+	trusted.Header.Set("Content-Type", "application/json")
+	trusted.Header.Set("X-TimeBank-Browser", "1")
+	trusted.Header.Set("X-Forwarded-Proto", "https")
+	trustedResponse := httptest.NewRecorder()
+	proxied.ServeHTTP(trustedResponse, trusted)
+	if trustedResponse.Code != http.StatusOK {
+		t.Fatalf("trusted login status=%d body=%s", trustedResponse.Code, trustedResponse.Body.String())
+	}
+	if !responseCookie(t, trustedResponse, "timebank_session").Secure || !responseCookie(t, trustedResponse, "timebank_csrf").Secure {
+		t.Fatal("trusted HTTPS proxy did not produce Secure cookies")
+	}
+
+	untrusted := httptest.NewRequest(http.MethodPost, "/api/login", bytes.NewReader(loginBody))
+	untrusted.RemoteAddr = "198.51.100.25:4567"
+	untrusted.Header.Set("Content-Type", "application/json")
+	untrusted.Header.Set("X-TimeBank-Browser", "1")
+	untrusted.Header.Set("X-Forwarded-Proto", "https")
+	untrustedResponse := httptest.NewRecorder()
+	proxied.ServeHTTP(untrustedResponse, untrusted)
+	if untrustedResponse.Code != http.StatusOK {
+		t.Fatalf("untrusted login status=%d body=%s", untrustedResponse.Code, untrustedResponse.Body.String())
+	}
+	if responseCookie(t, untrustedResponse, "timebank_session").Secure || responseCookie(t, untrustedResponse, "timebank_csrf").Secure {
+		t.Fatal("untrusted X-Forwarded-Proto produced Secure cookies")
+	}
+}
+
+func TestTrustedProxyClientIPIntegratesWithLoginRateLimit(t *testing.T) {
+	config := relaxedAbuseConfig()
+	config.LoginIP = abuse.Limit{Name: "login.proxy-test", Requests: 1, Window: time.Hour, Burst: 1}
+	base := muxWithAbuse(newMemoryUsers(), config)
+	resolver, err := requestinfo.New("172.30.0.2/32")
+	if err != nil {
+		t.Fatal(err)
+	}
+	proxied := resolver.Middleware(base)
+
+	login := func(remote, forwarded, email string) *httptest.ResponseRecorder {
+		body, _ := json.Marshal(map[string]string{"email": email, "password": "wrong password"})
+		request := httptest.NewRequest(http.MethodPost, "/api/login", bytes.NewReader(body))
+		request.RemoteAddr = remote
+		request.Header.Set("Content-Type", "application/json")
+		request.Header.Set("X-TimeBank-Browser", "1")
+		request.Header.Set("X-Forwarded-For", forwarded)
+		response := httptest.NewRecorder()
+		proxied.ServeHTTP(response, request)
+		return response
+	}
+
+	if response := login("172.30.0.2:4000", "203.0.113.1", "one@example.test"); response.Code != http.StatusUnauthorized {
+		t.Fatalf("first proxied client status=%d body=%s", response.Code, response.Body.String())
+	}
+	if response := login("172.30.0.2:4001", "203.0.113.2", "two@example.test"); response.Code != http.StatusUnauthorized {
+		t.Fatalf("second proxied client status=%d body=%s", response.Code, response.Body.String())
+	}
+	if response := login("172.30.0.2:4002", "203.0.113.1", "three@example.test"); response.Code != http.StatusTooManyRequests {
+		t.Fatalf("repeated proxied client status=%d body=%s", response.Code, response.Body.String())
+	}
+	if response := login("198.51.100.5:5000", "203.0.113.10", "four@example.test"); response.Code != http.StatusUnauthorized {
+		t.Fatalf("first direct client status=%d body=%s", response.Code, response.Body.String())
+	}
+	if response := login("198.51.100.5:5001", "203.0.113.11", "five@example.test"); response.Code != http.StatusTooManyRequests {
+		t.Fatalf("spoofing direct client status=%d body=%s", response.Code, response.Body.String())
 	}
 }
 

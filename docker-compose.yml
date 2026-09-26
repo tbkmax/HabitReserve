@@ -1,14 +1,41 @@
 services:
+  proxy:
+    image: nginx:1.28-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      - PUBLIC_HOST=${PUBLIC_HOST:-localhost}
+    volumes:
+      - ./deploy/nginx/templates:/etc/nginx/templates:ro
+      - ./deploy/nginx/timebank-proxy.conf:/etc/nginx/timebank-proxy.conf:ro
+      - ./deploy/nginx/certs:/etc/nginx/tls:ro
+    depends_on:
+      app:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --no-check-certificate --header='Host: ${PUBLIC_HOST:-localhost}' -O - https://127.0.0.1/health | grep -q OK"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      public:
+        ipv4_address: 172.30.0.2
+
   app:
     build:
       context: .
       dockerfile: Dockerfile
       target: public
+    restart: unless-stopped
     stop_grace_period: 15s
-    ports:
-      - "${PORT:-8080}:${PORT:-8080}"
+    expose:
+      - "8080"
     environment:
-      - PORT=${PORT:-8080}
+      - PORT=8080
+      - HOST=0.0.0.0
+      - TRUSTED_PROXY_CIDRS=172.30.0.2/32
       - DATABASE_URL=postgres://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@db:5432/${POSTGRES_DB:-myapp}?sslmode=disable
       - JWT_SECRET=${JWT_SECRET:-development-only-change-me}
       - TOKEN_TTL=${TOKEN_TTL:-24h}
@@ -63,7 +90,7 @@ services:
       db:
         condition: service_healthy
     healthcheck:
-      test: ["CMD-SHELL", "wget -q -O - http://127.0.0.1:${PORT:-8080}/health | grep -q OK"]
+      test: ["CMD-SHELL", "wget -q -O - http://127.0.0.1:8080/health | grep -q OK"]
       interval: 5s
       timeout: 3s
       retries: 10
@@ -76,6 +103,7 @@ services:
       context: .
       dockerfile: Dockerfile
       target: admin
+    restart: unless-stopped
     stop_grace_period: 15s
     ports:
       - "127.0.0.1:8081:8081"
@@ -101,6 +129,7 @@ services:
 
   db:
     image: postgres:16-alpine
+    restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-postgres}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
@@ -117,6 +146,9 @@ services:
 
 networks:
   public:
+    ipam:
+      config:
+        - subnet: 172.30.0.0/24
   admin-access:
   private:
     internal: true

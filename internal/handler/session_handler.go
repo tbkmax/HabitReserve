@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	appauth "app/internal/auth"
+	"app/internal/requestinfo"
 	"app/internal/user"
 )
 
@@ -206,7 +207,7 @@ func isUnsafeMethod(method string) bool {
 }
 
 func requestIsHTTPS(r *http.Request) bool {
-	return r.TLS != nil || strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https")
+	return requestinfo.IsHTTPS(r)
 }
 
 type userIDContextKey struct{}

@@ -3,3 +3,8 @@
 bin
 *.exe
 .vscode
+deploy/nginx/certs
+desktop/.venv
+desktop/.pytest_cache
+desktop/build
+desktop/dist

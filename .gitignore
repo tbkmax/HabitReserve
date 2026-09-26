@@ -8,3 +8,5 @@ desktop/installer/
 desktop/*.egg-info/
 __pycache__/
 *.py[cod]
+deploy/nginx/certs/*
+!deploy/nginx/certs/.gitkeep

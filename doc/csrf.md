@@ -76,5 +76,6 @@ session cookie. Browser code should call `TimeBankAuth.api` instead of raw
 Do not put CSRF tokens in URLs, browser local storage, logs, audit records, or
 error responses. Do not add credentialed cross-origin browser access without
 an explicit allowed-origin design, preflight tests, and a review of this
-policy. Trusted proxy and public-origin handling remain part of the reverse
-proxy work in TODO 16.
+policy. The HTTPS and forwarded-host trust boundary is defined in
+[`reverse_proxy.md`](reverse_proxy.md). Only a configured trusted proxy may use
+`X-Forwarded-Proto` to cause Secure cookies; a direct client cannot spoof it.

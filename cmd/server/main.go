@@ -14,12 +14,18 @@ import (
 	"app/internal/database"
 	"app/internal/handler"
 	"app/internal/middleware"
+	"app/internal/requestinfo"
 	"app/internal/server"
 )
 
 func main() {
 	// 1. Load configuration
 	cfg := config.Load()
+	requestResolver, err := requestinfo.New(cfg.TrustedProxyCIDRs)
+	if err != nil {
+		slog.Error("Trusted proxy configuration is invalid", "error", err)
+		os.Exit(1)
+	}
 	if cfg.JWTSecret == "development-only-change-me" {
 		slog.Warn("JWT_SECRET is using the development default; set a secure value in production")
 	}
@@ -42,7 +48,7 @@ func main() {
 	cleanupCtx, stopCleanup := context.WithCancel(context.Background())
 	accountcleanup.Runner{Store: users, Interval: time.Hour}.Start(cleanupCtx)
 	mux := handler.NewMux(authHandler)
-	wrappedHandler := middleware.Chain(mux, middleware.Logger, middleware.Recover)
+	wrappedHandler := middleware.Chain(mux, requestResolver.Middleware, middleware.Logger, middleware.Recover)
 
 	srv := server.New(cfg, wrappedHandler)
 	srv.Start()

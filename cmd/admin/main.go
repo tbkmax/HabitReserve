@@ -15,11 +15,17 @@ import (
 	"app/internal/config"
 	"app/internal/database"
 	"app/internal/middleware"
+	"app/internal/requestinfo"
 	"app/internal/server"
 )
 
 func main() {
 	cfg := config.Load()
+	requestResolver, err := requestinfo.New(cfg.TrustedProxyCIDRs)
+	if err != nil {
+		slog.Error("Trusted proxy configuration is invalid", "error", err)
+		os.Exit(1)
+	}
 	pool, err := database.Connect(context.Background(), cfg.DatabaseURL)
 	if err != nil {
 		slog.Error("Admin database connection failed", "error", err)
@@ -60,7 +66,7 @@ func main() {
 	}
 
 	handler := admin.NewHandler(store, cfg.AdminSessionTTL, cfg.AdminEnablePermanentDelete)
-	srv := server.New(cfg, middleware.Chain(handler.Mux(), middleware.Logger, middleware.Recover))
+	srv := server.New(cfg, middleware.Chain(handler.Mux(), requestResolver.Middleware, middleware.Logger, middleware.Recover))
 	srv.Start()
 
 	signals := make(chan os.Signal, 1)

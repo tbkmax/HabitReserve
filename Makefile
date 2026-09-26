@@ -1,5 +1,5 @@
 # Makefile
-.PHONY: test run run-admin build exe setup
+.PHONY: test run run-admin build exe setup dev-cert
 
 run:
 	go run ./cmd/server
@@ -21,3 +21,6 @@ exe:
 
 setup:
 	[ ! -f .env ] && cp .env.example .env
+
+dev-cert:
+	go run ./scripts/generate_dev_tls.go

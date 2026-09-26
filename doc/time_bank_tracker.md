@@ -44,8 +44,14 @@ python -m pip install -e ".[dev]"
 time-bank-tracker
 ```
 
-The server defaults to `http://localhost:8080`. It can be changed in the local
-Settings tab or initially through `TIME_BANK_SERVER_URL`.
+The development client defaults to a directly run Go server at
+`http://127.0.0.1:8080`. The Compose stack does not publish that internal port;
+when testing the client through Compose, set
+`TIME_BANK_SERVER_URL=https://localhost` and make the development certificate
+authority trusted by the Python runtime, as described in
+[`reverse_proxy.md`](reverse_proxy.md). A real release must provide its
+deployment URL through the release configuration and use a publicly trusted
+certificate.
 
 Build the single-file Windows executable with:
 

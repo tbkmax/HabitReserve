@@ -87,7 +87,9 @@ make exe
 
 ## ⚙️ Configuration
 
-The application is configured using environment variables. All variables include production-ready defaults:
+The application is configured using environment variables. Defaults support
+local development; production secrets and credentials must be supplied by the
+deployment environment.
 
 | Variable | Type | Default | Description |
 | :--- | :--- | :--- | :--- |
@@ -97,6 +99,8 @@ The application is configured using environment variables. All variables include
 | `WRITE_TIMEOUT` | `duration` | `10s` | Maximum duration for writing response |
 | `IDLE_TIMEOUT` | `duration` | `120s` | Maximum time to wait for next request on keep-alive |
 | `SHUTDOWN_TIMEOUT` | `duration` | `10s` | Grace period for completing active requests on exit |
+| `PUBLIC_HOST` | `string` | `localhost` | Exact hostname accepted by the Compose Nginx proxy |
+| `TRUSTED_PROXY_CIDRS` | `CIDR list` | empty | Direct peers allowed to supply forwarding metadata; Compose sets the fixed Nginx address internally |
 | `RATE_LIMIT_MAX_ENTRIES` | `integer` | `50000` | Maximum in-memory abuse-protection keys before new keys fail closed |
 
 Registration, login, desktop authorization/token exchange, friend search, and
@@ -104,7 +108,7 @@ direct-message operations have separate production-oriented request limits.
 Their `RATE_LIMIT_*` count, window, burst, and progressive-login-cooldown
 settings are listed in `.env.example`. See
 [`doc/rate_limiting.md`](doc/rate_limiting.md) for behavior, tuning, and the
-current direct-client-IP limitation.
+trusted-proxy client identity policy.
 
 Cookie-authenticated browser writes use a signed, session-bound CSRF token;
 Bearer-token desktop/API requests remain separate. The public browser UI is
@@ -121,20 +125,24 @@ PORT=3000 READ_TIMEOUT=5s go run ./cmd/server
 
 ## 🐳 Docker & Containerization
 
-### Build & Run with Docker
+### Build the public image
 
 ```bash
 # Build the public Docker image
 docker build --target public -t time-bank-public .
-
-# Run container on port 8080
-docker run -p 8080:8080 time-bank-public
 ```
+
+The standalone public image does not terminate TLS. Use the Compose topology
+below for normal local or production-style operation so requests pass through
+the trusted Nginx boundary.
 
 ### Run with Docker Compose (includes PostgreSQL)
 
 ```bash
-# Start the public app, private admin service, and PostgreSQL
+# Create a development-only localhost certificate once
+go run ./scripts/generate_dev_tls.go
+
+# Start Nginx, the public app, private admin service, and PostgreSQL
 docker compose up -d
 
 # View application logs
@@ -144,11 +152,18 @@ docker compose logs -f app
 docker compose down
 ```
 
-The public app is available at `http://localhost:8080`. The separate admin
-service is bound only to `127.0.0.1` at `http://localhost:8081`; PostgreSQL has
-no published host port. Compose creates the first local owner from
+The public app is available through Nginx at `https://localhost`; port 80
+redirects to HTTPS. The generated development CA must be accepted or trusted
+locally. The Go application's port 8080 is not published. The separate
+admin service is bound only to `127.0.0.1` at `http://localhost:8081`;
+PostgreSQL has no published host port. Compose creates the first local owner from
 `ADMIN_BOOTSTRAP_EMAIL` and `ADMIN_BOOTSTRAP_PASSWORD`. Override those values
 in `.env` before first use.
+
+For a real deployment, set `PUBLIC_HOST` and replace the ignored files under
+`deploy/nginx/certs/` with the real certificate and private key. See
+[`doc/reverse_proxy.md`](doc/reverse_proxy.md) for the trust boundary, TLS,
+SSE, and real-domain verification procedure.
 
 Permanent admin deletion is locked by default. After verifying a database
 backup and restore, an operator may explicitly set
@@ -179,6 +194,7 @@ in the audit table.
 | `make build` | Builds the public and admin binaries |
 | `make exe` | Executes the built binary in `bin/server` |
 | `make setup` | Copies `.env.example` to `.env` if not present |
+| `make dev-cert` | Generates the ignored localhost development CA and TLS certificate |
 
 ---
 

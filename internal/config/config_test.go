@@ -17,6 +17,7 @@ func TestLoad_Defaults(t *testing.T) {
 	os.Unsetenv("ADMIN_BOOTSTRAP_EMAIL")
 	os.Unsetenv("ADMIN_BOOTSTRAP_PASSWORD")
 	os.Unsetenv("ADMIN_ENABLE_PERMANENT_DELETE")
+	os.Unsetenv("TRUSTED_PROXY_CIDRS")
 
 	cfg := Load()
 
@@ -44,6 +45,9 @@ func TestLoad_Defaults(t *testing.T) {
 	if cfg.AdminSessionTTL != 30*time.Minute || cfg.AdminBootstrapEmail != "" || cfg.AdminEnablePermanentDelete {
 		t.Errorf("unexpected default admin configuration: %#v", cfg)
 	}
+	if cfg.TrustedProxyCIDRs != "" {
+		t.Errorf("expected no trusted proxies by default, got %q", cfg.TrustedProxyCIDRs)
+	}
 }
 
 func TestLoad_CustomEnv(t *testing.T) {
@@ -57,6 +61,7 @@ func TestLoad_CustomEnv(t *testing.T) {
 	t.Setenv("ADMIN_BOOTSTRAP_EMAIL", " Owner@Example.Test ")
 	t.Setenv("ADMIN_BOOTSTRAP_PASSWORD", "administrator-password")
 	t.Setenv("ADMIN_ENABLE_PERMANENT_DELETE", "true")
+	t.Setenv("TRUSTED_PROXY_CIDRS", " 172.30.0.2/32 ")
 	t.Setenv("RATE_LIMIT_MAX_ENTRIES", "1234")
 	t.Setenv("RATE_LIMIT_LOGIN_IP_REQUESTS", "12")
 	t.Setenv("RATE_LIMIT_LOGIN_IP_WINDOW", "2m")
@@ -90,6 +95,9 @@ func TestLoad_CustomEnv(t *testing.T) {
 	}
 	if cfg.AdminSessionTTL != 15*time.Minute || cfg.AdminBootstrapEmail != "owner@example.test" || cfg.AdminBootstrapPassword != "administrator-password" || !cfg.AdminEnablePermanentDelete {
 		t.Errorf("unexpected custom admin configuration: %#v", cfg)
+	}
+	if cfg.TrustedProxyCIDRs != "172.30.0.2/32" {
+		t.Errorf("unexpected trusted proxy configuration: %q", cfg.TrustedProxyCIDRs)
 	}
 	if cfg.RateLimits.MaxEntries != 1234 || cfg.RateLimits.LoginIP.Requests != 12 || cfg.RateLimits.LoginIP.Window != 2*time.Minute || cfg.RateLimits.LoginIP.Burst != 4 {
 		t.Errorf("unexpected rate-limit configuration: %#v", cfg.RateLimits)

@@ -1,0 +1,44 @@
+upstream time_bank_public {
+    server app:8080;
+    keepalive 32;
+}
+
+server {
+    listen 80 default_server;
+    listen [::]:80 default_server;
+    server_name ${PUBLIC_HOST};
+
+    return 308 https://${PUBLIC_HOST}$request_uri;
+}
+
+server {
+    listen 443 ssl default_server;
+    listen [::]:443 ssl default_server;
+    server_name ${PUBLIC_HOST};
+
+    ssl_certificate /etc/nginx/tls/tls.crt;
+    ssl_certificate_key /etc/nginx/tls/tls.key;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    ssl_session_cache shared:TLS:10m;
+    ssl_session_timeout 1d;
+    ssl_session_tickets off;
+
+    if ($host != "${PUBLIC_HOST}") {
+        return 421;
+    }
+
+    location ~ ^/api/(time-bank/events|friend-events|dm-events|ranking/events)$ {
+        include /etc/nginx/timebank-proxy.conf;
+        proxy_pass http://time_bank_public;
+        proxy_buffering off;
+        proxy_cache off;
+        proxy_read_timeout 1h;
+        add_header X-Accel-Buffering no always;
+    }
+
+    location / {
+        include /etc/nginx/timebank-proxy.conf;
+        proxy_pass http://time_bank_public;
+        proxy_cache off;
+    }
+}

@@ -60,15 +60,18 @@ accessible HTML page that follows `doc/DESIGN.txt`.
 
 ## Client IP and reverse proxies
 
-The limiter currently derives the IP only from the direct socket address.
-`Forwarded`, `X-Forwarded-For`, and similar headers are ignored, even when
-present. This prevents a direct client from choosing a new apparent address to
-bypass limits.
+The limiter uses the client identity resolved by the trusted-proxy middleware.
+Forwarding metadata is accepted only when the direct socket peer belongs to
+`TRUSTED_PROXY_CIDRS`. Direct clients cannot select an apparent address with
+`X-Forwarded-For`; their forwarded headers are removed before handlers run.
 
-This means a reverse proxy would currently make proxied users share the
-proxy's limit. TODO 16 must add an explicit trusted-proxy CIDR configuration,
-validate forwarding chains, and use a forwarded address only when the direct
-peer is trusted. Do not enable generic forwarded-header trust as a workaround.
+The Compose public service trusts only the fixed Nginx address
+`172.30.0.2/32`. Nginx overwrites `X-Forwarded-For` with `$remote_addr` rather
+than appending a client-provided chain. A future trusted load balancer may
+provide a bounded chain; the application walks it from the direct peer toward
+the client and stops at the first untrusted address. Malformed and overly long
+chains fall back to the direct proxy identity rather than allowing a bypass.
+See [`reverse_proxy.md`](reverse_proxy.md).
 
 ## Operations
 

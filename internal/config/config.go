@@ -24,6 +24,7 @@ type Config struct {
 	AdminBootstrapEmail        string
 	AdminBootstrapPassword     string
 	AdminEnablePermanentDelete bool
+	TrustedProxyCIDRs          string
 	RateLimits                 abuse.Config
 }
 
@@ -43,6 +44,7 @@ func Load() *Config {
 		AdminBootstrapEmail:        strings.ToLower(strings.TrimSpace(os.Getenv("ADMIN_BOOTSTRAP_EMAIL"))),
 		AdminBootstrapPassword:     os.Getenv("ADMIN_BOOTSTRAP_PASSWORD"),
 		AdminEnablePermanentDelete: strings.EqualFold(os.Getenv("ADMIN_ENABLE_PERMANENT_DELETE"), "true"),
+		TrustedProxyCIDRs:          strings.TrimSpace(os.Getenv("TRUSTED_PROXY_CIDRS")),
 		RateLimits:                 loadRateLimits(),
 	}
 }

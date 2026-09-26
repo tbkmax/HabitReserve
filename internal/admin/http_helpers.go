@@ -9,8 +9,9 @@ import (
 	"io"
 	"net/http"
 	"strconv"
-	"strings"
 	"time"
+
+	"app/internal/requestinfo"
 )
 
 func positiveInt(value string, fallback int) int {
@@ -39,7 +40,7 @@ func requestID() string {
 	return value[:24]
 }
 func requestIsHTTPS(r *http.Request) bool {
-	return r.TLS != nil || strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https")
+	return requestinfo.IsHTTPS(r)
 }
 
 func decodeJSON(w http.ResponseWriter, r *http.Request, destination any) error {

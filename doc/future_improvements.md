@@ -4,8 +4,14 @@ Review date: 2026-09-18
 
 Update on 2026-09-25: the P0 application-level rate limiting item was
 completed for the current single-public-server architecture. See
-`doc/rate_limiting.md`. Trusted forwarded client IPs remain part of the reverse
-proxy work.
+`doc/rate_limiting.md`.
+
+Update on 2026-09-26: the repository reverse-proxy work is implemented. The
+single Compose topology publishes only Nginx on ports 80/443, keeps the public
+Go port private, terminates TLS, supports SSE, and accepts forwarded metadata
+only from the fixed trusted Nginx address. See `doc/reverse_proxy.md`. The
+real-host acceptance and cookie/PKCE smoke tests remain intentionally open in
+TODO 21.
 
 This review evaluates the repository as a portfolio demonstration and as a
 small internet deployment. The project is a strong, working full-stack demo,
@@ -61,9 +67,10 @@ production-safe host/port values. Do not use the defaults in `.env.example`.
    signed, session-bound CSRF cookie/header pair, while Bearer-token desktop
    and API requests remain separate. Login and registration require a
    same-origin browser marker. See `csrf.md`.
-3. Put the application behind HTTPS and a trusted reverse proxy. Define which
-   proxy headers are trusted before using `X-Forwarded-Proto` to decide cookie
-   security. Add forwarded-host and proxy trust documentation.
+3. **Implemented 2026-09-26:** the Compose topology uses Nginx as the only
+   public entry point, and application code validates the direct peer before
+   trusting client IP, scheme, or host forwarding metadata. Real-domain
+   acceptance remains TODO 21.
 4. Remove insecure production fallbacks or fail closed when required values
    are missing: database credentials, JWT secret, admin bootstrap settings,
    and destructive-operation flags.

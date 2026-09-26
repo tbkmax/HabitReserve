@@ -205,7 +205,7 @@
 #### 14 rate limiting
 - [x] Add rate limiting and abuse controls for registration, login, desktop authorization-code exchange, refresh-token use, and expensive search or message endpoints. Include account lockout or progressive delay without making user enumeration easier.
 - [x] Implement this for the current single-public-server architecture with bounded in-memory limiter state, automatic stale-entry cleanup, and progressive login cooldowns rather than permanent account lockout
-- [x] Until TODO 16 is complete, derive the client IP only from the direct socket address and do not trust forwarded client-IP headers
+- [x] Until TODO 16 was complete, derive the client IP only from the direct socket address and do not trust forwarded client-IP headers; TODO 16 replaced this with explicit trusted-proxy resolution
 - [x] Keep `/api/` rate-limit failures as JSON with status `429` and `Retry-After`; when a browser page request is rate limited, serve a simple accessible error page that follows `doc/DESIGN.txt`, including the near-black canvas, regular-weight type, mono uppercase label, hairline card, pill action, responsive layout, and clear focus state
 - [x] This should achieve a production level settings
 - [x] write a short documents about this in doc folder
@@ -214,8 +214,8 @@
 - [x] Add a deliberate CSRF strategy for every cookie-authenticated public state change. SameSite cookies help, but they are not a complete documented application-level CSRF policy. Keep Bearer-token desktop/API behavior separate from browser-cookie behavior. See `doc/csrf.md`.
 
 #### 16 Reverse Proxy
-- [ ] Put the application behind HTTPS and a trusted reverse proxy. Define which proxy headers are trusted before using `X-Forwarded-Proto` to decide cookie security. Add forwarded-host and proxy trust documentation.
-- [ ] Integrate TODO 14 rate limiting with the reverse proxy: accept a forwarded client IP only when the direct socket peer is in an explicitly configured trusted-proxy CIDR, reject or ignore malformed forwarding chains, and test that untrusted clients cannot spoof an address to bypass a limit
+- [x] Put the application behind HTTPS and a trusted reverse proxy. Define which proxy headers are trusted before using `X-Forwarded-Proto` to decide cookie security. Add forwarded-host and proxy trust documentation. The repository implementation uses Docker/Nginx; real-domain acceptance remains TODO 21.
+- [x] Integrate TODO 14 rate limiting with the reverse proxy: accept a forwarded client IP only when the direct socket peer is in an explicitly configured trusted-proxy CIDR, reject or ignore malformed forwarding chains, and test that untrusted clients cannot spoof an address to bypass a limit
 
 #### 17 Remove insecure production fallbacks
 - [ ] Remove insecure production fallbacks or fail closed when required values are missing
@@ -243,8 +243,9 @@
 - [ ] dependency checks, 
 - [ ] secret scanning.
 
-#### 21 Final step before Deploy
-- [ ] Complete TODO 16 before public exposure: terminate TLS at a trusted reverse proxy, make the Go public-service port reachable only from that proxy/private network, overwrite forwarded headers at the proxy, and trust `X-Forwarded-Proto`, forwarded host, and forwarded client IP only when the direct peer is in a configured trusted-proxy CIDR
+#### 21 Final real-domain verification for TODO 16 (do later, before deploy)
+- [ ] Do not mark this section complete from local Docker testing. Run it later on the real public hostname after DNS, the publicly trusted TLS certificate, firewall rules, and certificate renewal are configured.
+- [ ] Confirm the deployed TODO 16 boundary before public exposure: terminate TLS at the configured trusted reverse proxy, confirm the Go public-service port is reachable only from that proxy/private network, confirm forwarded headers are overwritten at the proxy, and verify `X-Forwarded-Proto`, forwarded host, and forwarded client IP are trusted only when the direct peer is in the configured trusted-proxy CIDR
 - [ ] Serve the public pages and `/api/` from the same external origin (same scheme, host, and port); do not enable wildcard, broad-subdomain, or credentialed cross-origin CORS without a new reviewed CORS/CSRF design
 - [ ] Set a long cryptographically random production `JWT_SECRET` in protected deployment secrets, fail closed instead of using the development fallback, keep it stable between releases, and give every public-service replica the same value so sessions and their session-bound CSRF tokens remain valid
 - [ ] Redirect all public HTTP traffic to HTTPS before it reaches login or registration; after HTTPS is verified, enable an appropriate HSTS policy at the public reverse proxy

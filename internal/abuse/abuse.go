@@ -1,6 +1,5 @@
 // Package abuse provides bounded, in-process request throttling for the
-// single-public-server deployment. It deliberately does not trust proxy
-// headers; proxy-aware client identity belongs to the reverse-proxy work.
+// single-public-server deployment.
 package abuse
 
 import (
@@ -12,6 +11,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"app/internal/requestinfo"
 )
 
 // Limit is a token-bucket policy. Requests tokens are replenished over Window
@@ -225,9 +226,13 @@ func (g *Guard) cleanupLocked(now time.Time) {
 	g.lastCleanup = now
 }
 
-// ClientIP returns only the address of the direct socket peer. Forwarded
-// headers are intentionally ignored until trusted-proxy support is completed.
+// ClientIP returns the client identity resolved by the trusted-proxy
+// middleware. Without that middleware it safely falls back to the direct
+// socket peer and ignores forwarded headers.
 func ClientIP(r *http.Request) string {
+	if client := requestinfo.ClientIP(r); client != "" {
+		return client
+	}
 	remote := strings.TrimSpace(r.RemoteAddr)
 	host, _, err := net.SplitHostPort(remote)
 	if err == nil {

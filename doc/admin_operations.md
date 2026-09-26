@@ -125,9 +125,11 @@ record and user deletion commit in the same database transaction.
 
 ## Local access
 
-`docker compose up --build` starts the public app on port 8080 and binds the
-admin service only to `127.0.0.1:8081`. PostgreSQL is reachable only inside the
-private Compose network. The admin container joins that internal database
+After generating the local TLS certificate described in
+[`reverse_proxy.md`](reverse_proxy.md), `docker compose up --build` exposes the
+public app only through Nginx on ports 80 and 443 and binds the admin service
+only to `127.0.0.1:8081`. The public Go port 8080 and PostgreSQL are reachable
+only inside their Compose networks. The admin container joins that internal database
 network and a separate bridge used only for its host-loopback port; this keeps
 the database isolated while allowing an SSH tunnel to reach the dashboard. The
 initial owner is created from the bootstrap email and password when no matching
