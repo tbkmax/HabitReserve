@@ -175,6 +175,18 @@ assert_hardened() {
     echo "$service runtime hardening verified"
 }
 
+assert_no_published_ports() {
+    local service="${1:?service required}"
+    local container_id published_bindings
+    container_id="$("${compose[@]}" ps -q "$service")"
+    published_bindings="$(docker inspect --format '{{range $port, $bindings := .HostConfig.PortBindings}}{{if $bindings}}{{$port}}={{json $bindings}} {{end}}{{end}}' "$container_id")"
+    [[ -z "$published_bindings" ]] || {
+        echo "$service unexpectedly publishes host ports: $published_bindings" >&2
+        return 1
+    }
+    echo "$service has no published host ports"
+}
+
 echo "Clean-host container verification started at $timestamp"
 echo "Isolated public network: $public_network_subnet (proxy $public_proxy_ip, app $public_app_ip)"
 docker version
@@ -227,16 +239,11 @@ grep -qi 'location: https://localhost/health' <<<"$redirect_trace" || {
     exit 1
 }
 
-[[ -z "$("${compose[@]}" port app 8080 2>/dev/null || true)" ]] || {
-    echo "the public Go service unexpectedly publishes port 8080" >&2
-    exit 1
-}
-[[ -z "$("${compose[@]}" port db 5432 2>/dev/null || true)" ]] || {
-    echo "PostgreSQL unexpectedly publishes port 5432" >&2
-    exit 1
-}
-admin_binding="$("${compose[@]}" port admin 8081)"
-[[ "$admin_binding" == 127.0.0.1:* ]] || {
+assert_no_published_ports app
+assert_no_published_ports db
+admin_container_id="$("${compose[@]}" ps -q admin)"
+admin_binding="$(docker inspect --format '{{range (index .HostConfig.PortBindings "8081/tcp")}}{{.HostIp}}:{{.HostPort}}{{end}}' "$admin_container_id")"
+[[ "$admin_binding" == 127.0.0.1:8081 ]] || {
     echo "admin port is not loopback-only: $admin_binding" >&2
     exit 1
 }
