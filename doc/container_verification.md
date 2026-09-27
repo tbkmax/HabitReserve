@@ -45,11 +45,17 @@ separate inputs.
 
 | Purpose | Pinned image |
 | --- | --- |
-| Go builder | `golang:1.25.7-alpine3.23@sha256:f6751d823c26342f9506c03797d2527668d095b0a15f1862cddb4d927a7a4ced` |
+| Go builder | `golang:1.25.13-alpine3.23@sha256:42fc3368d1c50170a452f2bf4a1dfd292a065870c3f258d799aad4316671cb69` |
 | Go runtime/helper base | `alpine:3.23.6@sha256:85fe1e81d6758c208f3e1eed4338a1997e19d4be002d4dd32d3100c9a8c010a0` |
-| Nginx | `nginxinc/nginx-unprivileged:1.28.2-alpine3.23@sha256:7377697a821c131a924a7105fafbe7414db4e9fcc77a6f08f776f33f141ec3f8` |
-| PostgreSQL | `postgres:16.15-alpine3.23@sha256:621a761097839bdb50207afd6b87a72f38e2d718dd46c3d744828d8917c4f1e0` |
+| Nginx base | `nginxinc/nginx-unprivileged:1.30.3-alpine3.23@sha256:b3f2436575bd5be7386518084d842dac414ab4962712afa31e99e0942a56e3b2` |
+| PostgreSQL base | `postgres:16.15-alpine3.23@sha256:621a761097839bdb50207afd6b87a72f38e2d718dd46c3d744828d8917c4f1e0` |
 | Trivy scanner | `aquasec/trivy:0.74.0@sha256:62b1e65e8869bc4b4c6aa4fa2b21595256c7c2f6018a9d9ad61caf87187c1969` |
+
+The proxy and database are repository-built images layered on those pinned
+bases. Their build targets apply current Alpine security updates. The database
+target also replaces the official image's vulnerable Go-based `gosu` helper
+with Alpine's native `su-exec` while retaining the entrypoint's command-line
+contract. Both derived images are included in the release vulnerability scan.
 
 When updating an image, select a supported patch release, retrieve its
 multi-platform manifest digest from the publisher registry, update every

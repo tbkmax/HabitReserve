@@ -34,7 +34,11 @@ services:
       - proxy-tls:/target
 
   proxy:
-    image: nginxinc/nginx-unprivileged:1.28.2-alpine3.23@sha256:7377697a821c131a924a7105fafbe7414db4e9fcc77a6f08f776f33f141ec3f8
+    image: time-bank-proxy:${TIME_BANK_IMAGE_TAG:-local}
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: proxy
     restart: unless-stopped
     user: "101:101"
     read_only: true
@@ -188,7 +192,11 @@ services:
       - admin-access
 
   db:
-    image: postgres:16.15-alpine3.23@sha256:621a761097839bdb50207afd6b87a72f38e2d718dd46c3d744828d8917c4f1e0
+    image: time-bank-db:${TIME_BANK_IMAGE_TAG:-local}
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: database
     restart: unless-stopped
     user: "70:70"
     read_only: true

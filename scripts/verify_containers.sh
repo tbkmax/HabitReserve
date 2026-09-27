@@ -193,8 +193,7 @@ docker version
 docker compose version
 
 "${compose[@]}" config --quiet
-"${compose[@]}" build --pull --no-cache app admin tls-init certgen
-"${compose[@]}" pull proxy db
+"${compose[@]}" build --pull --no-cache app admin proxy db tls-init certgen
 "${compose[@]}" run --rm --no-deps --user "$(id -u):$(id -g)" certgen -out /output
 
 "${compose[@]}" up -d proxy

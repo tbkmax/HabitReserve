@@ -76,8 +76,7 @@ mkdir -p "$scan_cache_dir/tmp"
 scan_cache_dir="$(cd "$scan_cache_dir" && pwd)"
 
 if ((prepare_images)); then
-    "${compose[@]}" build --pull app admin tls-init certgen
-    "${compose[@]}" pull proxy db
+    "${compose[@]}" build --pull app admin proxy db tls-init certgen
 fi
 
 mapfile -t image_refs < <("${compose[@]}" config --images | sort -u)

@@ -2,7 +2,7 @@
 
 # Keep the readable patch tag beside the immutable multi-platform digest. See
 # doc/container_verification.md for the required update and scan procedure.
-FROM golang:1.25.7-alpine3.23@sha256:f6751d823c26342f9506c03797d2527668d095b0a15f1862cddb4d927a7a4ced AS builder
+FROM golang:1.25.13-alpine3.23@sha256:42fc3368d1c50170a452f2bf4a1dfd292a065870c3f258d799aad4316671cb69 AS builder
 
 WORKDIR /app
 
@@ -15,6 +15,25 @@ COPY . .
 RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -buildvcs=false -ldflags="-w -s" -o /app/bin/server ./cmd/server && \
     CGO_ENABLED=0 GOOS=linux go build -trimpath -buildvcs=false -ldflags="-w -s" -o /app/bin/admin ./cmd/admin && \
     CGO_ENABLED=0 GOOS=linux go build -trimpath -buildvcs=false -ldflags="-w -s" -o /app/bin/generate-dev-tls ./scripts/generate_dev_tls.go
+
+# Refresh the pinned unprivileged Nginx base to the current Alpine security
+# packages. The resulting repository image is rebuilt and vulnerability-scanned
+# for every release.
+FROM nginxinc/nginx-unprivileged:1.30.3-alpine3.23@sha256:b3f2436575bd5be7386518084d842dac414ab4962712afa31e99e0942a56e3b2 AS proxy
+
+USER 0:0
+RUN apk upgrade --no-cache
+USER 101:101
+
+# The official PostgreSQL image currently embeds gosu built with an obsolete Go
+# standard library. Keep its entrypoint contract while replacing that helper
+# with Alpine's native, argument-compatible privilege-drop implementation.
+FROM postgres:16.15-alpine3.23@sha256:621a761097839bdb50207afd6b87a72f38e2d718dd46c3d744828d8917c4f1e0 AS database
+
+RUN apk upgrade --no-cache && \
+    apk add --no-cache su-exec && \
+    rm -f /usr/local/bin/gosu && \
+    ln -s /sbin/su-exec /usr/local/bin/gosu
 
 FROM alpine:3.23.6@sha256:85fe1e81d6758c208f3e1eed4338a1997e19d4be002d4dd32d3100c9a8c010a0 AS runtime
 
