@@ -1,4 +1,5 @@
 bin
+artifacts/
 .vscode
 .env
 desktop/.venv/

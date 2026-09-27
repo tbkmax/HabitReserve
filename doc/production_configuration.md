@@ -27,6 +27,13 @@ Compose constructs the container `DATABASE_URL` from these required values:
 Use a URL-safe value such as random hexadecimal text for `POSTGRES_PASSWORD`,
 because the local Compose file places it in a PostgreSQL connection URL.
 
+`TLS_CERTS_DIR` selects the host directory containing `tls.crt` and `tls.key`.
+It defaults to the ignored `deploy/nginx/certs` directory. Compose copies only
+those two files into a permission-restricted proxy volume through a short-lived
+network-disabled helper; the long-running Nginx process remains non-root.
+`TIME_BANK_IMAGE_TAG` labels repository-built images locally and defaults to
+`local`; release systems should use an immutable release identifier.
+
 The checked-in `.env.example` deliberately leaves passwords and signing
 secrets blank. Copy it to the ignored `.env` file, fill the blank values, and
 never commit that file. Direct `go run` commands need an explicit

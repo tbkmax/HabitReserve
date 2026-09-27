@@ -329,6 +329,11 @@ On Linux CI:
 - scan dependencies, source, secrets, and images; and
 - push immutable images identified by version and digest.
 
+Before TODO 20 moves these checks into CI, run `make container-verify` on the
+clean Linux verification VM. The exact image pins, read-only/non-root
+assertions, vulnerability gate, and retained evidence are defined in
+[`container_verification.md`](container_verification.md).
+
 The production VM should pull the approved images. Avoid compiling releases on
 the live VM. Back up and verify restore procedures before deploying a release
 that contains forward-only database migrations.

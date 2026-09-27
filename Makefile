@@ -1,5 +1,5 @@
 # Makefile
-.PHONY: test run run-admin build exe setup dev-cert desktop-build desktop-dev-setup desktop-dev-tools desktop-dev-ca desktop-dev-ca-trust desktop-dev-ca-untrust desktop-release desktop-release-unsigned
+.PHONY: test run run-admin build exe setup dev-cert container-verify container-scan desktop-build desktop-dev-setup desktop-dev-tools desktop-dev-ca desktop-dev-ca-trust desktop-dev-ca-untrust desktop-release desktop-release-unsigned
 
 VM_PROJECT_PATH ?= ~/projects/go_server_template
 
@@ -26,6 +26,12 @@ setup:
 
 dev-cert:
 	go run ./scripts/generate_dev_tls.go
+
+container-verify:
+	bash ./scripts/verify_containers.sh
+
+container-scan:
+	bash ./scripts/scan_container_images.sh
 
 desktop-build:
 	powershell.exe -NoProfile -ExecutionPolicy Bypass -File desktop/build.ps1

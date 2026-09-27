@@ -4,16 +4,16 @@ upstream time_bank_public {
 }
 
 server {
-    listen 80 default_server;
-    listen [::]:80 default_server;
+    listen 8080 default_server;
+    listen [::]:8080 default_server;
     server_name ${PUBLIC_HOST};
 
     return 308 https://${PUBLIC_HOST}$request_uri;
 }
 
 server {
-    listen 443 ssl default_server;
-    listen [::]:443 ssl default_server;
+    listen 8443 ssl default_server;
+    listen [::]:8443 ssl default_server;
     server_name ${PUBLIC_HOST};
 
     ssl_certificate /etc/nginx/tls/tls.crt;

@@ -312,7 +312,9 @@ In `docker-compose.yml`:
 
 In `Dockerfile`:
 
-- keep the two-stage non-root build;
+- keep the multi-stage non-root runtime build;
+- update readable image tags and immutable digests together, then rebuild and
+  scan every image as described in `container_verification.md`;
 - remove `COPY --from=builder /app/html /app/html` for an API-only server;
 - replace `/app/html` if the new project has different static assets;
 - update `EXPOSE` if the default port changes.
@@ -323,6 +325,11 @@ in that database and is suitable only for local development.
 
 Review the Makefile output name and commands. Keep `bin` and `.env` in
 `.gitignore`.
+
+Keep the Compose `read_only`, non-root user, dropped-capability, and
+`no-new-privileges` settings unless the replacement application has a reviewed
+writable-path requirement. Update `scripts/verify_containers.sh` when service
+names, ports, health endpoints, database tables, or container users change.
 
 ## Step 10: Replace tests and documentation
 

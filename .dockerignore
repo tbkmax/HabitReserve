@@ -8,3 +8,4 @@ desktop/.venv
 desktop/.pytest_cache
 desktop/build
 desktop/dist
+artifacts

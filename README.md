@@ -169,12 +169,29 @@ docker compose logs -f app
 docker compose down
 ```
 
+On a Linux host that has Docker but not Go, generate the same development-only
+certificate through the pinned helper image:
+
+```bash
+docker compose --profile tools build certgen
+docker compose --profile tools run --rm --no-deps --user "$(id -u):$(id -g)" certgen -out /output
+```
+
 The public app is available through Nginx at `https://localhost`; port 80
 redirects to HTTPS. The generated development CA must be accepted or trusted
 locally. The Go application's port 8080 is not published. The separate
 admin service is bound only to `127.0.0.1` at `http://localhost:8081`;
 PostgreSQL has no published host port. Owner creation is a one-shot command;
 the bootstrap password is not passed to the long-running admin container.
+The four long-running containers use read-only root filesystems, explicit
+non-root identities, dropped capabilities, and `no-new-privileges`. A
+network-disabled one-shot helper prepares the TLS key for unprivileged Nginx.
+
+Before a release, run `make container-verify` on a clean Linux Docker host.
+It performs an isolated build, startup and persistence test, validates the
+runtime restrictions, and scans every Compose image. See
+[`doc/container_verification.md`](doc/container_verification.md) for the scan
+policy, image pins, generated evidence, and safe cleanup boundary.
 
 For a real deployment, set `PUBLIC_HOST` and replace the ignored files under
 `deploy/nginx/certs/` with the real certificate and private key. See
@@ -212,6 +229,8 @@ in the audit table.
 | `make exe` | Executes the built binary in `bin/server` |
 | `make setup` | Copies `.env.example` to `.env` if not present |
 | `make dev-cert` | Generates the ignored localhost development CA and TLS certificate |
+| `make container-verify` | Runs the isolated clean-host Compose, hardening, persistence, and image-scan checks on Linux |
+| `make container-scan` | Builds/pulls and vulnerability-scans every Compose image on Linux |
 | `make desktop-build` | Tests and builds the Windows development executable |
 | `make desktop-dev-setup VM_SSH=user@vm` | Copies/trusts the VM development CA and builds the Windows client |
 | `make desktop-dev-tools` | Shows the exact SSH and SCP programs the CA setup will use |

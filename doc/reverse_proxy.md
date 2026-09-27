@@ -1,7 +1,8 @@
 # HTTPS reverse proxy and trusted forwarding
 
-The Docker Compose topology has one public entry point: Nginx on ports 80 and
-443. The public Go service listens on port 8080 only inside the Compose
+The Docker Compose topology has one public entry point: host ports 80 and 443
+map to an unprivileged Nginx process on container ports 8080 and 8443. The
+public Go service listens on port 8080 only inside the Compose
 network. PostgreSQL remains on the private database network, and the admin
 service remains bound to host loopback on port 8081.
 
@@ -28,6 +29,15 @@ the Compose subnet, the proxy's static address, and
 `TRUSTED_PROXY_CIDRS` together. A mismatch intentionally makes forwarded
 metadata untrusted.
 
+Nginx runs as UID/GID 101 with a read-only root filesystem. Its generated
+configuration and request temporary files use bounded `tmpfs` mounts. A
+network-disabled one-shot helper copies only `tls.crt` and `tls.key` from
+`TLS_CERTS_DIR` into a private Docker volume, restricts the key to the proxy
+identity, and exits. This preserves a non-root proxy without making the host
+private key world-readable. See
+[`container_verification.md`](container_verification.md) for the complete
+runtime posture and clean-host checks.
+
 ## Local Docker setup
 
 Create a development-only certificate before starting Compose:
@@ -42,9 +52,10 @@ See [`production_configuration.md`](production_configuration.md) for secret
 generation and the one-shot owner bootstrap procedure.
 
 If the development certificate is regenerated while Compose is already
-running, recreate the proxy with
-`docker compose up -d --force-recreate proxy`. Nginx loads certificates at
-startup and otherwise continues serving the previous certificate from memory.
+running, re-import the certificate and recreate the proxy with
+`docker compose up -d --force-recreate tls-init proxy`. Nginx loads
+certificates at startup and otherwise continues serving the previous
+certificate from its private volume and memory.
 
 Open `https://localhost`. The development CA is self-signed, so a browser or
 API client will report the server certificate as untrusted until
@@ -204,6 +215,11 @@ go vet ./...
 docker compose config
 docker compose up --build proxy
 ```
+
+Before treating the container path as release-ready, run `make
+container-verify` on a clean Linux Docker host. That isolated procedure also
+checks published ports, non-root/read-only enforcement, volume persistence,
+and vulnerability results for the exact image inputs.
 
 Then verify through `https://localhost`, not the internal application port:
 
