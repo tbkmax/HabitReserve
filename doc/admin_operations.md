@@ -115,6 +115,10 @@ accounts, legal holds, and recently active sessions must be protected.
 
 Backups and restore procedures must be tested before permanent deletion or
 the automatic-deletion execution interlock is enabled.
+The concrete backup, retention, isolated-restore drill, migration recovery,
+and production incident checklist are in
+[`database_backup_and_recovery.md`](database_backup_and_recovery.md). A whole
+database restore is disaster recovery, not a safe per-user undelete.
 
 The current first slice performs immediate permanent deletion because no job
 or grace-period system exists yet. It is therefore disabled unless

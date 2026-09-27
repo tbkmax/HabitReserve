@@ -1,7 +1,15 @@
 # Makefile
-.PHONY: test run run-admin build exe setup dev-cert container-verify container-scan desktop-build desktop-dev-setup desktop-dev-tools desktop-dev-ca desktop-dev-ca-trust desktop-dev-ca-untrust desktop-release desktop-release-unsigned
+.PHONY: test run run-admin build exe setup dev-cert container-verify container-scan database-backup database-backup-status database-backup-prune database-restore-drill database-restore-drill-status database-recovery-test desktop-build desktop-dev-setup desktop-dev-tools desktop-dev-ca desktop-dev-ca-trust desktop-dev-ca-untrust desktop-release desktop-release-unsigned
 
 VM_PROJECT_PATH ?= ~/projects/go_server_template
+DATABASE_BACKUP_DIR ?= artifacts/database-backups
+DATABASE_BACKUP_MAX_AGE_HOURS ?= 26
+DATABASE_BACKUP_RECENT_HOURS ?= 48
+DATABASE_BACKUP_DAILY_DAYS ?= 14
+DATABASE_BACKUP_WEEKLY_WEEKS ?= 8
+DATABASE_BACKUP_MONTHLY_MONTHS ?= 12
+DATABASE_RESTORE_DRILL_MAX_AGE_HOURS ?= 2160
+DATABASE_RECOVERY_ARGS ?=
 
 run:
 	go run ./cmd/server
@@ -32,6 +40,25 @@ container-verify:
 
 container-scan:
 	bash ./scripts/scan_container_images.sh
+
+database-backup:
+	bash ./scripts/database_recovery.sh backup --backup-dir "$(DATABASE_BACKUP_DIR)" $(DATABASE_RECOVERY_ARGS)
+
+database-backup-status:
+	bash ./scripts/database_recovery.sh status --backup-dir "$(DATABASE_BACKUP_DIR)" --max-age-hours "$(DATABASE_BACKUP_MAX_AGE_HOURS)"
+
+database-backup-prune:
+	bash ./scripts/database_recovery.sh prune --backup-dir "$(DATABASE_BACKUP_DIR)" --recent-hours "$(DATABASE_BACKUP_RECENT_HOURS)" --daily-days "$(DATABASE_BACKUP_DAILY_DAYS)" --weekly-weeks "$(DATABASE_BACKUP_WEEKLY_WEEKS)" --monthly-months "$(DATABASE_BACKUP_MONTHLY_MONTHS)"
+
+database-restore-drill:
+	@test -n "$(BACKUP_SET)" || { echo "BACKUP_SET is required" >&2; exit 2; }
+	bash ./scripts/database_recovery.sh restore-drill --backup-set "$(BACKUP_SET)" $(DATABASE_RECOVERY_ARGS)
+
+database-restore-drill-status:
+	bash ./scripts/database_recovery.sh drill-status --max-age-hours "$(DATABASE_RESTORE_DRILL_MAX_AGE_HOURS)"
+
+database-recovery-test:
+	bash ./scripts/test_database_recovery.sh
 
 desktop-build:
 	powershell.exe -NoProfile -ExecutionPolicy Bypass -File desktop/build.ps1

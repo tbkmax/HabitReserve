@@ -371,6 +371,8 @@ and test the following for the new application:
 - request and login rate limits;
 - maximum request sizes and upload limits;
 - database backups and migration recovery;
+- a tested isolated restore and incident procedure (see
+  [`database_backup_and_recovery.md`](database_backup_and_recovery.md));
 - secret management;
 - metrics, tracing, and alerting;
 - token revocation or server-side sessions;

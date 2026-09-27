@@ -204,6 +204,15 @@ backup and restore, an operator may explicitly set
 an impact preview, a reason, the exact username, password re-authentication,
 and CSRF validation.
 
+Use `make database-backup`, `make database-backup-status`, and
+`make database-restore-drill BACKUP_SET=...` for the repository's safe local
+backup and isolated-restore workflow. A local archive is not sufficient for
+production: it must be copied to encrypted off-host storage and restored in a
+real-host drill before either destructive-operation flag is enabled. See
+[`doc/database_backup_and_recovery.md`](doc/database_backup_and_recovery.md)
+for retention, running-timer handling, migration recovery, and the manual
+production incident checklist.
+
 Bootstrap credentials create an owner only on the first startup and never
 silently replace its password. To explicitly reset that owner's password,
 set `ADMIN_BOOTSTRAP_EMAIL` and a new unique `ADMIN_BOOTSTRAP_PASSWORD` in the
@@ -231,6 +240,12 @@ in the audit table.
 | `make dev-cert` | Generates the ignored localhost development CA and TLS certificate |
 | `make container-verify` | Runs the isolated clean-host Compose, hardening, persistence, and image-scan checks on Linux |
 | `make container-scan` | Builds/pulls and vulnerability-scans every Compose image on Linux |
+| `make database-backup DATABASE_BACKUP_DIR=...` | Creates and verifies a PostgreSQL backup set outside the database volume |
+| `make database-backup-status DATABASE_BACKUP_DIR=...` | Checks the newest local backup checksum and age |
+| `make database-backup-prune DATABASE_BACKUP_DIR=...` | Shows a safe retention dry run; applying deletion requires an explicit script flag |
+| `make database-restore-drill BACKUP_SET=...` | Restores into an isolated tmpfs database and runs integrity/application checks |
+| `make database-restore-drill-status` | Checks the newest local drill evidence and warns when it is stale |
+| `make database-recovery-test` | Runs the complete isolated backup/restore integration test on Linux Docker |
 | `make desktop-build` | Tests and builds the Windows development executable |
 | `make desktop-dev-setup VM_SSH=user@vm` | Copies/trusts the VM development CA and builds the Windows client |
 | `make desktop-dev-tools` | Shows the exact SSH and SCP programs the CA setup will use |

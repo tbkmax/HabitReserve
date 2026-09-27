@@ -84,6 +84,12 @@ may edit and preview the stored inactivity policy while execution is locked;
 the Policies page reports the deployment lock separately. User-requested
 self-deletion is not controlled by these operator switches.
 
+The required local tooling, off-host storage boundary, retention rules,
+running-timer settlement, forward-only migration choices, and manual
+production recovery checklist are documented in
+[`database_backup_and_recovery.md`](database_backup_and_recovery.md). A local
+backup command alone is not enough to enable either switch.
+
 ## What remains deployment-specific
 
 Repository checks can prove missing values fail closed, but they cannot prove

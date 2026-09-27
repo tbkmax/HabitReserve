@@ -31,3 +31,10 @@ The admin Users page shows each user ID and supports sorting by ID, creation
 date, and status. The Policies page shows protected accounts and provides a
 Remove button for ordinary whitelist entries; built-in demo accounts cannot be
 removed from protection.
+
+Before the deployment execution flag is enabled, complete the off-host backup
+and isolated restore drill in
+[`database_backup_and_recovery.md`](database_backup_and_recovery.md), record
+owner approval, and verify the backup-failure alert path. Deleted live rows are
+removed through PostgreSQL cascades; historical backup copies remain only
+until their approved retention period expires.

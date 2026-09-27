@@ -233,8 +233,54 @@
 - [x] run a vulnerability scan
 - [x] add a non-root/read-only runtime posture where compatible
 
-#### 19 rollback/recovery procedures
-- [ ] Establish backups, retention, restore drills, migration rollback/recovery procedures, and a documented incident response path before enabling account deletion or automatic cleanup.
+#### 19 Rollback and recovery procedures
+
+##### 19.1 Define the recovery contract and scope
+- [x] Inventory everything needed to recover the service: PostgreSQL data, the exact public/admin image versions, deployment configuration, secret references, TLS/domain dependencies, and any future avatar/banner object storage. Treat in-memory SSE/typing state as disposable and do not put secrets inside database backup archives.
+- [x] Define the required owner, recovery point objective (maximum acceptable data loss), recovery time objective (maximum acceptable outage), backup frequency, retention periods, restore-drill frequency, and restore authorization fields. Record their real production values in TODO 21 once the host/provider is selected.
+- [x] State that the current recovery unit is the complete PostgreSQL database. A full restore must not be presented as a safe per-user undelete because it would replace changes made by every user after the backup time.
+- [x] Resolve the current deletion-policy mismatch by narrowing the operator release gate: `DELETE /api/me/account` remains immediate and individually irreversible, while admin permanent deletion and automatic cleanup remain interlocked until production recovery proof succeeds.
+- [x] Define which incidents the runbook covers: database/volume loss, database corruption, accidental deletion or cleanup, a failed migration or incompatible release, compromised database/admin credentials, a lost host, and missing/corrupt/stale backups.
+
+##### 19.2 Build a safe, portable backup path
+- [x] Add a version-controlled backup command/script and Make target that create a transactionally consistent PostgreSQL logical backup without exposing the database publicly. Use the PostgreSQL 16 client compatible with the pinned database image and a format that `pg_restore` can inspect and selectively validate.
+- [x] Make the backup output location explicit and separate from the `pgdata` volume. Refuse unsafe/ambiguous paths, create files with restrictive permissions, clean partial output on failure, and never print database passwords or complete connection URLs.
+- [x] Give every backup a UTC timestamp and manifest containing the backup format, PostgreSQL version, database name, creation time, application/image or Git revision when known, applied `schema_migrations`, and archive size. Generate a SHA-256 checksum and verify the archive can be listed before reporting success.
+- [x] Account for database roles needed by the chosen deployment without copying reusable credentials into the repository or ordinary logs. Support a dedicated read-only backup identity and keep restore/destructive credentials separate.
+- [x] Document that a backup stored only on the database host or Docker volume is not sufficient. Define encrypted off-host storage, access control, key recovery, immutability/versioning where available, and protection against an attacker deleting both the database and its backups; configure the selected provider in TODO 21.
+- [x] Add a retention/pruning procedure with recent/daily/weekly/monthly classes. Make pruning operate only on the configured backup location, preserve the newest known-good backup, log what it removes, and default to a dry run.
+- [x] Add scheduler guidance and status monitoring for last successful backup time, age, size, checksum/list validation, upload result, and repeated failures. Backup failure must be visible to an operator and must not silently enable destructive features.
+
+##### 19.3 Build the restore and rollback path
+- [x] Add a restore-drill command/script that defaults to a new isolated database/volume and refuses to overwrite the configured live database. A production overwrite requires the separate, explicit break-glass procedure rather than a convenient default flag.
+- [x] Add restore preflight checks for manifest/checksum validity, supported PostgreSQL major version, minimum available space, generated credentials, isolated database identity, recorded service images, and the migration set needed to read the restored schema.
+- [x] Document the production restore sequence: declare the incident, disable public/admin writes and cleanup, preserve logs/audit evidence, take a last-chance backup when safe, select and verify the restore point, restore while services are stopped, validate data, then reopen traffic deliberately.
+- [x] Document and implement the isolated-drill path for settling running Time Bank intervals at an operator-approved cutoff so outage time is not accidentally counted.
+- [x] Treat migrations as forward-only. Never edit an applied migration or delete/falsify `schema_migrations`; each migration remains transactional, but a committed migration is recovered by a compatible application rollback, a new fix-forward migration, or a full pre-migration database restore.
+- [x] Before every release containing migrations, require backward-compatibility classification, a verified backup, migration testing against a restored production-like copy, and a rollback decision point. Do not automatically start an older binary against a schema it was not tested to support.
+- [x] Document the data-loss tradeoff of restoring a pre-release backup: all valid writes after that recovery point are lost unless a reviewed reconciliation/PITR method can preserve them. Require operator approval and record the chosen cutoff.
+- [x] After suspected compromise, include separate containment steps for revoking admin/public sessions, rotating affected credentials and signing secrets, and reviewing audit records; do not assume restoring data removes an attacker's access.
+
+##### 19.4 Verify recovery rather than only creating archives
+- [x] Create representative integration-test data covering users/settings, password hashes, Time Bank state and completed sessions, leaderboard totals, friendships, direct messages/read state, presence rows, desktop sessions, administrators/sessions/audit events, announcements/reads, and cleanup policy/whitelist data.
+- [x] Add an automated local drill that backs up the representative database, restores it into an isolated clean database, and verifies the migration list, key row counts, constraints, sequences, and application-level invariants. The drill never uses the normal development or production database as its restore target.
+- [x] Start the public and admin services against the restored database and smoke-test health, public/admin authentication, safe reads/writes, timer state, rankings, messages, announcements, and cleanup preview while destructive execution remains disabled.
+- [x] Test negative paths: a corrupted archive or checksum mismatch is rejected, a failed restore does not report success, missing credentials fail closed, and cleanup is restricted to named recovery services and timestamped backup sets.
+- [x] Record backup duration, archive size, restore/validation duration, and the restored-data cutoff so the production drill can compare them with the approved RPO/RTO and assign follow-ups.
+- [x] Generate non-secret drill evidence containing date, source/target identifiers, backup/checksum identifiers, application and PostgreSQL versions, validation results, duration, reviewer/RPO/RTO placeholders, and next-due placeholder. Ignore archives/evidence by default and never commit real production data or credentials.
+
+##### 19.5 Incident response and operator documentation
+- [x] Write `doc/database_backup_and_recovery.md` in simple operator-focused language with prerequisites, normal backup, safe isolated restore drill, production recovery, validation, rollback decision tree, retention, troubleshooting, and warnings for destructive commands.
+- [x] Add an incident checklist covering detection, severity/owner assignment, write freeze and cleanup interlocks, evidence preservation, containment, internal/user communication, recovery choice, validation, controlled reopening, monitoring, and a blameless post-incident review.
+- [x] Define incident-specific decision trees for accidental account deletion/cleanup, failed deployment or migration, database corruption/unavailability, credential compromise, and total host/volume loss. Include clear stop/escalation conditions instead of encouraging repeated destructive retries.
+- [x] Cross-link the runbook from `README.md`, `doc/admin_operations.md`, `doc/account_deletion.md`, `doc/account_auto_delete.md`, `doc/production_configuration.md`, and the release/migration guidance. Keep the short user-facing explanation separate from the detailed operator procedure.
+- [x] Add automated backup/restore, manifest, corruption, retention-dry-run, database-invariant, and application smoke checks. Expose them as `make database-recovery-test`; wiring that target into pull-request CI remains in TODO 20.
+
+##### 19.6 Deployment-readiness gate
+- [x] Review the finished design against the private-network Compose topology: backup/restore tooling does not publish PostgreSQL, weaken the read-only/non-root application containers, store archives inside `pgdata`, or give the safe drill a live-database overwrite mode.
+- [x] Preserve `ADMIN_ENABLE_PERMANENT_DELETE=false` and `ACCOUNT_CLEANUP_EXECUTION_ENABLED=false` as defaults, and document that they remain false until off-host checksum proof, an isolated production-like restore, accepted RPO/RTO, and owner approval are recorded in TODO 21.
+- [x] Make latest-backup age/checksum status and restore-drill evidence visible through operator commands without exposing storage credentials or backup contents. Stale/corrupt backups fail the status command; the real deployment must decide in TODO 21 whether that also blocks later destructive jobs automatically.
+- [x] Move provider-, domain-, credential-, alert-delivery, and real-host-only proof to the TODO 21 subsection below; TODO 19 completion represents the implemented safe tooling/runbook, not production recovery sign-off.
 
 #### 20 CI on every pull request
 - [ ] formatting, 
@@ -243,10 +289,11 @@
 - [ ] JavaScript tests,
 - [ ] desktop tests, 
 - [ ] Docker build/config validation, 
+- [ ] isolated PostgreSQL backup/restore integration test (`make database-recovery-test`),
 - [ ] dependency checks, 
 - [ ] secret scanning.
 
-#### 21 Final real-domain verification for TODO 16 (do later, before deploy)
+#### 21 Final step before deploy (do later, before deploy)
 - [ ] Do not mark this section complete from local Docker testing. Run it later on the real public hostname after DNS, the publicly trusted TLS certificate, firewall rules, and certificate renewal are configured.
 - [ ] Configure and verify every production network layer: give the host an intentional public route/address, allow inbound TCP 80 and 443 in the cloud firewall/security group and the VM operating-system firewall, restrict management access such as SSH to an operator IP or managed access service, and keep public inbound access to 8080, 8081, and 5432 closed. Test the result externally rather than only from inside the VM.
 - [ ] SSH port 22 should either be restricted to current operator IP or replaced by the provider’s managed access mechanism. Admin access should continue through an SSH tunnel or private network.
@@ -266,6 +313,12 @@
 - [ ] Configure the release artifact with the real public HTTPS origin rather than the development `https://localhost` default. Keep the environment variable as a development/operator override, not an end-user installation requirement
 - [ ] Do not package the development CA or any server TLS private key. Authenticode-sign the executable and installer with a separate Windows code-signing certificate, publish checksums, and verify the installed build on a clean Windows machine
 - [ ] Before publishing any server container image, update or replace vulnerable dependencies and base packages until `scripts/verify_containers.sh` passes its Trivy gate with no fixable `HIGH` or `CRITICAL` findings and no end-of-life base operating system; retain the scan reports and resolved image digests as release evidence
+- [ ] Select the real backup mechanism and storage provider, then record the production RPO/RTO, schedule, retention, incident owner/escalation path, data residency requirements, encryption/key-recovery owner, and restore authorization process.
+- [ ] Configure automated PostgreSQL backups and, when the chosen RPO requires it, provider snapshots or WAL archiving/point-in-time recovery. Store copies off-host with encryption, restricted backup/restore identities, versioning or deletion protection, and monitoring independent of the application containers.
+- [ ] Prove backup failure and staleness alerts reach the responsible operator, and verify the operator can recover the storage-encryption key and backup credentials through the documented break-glass path.
+- [ ] Restore a real stored backup into an isolated production-like database, using the pinned application image and migration set, then complete the data-integrity and public/admin smoke checks without exposing the restored copy to normal users or external side effects.
+- [ ] Rehearse at least a failed release/migration scenario and an accidental deletion/cleanup scenario. Record the recovery point chosen, expected data loss, measured RPO/RTO, validation evidence, reviewer approval, follow-up actions, and next drill date.
+- [ ] Only after the real-host drill succeeds, explicitly enable `ADMIN_ENABLE_PERMANENT_DELETE` and/or `ACCOUNT_CLEANUP_EXECUTION_ENABLED`, confirm the dashboard reports the expected gates, run a dry-run/impact preview, observe the first execution and audit records, and keep the documented disable/rollback command ready.
 
 #### 30 rename this project
 - [ ] think about better name, that this time bank is aim to be a better free time tracker that focus on let user willing to spent more time to improving their habit

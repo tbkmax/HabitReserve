@@ -18,4 +18,9 @@ the exact username, and administrator password re-authentication. The action is
 disabled by deployment policy by default, protects the demo account, and
 records its audit event atomically with deletion. It does not yet implement the
 planned grace period or asynchronous cleanup, so operators must verify backup
-and restore before explicitly enabling it.
+and restore before explicitly enabling it. The public self-service endpoint is
+already available and remains immediate and irreversible at the application
+level. Database backups expire under their retention policy and are not used
+to restore one deleted user, because a whole-database restore would overwrite
+newer data for everyone. See
+[`database_backup_and_recovery.md`](database_backup_and_recovery.md).

@@ -338,6 +338,11 @@ The production VM should pull the approved images. Avoid compiling releases on
 the live VM. Back up and verify restore procedures before deploying a release
 that contains forward-only database migrations.
 
+Use the migration compatibility and isolated restore procedure in
+[`database_backup_and_recovery.md`](database_backup_and_recovery.md) before
+releasing such a server image; an older binary must not be started against an
+untested newer schema.
+
 #### 3. Deploy and verify staging
 
 - Deploy the exact server image digests to a staging environment.
