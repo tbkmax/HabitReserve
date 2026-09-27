@@ -254,7 +254,10 @@
 - [ ] Verify on the real HTTPS domain that `timebank_session` is `Secure`, `HttpOnly`, `SameSite=Lax`, `Path=/`, and host-only, and that `timebank_csrf` is `Secure`, JavaScript-readable, `SameSite=Strict`, `Path=/`, and host-only
 - [ ] Configure the reverse proxy, CDN, and WAF to preserve `X-CSRF-Token`, `X-TimeBank-Browser`, and browser Fetch Metadata headers; do not cache `/api/`, authentication responses, responses containing `Set-Cookie`, or SSE routes
 - [ ] Run a production CSRF smoke test: normal browser timer/settings/friend/message/logout writes succeed; missing, incorrect, and cross-session CSRF tokens return JSON `403`; a cross-site browser request is rejected; login/register without the browser marker are rejected; and Bearer-authenticated desktop writes still succeed without CSRF headers
-- [ ] Test login, logout, session expiry, external-link navigation, desktop PKCE login, and at least one state-changing browser request through the real reverse proxy—not only against the container port—and record the verified deployment configuration in the deployment runbook
+- [ ] Test login, logout, session expiry, external-link navigation, desktop PKCE login, and at least one state-changing browser request through the real reverse proxy—not only against the container port—and record the verified deployment configuration using `doc/desktop_build_and_release.md`
+- [ ] Produce the Windows executable and installer on a clean Windows machine or Windows CI runner from the same version tag as the server release; do not build desktop artifacts on the live Linux server VM
+- [ ] Configure the release artifact with the real public HTTPS origin rather than the development `https://localhost` default. Keep the environment variable as a development/operator override, not an end-user installation requirement
+- [ ] Do not package the development CA or any server TLS private key. Authenticode-sign the executable and installer with a separate Windows code-signing certificate, publish checksums, and verify the installed build on a clean Windows machine
 
 #### 30 rename this project
 - [ ] think about better name, that this time bank is aim to be a better free time tracker that focus on let user willing to spent more time to improving their habit

@@ -1,17 +1,37 @@
 from __future__ import annotations
 
+import json
 import os
+import sys
 from pathlib import Path
 from urllib.parse import urlparse
 
 
 DEFAULT_SERVER_URL = "https://localhost"
+BUILD_CONFIG_NAME = "_time_bank_build.json"
+
+
+def _packaged_server_url() -> str | None:
+    """Read the immutable server origin bundled by the release build."""
+    bundle_root = getattr(sys, "_MEIPASS", None)
+    if not bundle_root:
+        return None
+
+    try:
+        payload = json.loads((Path(bundle_root) / BUILD_CONFIG_NAME).read_text(encoding="utf-8"))
+    except (OSError, ValueError, TypeError):
+        return None
+
+    configured = payload.get("server_url") if isinstance(payload, dict) else None
+    if not isinstance(configured, str) or not configured.strip():
+        return None
+    return configured.strip().rstrip("/")
 
 
 def server_url() -> str:
     """Return the deployment-controlled server URL."""
     configured = os.environ.get("TIME_BANK_SERVER_URL", "").strip()
-    return (configured or DEFAULT_SERVER_URL).rstrip("/")
+    return (configured or _packaged_server_url() or DEFAULT_SERVER_URL).rstrip("/")
 
 
 def tls_ca_file(url: str) -> str | None:
@@ -28,9 +48,18 @@ def tls_ca_file(url: str) -> str | None:
     if parsed.scheme != "https" or parsed.hostname not in {"localhost", "127.0.0.1", "::1"}:
         return None
 
-    source_root = Path(__file__).resolve().parents[3]
-    for root in (source_root, Path.cwd()):
-        candidate = root / "deploy" / "nginx" / "certs" / "dev-ca.crt"
-        if candidate.is_file():
-            return str(candidate)
+    anchors = (
+        Path(sys.executable).resolve().parent,
+        Path.cwd().resolve(),
+        Path(__file__).resolve().parent,
+    )
+    checked: set[Path] = set()
+    for anchor in anchors:
+        for root in (anchor, *anchor.parents[:4]):
+            if root in checked:
+                continue
+            checked.add(root)
+            candidate = root / "deploy" / "nginx" / "certs" / "dev-ca.crt"
+            if candidate.is_file():
+                return str(candidate)
     return None

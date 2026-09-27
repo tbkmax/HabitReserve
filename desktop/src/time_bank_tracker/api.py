@@ -28,6 +28,7 @@ class TokenPair:
 class TimeBankAPI:
     def __init__(self, server_url: str, ca_file: str | None = None):
         self.server_url = server_url.rstrip("/")
+        self.ca_file = ca_file
         self.access_token = ""
         self.ssl_context = ssl.create_default_context()
         if ca_file:
@@ -63,7 +64,10 @@ class TimeBankAPI:
             raise APIError(message, error.code, retry_after) from error
         except urllib.error.URLError as error:
             if isinstance(error.reason, ssl.SSLCertVerificationError):
-                raise APIError("Cannot verify the Time Bank server certificate") from error
+                trust_source = self.ca_file or "the system trust store"
+                raise APIError(
+                    f"Cannot verify the Time Bank server certificate using {trust_source}"
+                ) from error
             raise APIError(f"Cannot reach the Time Bank server at {self.server_url}") from error
 
     def exchange_code(self, code: str, verifier: str, redirect_uri: str) -> TokenPair:

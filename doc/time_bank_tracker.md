@@ -37,6 +37,11 @@ hides the overlay immediately.
 
 ## Run and build
 
+The authoritative operational instructions, including the split VM/Windows
+development workflow, production CD stages, signing requirements, and cleanup,
+are in [the desktop build and release runbook](desktop_build_and_release.md).
+The commands below are a summary.
+
 Install Python 3.12 or newer, then from `desktop/` run:
 
 ```powershell
@@ -45,10 +50,11 @@ time-bank-tracker
 ```
 
 The development client defaults to the Compose reverse proxy at
-`https://localhost`. When run from this source checkout, it automatically adds
-the generated `deploy/nginx/certs/dev-ca.crt` to Python's normal TLS trust
-context without disabling certificate verification. The browser used for
-PKCE login must also trust that development CA.
+`https://localhost`. When run from this source checkout, including the
+`desktop/dist` executable built inside it, the client automatically adds the
+generated `deploy/nginx/certs/dev-ca.crt` to Python's normal TLS trust context
+without disabling certificate verification. The browser used for PKCE login
+must also trust that development CA.
 
 A deployment can set `TIME_BANK_SERVER_URL` to its authoritative public HTTPS
 origin. Production domains use the normal system/Python trust store and must
@@ -62,11 +68,163 @@ Build the single-file Windows executable with:
 .\build.ps1
 ```
 
+From the repository root, the equivalent Make target is:
+
+```powershell
+make desktop-build
+```
+
 The portable result is `desktop/dist/TimeBankTracker.exe`. When Inno Setup 6 is
-installed, the same script also creates
-`desktop/installer/TimeBankTracker-Setup.exe` with per-user install/uninstall
-support and optional desktop shortcut. Build it on Windows; this is currently a
-Windows-only application.
+installed, the same script also creates a versioned installer under
+`desktop/installer/` with per-user install/uninstall support and an optional
+desktop shortcut. Build it on Windows; this is currently a Windows-only
+application.
+
+### Production release
+
+Build the desktop release on a clean Windows machine or, preferably, a Windows
+CI runner. Do not build it on the live Linux server VM. PyInstaller creates an
+artifact for the operating system on which it runs, while the Linux host should
+only run the server deployment.
+
+The production executable must use the application's real public HTTPS origin,
+such as `https://time.example.com`. An ordinary development build defaults to
+`https://localhost`; the release target requires and embeds the selected
+production origin. `TIME_BANK_SERVER_URL` remains a development and operator
+override, so ordinary users do not need to set an environment variable.
+
+Production releases rely on the public certificate served by the reverse proxy
+and trusted by Windows. Do not include `deploy/nginx/certs/dev-ca.crt`, a
+development CA, or any server private key in the production executable or
+installer. The server TLS certificate and the Windows code-signing certificate
+used to sign the executable are separate credentials.
+
+A recommended release flow is:
+
+1. Create a version tag for the source being released.
+2. Build and test the server container images in CI, then deploy those immutable
+   images to the Linux host.
+3. On a Windows CI runner, run the desktop tests and build the executable and
+   installer for the same version tag and production server origin.
+4. Authenticode-sign the executable and installer, publish checksums, and retain
+   the build logs as release evidence.
+5. Install the published artifact on a clean Windows machine and verify browser
+   login/PKCE, timer operations, SSE reconnection, overlay, and hotkeys through
+   the real HTTPS reverse proxy.
+
+The server does not need to be running while the executable is compiled. A
+reachable staging or production deployment is needed only for the final
+end-to-end verification.
+
+#### Development VM certificate automation
+
+When Docker runs in a Linux VM and the tracker is built on Windows, first
+generate the development certificate in the VM checkout:
+
+```text
+make dev-cert
+docker compose up --build
+```
+
+Windows needs OpenSSH Client (`ssh.exe` and `scp.exe`) and SSH access to that
+VM. From the Windows repository root, copy and verify only the public VM CA:
+
+```powershell
+make desktop-dev-tools
+```
+
+This prints the exact SSH and SCP executable paths that the setup will use. The
+script checks the current `PATH`, Windows' standard OpenSSH directories, and
+Git for Windows' bundled OpenSSH directory. If neither implementation is
+installed, enable **OpenSSH Client** under Windows Optional Features or run the
+following in an Administrator PowerShell:
+
+```powershell
+Add-WindowsCapability -Online -Name OpenSSH.Client~~~~0.0.1.0
+```
+
+Then copy and verify the public VM CA:
+
+```powershell
+make desktop-dev-ca VM_SSH=maxtc@server1 VM_PROJECT_PATH=~/projects/go_server_template
+```
+
+The script uses the normal SSH host-key check, downloads
+`deploy/nginx/certs/dev-ca.crt` to a temporary file, compares its SHA-256 hash
+with the VM file, confirms it is a CA certificate, and then places it in the
+Windows checkout. It never reads or copies `tls.key`.
+
+To also trust that CA in the current Windows user's certificate store for
+Edge/Chrome browser login, use the explicit trust target:
+
+```powershell
+make desktop-dev-ca-trust VM_SSH=maxtc@server1 VM_PROJECT_PATH=~/projects/go_server_template
+```
+
+To perform the copy, current-user trust, tests, and development executable
+build in one command, use:
+
+```powershell
+make desktop-dev-setup VM_SSH=maxtc@server1 VM_PROJECT_PATH=~/projects/go_server_template
+```
+
+Only use the trust target for a VM you control and after accepting its expected
+SSH host fingerprint. Trusting a CA allows it to authenticate certificates to
+that Windows user. Remove the development CA from the user's Trusted Root
+Certification Authorities when the environment is retired:
+
+```powershell
+make desktop-dev-ca-untrust
+```
+
+Firefox may need its own CA import or removal depending on its trust-store
+configuration.
+
+These targets are development-only. Production uses a publicly trusted
+certificate and does not copy or package a CA certificate.
+
+#### Exact production build requirements
+
+The Windows build machine or CI runner needs:
+
+- 64-bit Windows;
+- Python 3.12 or newer and network access to install the constrained desktop
+  dependencies;
+- Inno Setup 6, which is mandatory for a release installer;
+- Windows SDK SignTool available as `signtool.exe` on `PATH`;
+- a valid Windows code-signing certificate, including its private key, in an
+  accessible Windows certificate store; and
+- the real public HTTPS origin whose certificate is trusted normally by
+  Windows.
+
+List available code-signing certificates and copy the intended thumbprint:
+
+```powershell
+Get-ChildItem Cert:\CurrentUser\My -CodeSigningCert
+```
+
+Then build from the repository root:
+
+```powershell
+make desktop-release SERVER_URL=https://time.example.com VERSION=1.0.0 SIGNING_CERT_THUMBPRINT=0123456789ABCDEF
+```
+
+The release target rejects HTTP, URL paths, credentials, query strings,
+fragments, and localhost. It runs the desktop tests, embeds the HTTPS origin,
+builds the executable and installer, signs both with SHA-256 plus a trusted
+timestamp, and creates `desktop/installer/SHA256SUMS-<version>.txt`.
+
+For a private installation test before a code-signing certificate is
+available, use the deliberately named unsigned target:
+
+```powershell
+make desktop-release-unsigned SERVER_URL=https://time.example.com VERSION=1.0.0
+```
+
+Unsigned artifacts must not be published. `TIME_BANK_SERVER_URL` can still
+override the embedded origin for an operator's diagnostic run, but ordinary
+users do not need to set it. A production build neither includes nor uses
+`TIME_BANK_TLS_CA_FILE`.
 
 ## On-top timer
 

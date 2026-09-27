@@ -30,7 +30,7 @@ class APIEventTests(unittest.TestCase):
         api = TimeBankAPI("https://localhost")
         certificate_error = ssl.SSLCertVerificationError(1, "certificate verify failed")
         with patch("urllib.request.urlopen", side_effect=urllib.error.URLError(certificate_error)):
-            with self.assertRaisesRegex(APIError, "Cannot verify"):
+            with self.assertRaisesRegex(APIError, "Cannot verify.*system trust store"):
                 api.refresh("refresh-token")
 
     def test_invalid_additional_ca_has_clear_error(self):

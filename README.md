@@ -38,7 +38,9 @@ The server will start at **`http://localhost:8080`**.
 The focused Windows desktop timer lives in `desktop/`. It signs in through the
 browser, controls the same server-authoritative timer as the website, and
 includes the configurable always-on-top overlay. See
-[`doc/time_bank_tracker.md`](doc/time_bank_tracker.md) for setup and packaging.
+[`doc/time_bank_tracker.md`](doc/time_bank_tracker.md) for behavior and
+[`doc/desktop_build_and_release.md`](doc/desktop_build_and_release.md) for the
+local build, production CD, and cleanup runbook.
 
 ### Frontend layout
 
@@ -195,6 +197,21 @@ in the audit table.
 | `make exe` | Executes the built binary in `bin/server` |
 | `make setup` | Copies `.env.example` to `.env` if not present |
 | `make dev-cert` | Generates the ignored localhost development CA and TLS certificate |
+| `make desktop-build` | Tests and builds the Windows development executable |
+| `make desktop-dev-setup VM_SSH=user@vm` | Copies/trusts the VM development CA and builds the Windows client |
+| `make desktop-dev-tools` | Shows the exact SSH and SCP programs the CA setup will use |
+| `make desktop-dev-ca VM_SSH=user@vm` | Copies and verifies only the VM's public development CA on Windows |
+| `make desktop-dev-ca-trust VM_SSH=user@vm` | Copies the development CA and trusts it for the current Windows user |
+| `make desktop-dev-ca-untrust` | Removes that development CA from the current user's Trusted Root store |
+| `make desktop-release SERVER_URL=https://domain VERSION=x.y.z SIGNING_CERT_THUMBPRINT=...` | Builds, signs, and hashes the production Windows executable and installer |
+| `make desktop-release-unsigned SERVER_URL=https://domain VERSION=x.y.z` | Builds an explicitly unpublished, unsigned installation-test release |
+
+The desktop CA-copy and build targets run on Windows. The production target
+requires Inno Setup 6, Windows SDK SignTool, a code-signing certificate, and a
+publicly trusted HTTPS domain. It never copies or packages the server's TLS
+private key. See
+[`doc/desktop_build_and_release.md`](doc/desktop_build_and_release.md) for the
+exact development, production CD, and cleanup procedures.
 
 ---
 

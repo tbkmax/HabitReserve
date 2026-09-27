@@ -1,5 +1,10 @@
 #define AppName "Time Bank Tracker"
+#ifndef AppVersion
 #define AppVersion "0.1.0"
+#endif
+#ifndef OutputBaseFilename
+#define OutputBaseFilename "TimeBankTracker-Setup"
+#endif
 #define AppExeName "TimeBankTracker.exe"
 
 [Setup]
@@ -9,7 +14,7 @@ AppVersion={#AppVersion}
 DefaultDirName={localappdata}\Programs\TimeBankTracker
 DefaultGroupName={#AppName}
 OutputDir=installer
-OutputBaseFilename=TimeBankTracker-Setup
+OutputBaseFilename={#OutputBaseFilename}
 Compression=lzma2
 SolidCompression=yes
 PrivilegesRequired=lowest
