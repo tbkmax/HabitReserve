@@ -1,10 +1,11 @@
 # Container image and clean-host verification
 
-TODO 18 is implemented in the repository but is not considered operationally
-complete until `make container-verify` passes on a clean Linux host. The
-verification creates an isolated Compose project, fresh PostgreSQL and TLS
-volumes, temporary credentials, and development-only certificates. It never
-uses or deletes the normal project volumes.
+TODO 18's clean-host build, runtime, persistence, isolation, and scan procedure
+have been verified on a clean Linux VM. Any vulnerability-gate findings remain
+a mandatory pre-publication task under TODO 21. The verification creates an
+isolated Compose project, fresh PostgreSQL and TLS volumes, temporary
+credentials, and development-only certificates. It never uses or deletes the
+normal project volumes.
 
 Before startup, the script asks Docker to probe an unused subnet from its
 verification-only candidate range, removes the probe network, and supplies the

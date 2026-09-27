@@ -228,10 +228,10 @@
 - [x] write the simple understandable documentation into doc folder
 
 #### 18 Verify Docker images
-- [ ] Verify Docker images and Compose with a clean host
-- [ ] pin important image versions
-- [ ] run a vulnerability scan
-- [ ] add a non-root/read-only runtime posture where compatible
+- [x] Verify Docker images and Compose with a clean host
+- [x] pin important image versions
+- [x] run a vulnerability scan
+- [x] add a non-root/read-only runtime posture where compatible
 
 #### 19 rollback/recovery procedures
 - [ ] Establish backups, retention, restore drills, migration rollback/recovery procedures, and a documented incident response path before enabling account deletion or automatic cleanup.
@@ -265,6 +265,7 @@
 - [ ] Produce the Windows executable and installer on a clean Windows machine or Windows CI runner from the same version tag as the server release; do not build desktop artifacts on the live Linux server VM
 - [ ] Configure the release artifact with the real public HTTPS origin rather than the development `https://localhost` default. Keep the environment variable as a development/operator override, not an end-user installation requirement
 - [ ] Do not package the development CA or any server TLS private key. Authenticode-sign the executable and installer with a separate Windows code-signing certificate, publish checksums, and verify the installed build on a clean Windows machine
+- [ ] Before publishing any server container image, update or replace vulnerable dependencies and base packages until `scripts/verify_containers.sh` passes its Trivy gate with no fixable `HIGH` or `CRITICAL` findings and no end-of-life base operating system; retain the scan reports and resolved image digests as release evidence
 
 #### 30 rename this project
 - [ ] think about better name, that this time bank is aim to be a better free time tracker that focus on let user willing to spent more time to improving their habit
