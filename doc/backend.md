@@ -135,11 +135,11 @@ cannot run this cleanup.
 make run                 Run locally
 make test                Run all tests
 go run ./scripts/generate_dev_tls.go
-docker compose up --build
+docker compose up --build proxy
 docker compose down
 ```
 
 Important settings are documented in `.env.example`. The main ones are
-`PORT`, `DATABASE_URL`, `JWT_SECRET`, the HTTP timeouts, and
-`SHUTDOWN_TIMEOUT`. Docker publishes the public application only through the
+`PORT`, required `DATABASE_URL`, required public-service `JWT_SECRET`, the HTTP
+timeouts, and `SHUTDOWN_TIMEOUT`. Docker publishes the public application only through the
 HTTPS Nginx reverse proxy. See [`reverse_proxy.md`](reverse_proxy.md).

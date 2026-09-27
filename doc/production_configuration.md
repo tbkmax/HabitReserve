@@ -1,0 +1,85 @@
+# Production-safe configuration
+
+The public and admin services now stop before opening a network listener when
+required security settings are missing. There is no automatic "production
+mode": required credentials have no fallback in any environment, so a missing
+environment label cannot accidentally enable development secrets.
+
+The Go programs read operating-system environment variables. They do not load
+`.env` files. Docker Compose reads the repository `.env` file and passes only
+the values declared for each service.
+
+## Required values
+
+Both Go services require `DATABASE_URL`. The public service also requires
+`JWT_SECRET`, which must contain at least 32 characters and must not be one of
+the documented placeholder values. Use a password manager or secret manager
+to generate a random value; `openssl rand -base64 32` is one suitable method.
+Keep the JWT secret stable between releases and identical across public-service
+replicas, because changing it invalidates public sessions and their CSRF tokens.
+
+Compose constructs the container `DATABASE_URL` from these required values:
+
+- `POSTGRES_USER`
+- `POSTGRES_PASSWORD`
+- `POSTGRES_DB`
+
+Use a URL-safe value such as random hexadecimal text for `POSTGRES_PASSWORD`,
+because the local Compose file places it in a PostgreSQL connection URL.
+
+The checked-in `.env.example` deliberately leaves passwords and signing
+secrets blank. Copy it to the ignored `.env` file, fill the blank values, and
+never commit that file. Direct `go run` commands need an explicit
+`DATABASE_URL`; Compose does not use the host-oriented example URL.
+
+## First administrator
+
+Administrator creation is an explicit one-shot operation. Bootstrap
+credentials are not part of the long-running admin container environment.
+Start the public stack and database first, then provide a unique password of at
+least 16 characters to the command through the current shell:
+
+```text
+docker compose up -d proxy
+docker compose run --rm -e ADMIN_BOOTSTRAP_EMAIL -e ADMIN_BOOTSTRAP_PASSWORD admin bootstrap-owner
+docker compose up -d admin
+```
+
+Set `ADMIN_BOOTSTRAP_EMAIL` and `ADMIN_BOOTSTRAP_PASSWORD` in the shell running
+the second command. Avoid putting the password directly in the command line.
+Bootstrap succeeds only while the database has no administrator. It creates
+one owner and an audit record. Later recovery uses the separate command:
+
+```text
+docker compose run --rm -e ADMIN_BOOTSTRAP_EMAIL -e ADMIN_BOOTSTRAP_PASSWORD admin reset-password
+```
+
+Password reset revokes the selected administrator's existing sessions and
+writes an audit record. Normal admin-service startup rejects bootstrap
+credentials and refuses to start if no administrator exists.
+
+## Destructive-operation interlocks
+
+Two deployment settings default to `false` and accept only the exact values
+`true` or `false`. A misspelling stops startup instead of changing behavior
+silently.
+
+- `ADMIN_ENABLE_PERMANENT_DELETE` controls immediate permanent deletion from
+  the private dashboard. The existing owner permission, preview, reason,
+  typed username, password re-authentication, CSRF check, and audit write are
+  still required.
+- `ACCOUNT_CLEANUP_EXECUTION_ENABLED` controls whether the public process
+  starts the hourly deletion runner. The database-managed inactivity policy
+  must also be enabled before any account is deleted.
+
+Keep both settings false until backups and restore have been tested. An owner
+may edit and preview the stored inactivity policy while execution is locked;
+the Policies page reports the deployment lock separately. User-requested
+self-deletion is not controlled by these operator switches.
+
+## What remains deployment-specific
+
+Repository checks can prove missing values fail closed, but they cannot prove
+how a real host protects or rotates secrets. TODO 21 contains the acceptance
+checks for provider secret injection, database TLS, bootstrap cleanup, secret
+rotation, destructive settings, and future least-privilege database roles.

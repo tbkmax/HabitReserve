@@ -10,14 +10,43 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-func (s *DatabaseStore) BootstrapAdmin(ctx context.Context, email, passwordHash string) error {
-	if email == "" || passwordHash == "" {
-		return nil
+func (s *DatabaseStore) HasAdministrators(ctx context.Context) (bool, error) {
+	var exists bool
+	if err := s.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM admin_users)`).Scan(&exists); err != nil {
+		return false, fmt.Errorf("check administrators: %w", err)
 	}
-	_, err := s.pool.Exec(ctx, `INSERT INTO admin_users (email, password_hash, role)
-		VALUES ($1, $2, 'owner') ON CONFLICT (LOWER(email)) DO NOTHING`, strings.ToLower(email), passwordHash)
+	return exists, nil
+}
+
+func (s *DatabaseStore) BootstrapAdmin(ctx context.Context, email, passwordHash, requestID string) error {
+	tx, err := s.pool.Begin(ctx)
 	if err != nil {
+		return fmt.Errorf("begin administrator bootstrap: %w", err)
+	}
+	defer tx.Rollback(ctx)
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext('timebank.admin.bootstrap'))`); err != nil {
+		return fmt.Errorf("lock administrator bootstrap: %w", err)
+	}
+	var exists bool
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM admin_users)`).Scan(&exists); err != nil {
+		return fmt.Errorf("check administrator bootstrap: %w", err)
+	}
+	if exists {
+		return ErrAlreadyBootstrapped
+	}
+	var administratorID int64
+	administratorEmail := strings.ToLower(email)
+	if err := tx.QueryRow(ctx, `INSERT INTO admin_users (email, password_hash, role)
+		VALUES ($1, $2, 'owner') RETURNING id`, administratorEmail, passwordHash).Scan(&administratorID); err != nil {
 		return fmt.Errorf("bootstrap administrator: %w", err)
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO admin_audit_events
+		(actor_admin_id,actor_label,action,target_type,target_id,target_label,result,reason,request_id)
+		VALUES (NULL,'out-of-band operator','admin.bootstrap','administrator',$1,$2,'success','explicit bootstrap command',$3)`, administratorID, administratorEmail, requestID); err != nil {
+		return fmt.Errorf("audit administrator bootstrap: %w", err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return fmt.Errorf("commit administrator bootstrap: %w", err)
 	}
 	return nil
 }

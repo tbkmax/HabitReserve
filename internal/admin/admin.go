@@ -9,10 +9,11 @@ import (
 )
 
 var (
-	ErrNotFound      = errors.New("not found")
-	ErrForbidden     = errors.New("operation forbidden")
-	ErrConfirmation  = errors.New("confirmation does not match")
-	ErrProtectedUser = errors.New("protected user")
+	ErrNotFound            = errors.New("not found")
+	ErrForbidden           = errors.New("operation forbidden")
+	ErrConfirmation        = errors.New("confirmation does not match")
+	ErrProtectedUser       = errors.New("protected user")
+	ErrAlreadyBootstrapped = errors.New("administrator bootstrap already completed")
 )
 
 type Administrator struct {
@@ -95,7 +96,6 @@ type AnnouncementInput struct {
 }
 
 type SessionStore interface {
-	BootstrapAdmin(context.Context, string, string) error
 	AdministratorByEmail(context.Context, string) (Administrator, error)
 	CreateSession(context.Context, int64, string, string, time.Time) error
 	SessionByToken(context.Context, string) (Session, error)

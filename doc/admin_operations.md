@@ -114,7 +114,7 @@ change would affect and provide a dry-run report before activation. Admin
 accounts, legal holds, and recently active sessions must be protected.
 
 Backups and restore procedures must be tested before permanent deletion or
-automatic deletion is enabled.
+the automatic-deletion execution interlock is enabled.
 
 The current first slice performs immediate permanent deletion because no job
 or grace-period system exists yet. It is therefore disabled unless
@@ -126,17 +126,25 @@ record and user deletion commit in the same database transaction.
 ## Local access
 
 After generating the local TLS certificate described in
-[`reverse_proxy.md`](reverse_proxy.md), `docker compose up --build` exposes the
+[`reverse_proxy.md`](reverse_proxy.md), `docker compose up --build proxy` exposes the
 public app only through Nginx on ports 80 and 443 and binds the admin service
 only to `127.0.0.1:8081`. The public Go port 8080 and PostgreSQL are reachable
 only inside their Compose networks. The admin container joins that internal database
 network and a separate bridge used only for its host-loopback port; this keeps
 the database isolated while allowing an SSH tunnel to reach the dashboard. The
-initial owner is created from the bootstrap email and password when no matching
-administrator exists; later environment changes do not overwrite that account.
-An operator can deliberately apply a new password with
-`docker compose run --rm admin reset-password`; this revokes that
-administrator's existing sessions and appends an audit event.
+initial owner is created once with `docker compose run --rm -e
+ADMIN_BOOTSTRAP_EMAIL -e ADMIN_BOOTSTRAP_PASSWORD admin bootstrap-owner`.
+Bootstrap refuses to run after any administrator exists, and those credentials
+are not passed to the long-running admin container. An operator can
+deliberately apply a new password with `docker compose run --rm -e
+ADMIN_BOOTSTRAP_EMAIL -e ADMIN_BOOTSTRAP_PASSWORD admin reset-password`; this
+revokes that administrator's existing sessions and appends an audit event.
+
+Immediate administrator deletion additionally requires the deployment flag
+`ADMIN_ENABLE_PERMANENT_DELETE=true`. Automatic inactivity deletion has a
+separate deployment interlock, `ACCOUNT_CLEANUP_EXECUTION_ENABLED=true`, in
+addition to the stored dashboard policy. Both flags default to false and use
+strict boolean parsing.
 
 For a remote single-host deployment, do not open port 8081 in the firewall.
 Reach it through an SSH tunnel, for example by forwarding a local port to

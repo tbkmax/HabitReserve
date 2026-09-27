@@ -15,24 +15,25 @@ const (
 type sessionContextKey struct{}
 
 type Handler struct {
-	sessionStore      SessionStore
-	userStore         UserAdministrationStore
-	announcementStore AnnouncementStore
-	auditStore        AuditStore
-	cleanupStore      AccountCleanupStore
-	sessionTTL        time.Duration
-	deletionEnabled   bool
-	loginLimiter      *abuse.Guard
-	loginPolicy       abuse.Limit
+	sessionStore            SessionStore
+	userStore               UserAdministrationStore
+	announcementStore       AnnouncementStore
+	auditStore              AuditStore
+	cleanupStore            AccountCleanupStore
+	sessionTTL              time.Duration
+	deletionEnabled         bool
+	cleanupExecutionEnabled bool
+	loginLimiter            *abuse.Guard
+	loginPolicy             abuse.Limit
 }
 
-func NewHandler(store Store, sessionTTL time.Duration, deletionEnabled bool) *Handler {
+func NewHandler(store Store, sessionTTL time.Duration, deletionEnabled, cleanupExecutionEnabled bool) *Handler {
 	config := abuse.DefaultConfig()
 	config.MaxEntries = 10_000
 	policy := abuse.Limit{Name: "admin.login.ip", Requests: 5, Window: 5 * time.Minute, Burst: 5}
 	return &Handler{
 		sessionStore: store, userStore: store, announcementStore: store, auditStore: store, cleanupStore: store,
-		sessionTTL: sessionTTL, deletionEnabled: deletionEnabled,
+		sessionTTL: sessionTTL, deletionEnabled: deletionEnabled, cleanupExecutionEnabled: cleanupExecutionEnabled,
 		loginLimiter: abuse.New(config), loginPolicy: policy,
 	}
 }

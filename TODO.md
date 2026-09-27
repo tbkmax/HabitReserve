@@ -218,11 +218,14 @@
 - [x] Integrate TODO 14 rate limiting with the reverse proxy: accept a forwarded client IP only when the direct socket peer is in an explicitly configured trusted-proxy CIDR, reject or ignore malformed forwarding chains, and test that untrusted clients cannot spoof an address to bypass a limit
 
 #### 17 Remove insecure production fallbacks
-- [ ] Remove insecure production fallbacks or fail closed when required values are missing
-- [ ] database credentials
-- [ ] JWT secret
-- [ ] admin bootstrap settings
-- [ ] destructive-operation flags
+- [x] Remove insecure production fallbacks or fail closed when required values are missing
+- [x] database credentials
+- [x] JWT secret
+- [x] admin bootstrap settings
+- [x] destructive-operation flags
+- [x] check the architecture related to this TODO is build for deploy ready level
+- [x] write the TODO that can't complete in current stage into TODO 21
+- [x] write the simple understandable documentation into doc folder
 
 #### 18 Verify Docker images
 - [ ] Verify Docker images and Compose with a clean host
@@ -249,7 +252,11 @@
 - [ ] SSH port 22 should either be restricted to current operator IP or replaced by the provider’s managed access mechanism. Admin access should continue through an SSH tunnel or private network.
 - [ ] Confirm the deployed TODO 16 boundary before public exposure: terminate TLS at the configured trusted reverse proxy, confirm the Go public-service port is reachable only from that proxy/private network, confirm forwarded headers are overwritten at the proxy, and verify `X-Forwarded-Proto`, forwarded host, and forwarded client IP are trusted only when the direct peer is in the configured trusted-proxy CIDR
 - [ ] Serve the public pages and `/api/` from the same external origin (same scheme, host, and port); do not enable wildcard, broad-subdomain, or credentialed cross-origin CORS without a new reviewed CORS/CSRF design
-- [ ] Set a long cryptographically random production `JWT_SECRET` in protected deployment secrets, fail closed instead of using the development fallback, keep it stable between releases, and give every public-service replica the same value so sessions and their session-bound CSRF tokens remain valid
+- [ ] Confirm the real deployment supplies a long cryptographically random `JWT_SECRET` from protected deployment secrets, rejects a missing value, keeps it stable between releases, and gives every public-service replica the same value so sessions and their session-bound CSRF tokens remain valid
+- [ ] Verify the real hosting platform injects `DATABASE_URL`, `JWT_SECRET`, and other secrets from protected deployment storage; confirm they are absent from source, built images, application responses, and normal logs, then record and test the rotation procedure
+- [ ] Verify the production PostgreSQL connection uses the provider-required TLS verification and provision separate least-privilege public/admin runtime roles plus a controlled migration credential or migration job; the local single-role Compose database is not evidence of this boundary
+- [ ] Run the one-shot `bootstrap-owner` command against the production database, remove bootstrap credentials from the operator environment immediately afterward, and confirm normal admin startup rejects both an unbootstrapped database and lingering bootstrap values
+- [ ] Keep `ADMIN_ENABLE_PERMANENT_DELETE` and `ACCOUNT_CLEANUP_EXECUTION_ENABLED` false until the backup/restore drill in TODO 19 succeeds; then verify the deployed values, dashboard-reported cleanup interlock, audit records, and rollback procedure before enabling either operation
 - [ ] Redirect all public HTTP traffic to HTTPS before it reaches login or registration; after HTTPS is verified, enable an appropriate HSTS policy at the public reverse proxy
 - [ ] Verify on the real HTTPS domain that `timebank_session` is `Secure`, `HttpOnly`, `SameSite=Lax`, `Path=/`, and host-only, and that `timebank_csrf` is `Secure`, JavaScript-readable, `SameSite=Strict`, `Path=/`, and host-only
 - [ ] Configure the reverse proxy, CDN, and WAF to preserve `X-CSRF-Token`, `X-TimeBank-Browser`, and browser Fetch Metadata headers; do not cache `/api/`, authentication responses, responses containing `Set-Cookie`, or SSE routes

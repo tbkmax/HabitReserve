@@ -89,9 +89,9 @@ make exe
 
 ## ⚙️ Configuration
 
-The application is configured using environment variables. Defaults support
-local development; production secrets and credentials must be supplied by the
-deployment environment.
+The application is configured using environment variables. Operational
+settings have local defaults, but database credentials and signing secrets do
+not. Missing security-critical values stop startup in every environment.
 
 | Variable | Type | Default | Description |
 | :--- | :--- | :--- | :--- |
@@ -101,9 +101,13 @@ deployment environment.
 | `WRITE_TIMEOUT` | `duration` | `10s` | Maximum duration for writing response |
 | `IDLE_TIMEOUT` | `duration` | `120s` | Maximum time to wait for next request on keep-alive |
 | `SHUTDOWN_TIMEOUT` | `duration` | `10s` | Grace period for completing active requests on exit |
+| `DATABASE_URL` | `PostgreSQL URL` | required | PostgreSQL connection used by either Go service |
+| `JWT_SECRET` | `string` | required by public service | Random public token/CSRF signing secret of at least 32 characters |
 | `PUBLIC_HOST` | `string` | `localhost` | Exact hostname accepted by the Compose Nginx proxy |
 | `TRUSTED_PROXY_CIDRS` | `CIDR list` | empty | Direct peers allowed to supply forwarding metadata; Compose sets the fixed Nginx address internally |
 | `RATE_LIMIT_MAX_ENTRIES` | `integer` | `50000` | Maximum in-memory abuse-protection keys before new keys fail closed |
+| `ADMIN_ENABLE_PERMANENT_DELETE` | `boolean` | `false` | Deployment interlock for immediate private-dashboard deletion |
+| `ACCOUNT_CLEANUP_EXECUTION_ENABLED` | `boolean` | `false` | Deployment interlock for the hourly inactive-account deletion runner |
 
 Registration, login, desktop authorization/token exchange, friend search, and
 direct-message operations have separate production-oriented request limits.
@@ -119,9 +123,10 @@ policy.
 
 ### Example: Running with Custom Environment
 
-```bash
-PORT=3000 READ_TIMEOUT=5s go run ./cmd/server
-```
+Set `DATABASE_URL` and `JWT_SECRET` in the shell or process supervisor, then
+run `go run ./cmd/server`. See
+[`doc/production_configuration.md`](doc/production_configuration.md) for the
+complete fail-closed configuration and administrator-bootstrap procedure.
 
 ---
 
@@ -141,11 +146,21 @@ the trusted Nginx boundary.
 ### Run with Docker Compose (includes PostgreSQL)
 
 ```bash
+# Copy the template, then fill POSTGRES_PASSWORD and JWT_SECRET.
+cp .env.example .env
+
 # Create a development-only localhost certificate once
 go run ./scripts/generate_dev_tls.go
 
-# Start Nginx, the public app, private admin service, and PostgreSQL
-docker compose up -d
+# Start PostgreSQL, the public app, and Nginx
+docker compose up -d proxy
+
+# On the first database only, export ADMIN_BOOTSTRAP_EMAIL and
+# ADMIN_BOOTSTRAP_PASSWORD in this shell, then create the owner once.
+docker compose run --rm -e ADMIN_BOOTSTRAP_EMAIL -e ADMIN_BOOTSTRAP_PASSWORD admin bootstrap-owner
+
+# Start the private admin service after an owner exists
+docker compose up -d admin
 
 # View application logs
 docker compose logs -f app
@@ -158,9 +173,8 @@ The public app is available through Nginx at `https://localhost`; port 80
 redirects to HTTPS. The generated development CA must be accepted or trusted
 locally. The Go application's port 8080 is not published. The separate
 admin service is bound only to `127.0.0.1` at `http://localhost:8081`;
-PostgreSQL has no published host port. Compose creates the first local owner from
-`ADMIN_BOOTSTRAP_EMAIL` and `ADMIN_BOOTSTRAP_PASSWORD`. Override those values
-in `.env` before first use.
+PostgreSQL has no published host port. Owner creation is a one-shot command;
+the bootstrap password is not passed to the long-running admin container.
 
 For a real deployment, set `PUBLIC_HOST` and replace the ignored files under
 `deploy/nginx/certs/` with the real certificate and private key. See
@@ -175,10 +189,11 @@ and CSRF validation.
 
 Bootstrap credentials create an owner only on the first startup and never
 silently replace its password. To explicitly reset that owner's password,
-place a new unique `ADMIN_BOOTSTRAP_PASSWORD` in `.env`, then run:
+set `ADMIN_BOOTSTRAP_EMAIL` and a new unique `ADMIN_BOOTSTRAP_PASSWORD` in the
+current shell, then run:
 
 ```bash
-docker compose run --rm admin reset-password
+docker compose run --rm -e ADMIN_BOOTSTRAP_EMAIL -e ADMIN_BOOTSTRAP_PASSWORD admin reset-password
 ```
 
 The one-shot command revokes existing sessions and records the recovery action

@@ -20,16 +20,16 @@ import (
 
 func main() {
 	// 1. Load configuration
-	cfg := config.Load()
+	cfg, err := config.LoadPublic()
+	if err != nil {
+		slog.Error("Public service configuration is invalid", "error", err)
+		os.Exit(1)
+	}
 	requestResolver, err := requestinfo.New(cfg.TrustedProxyCIDRs)
 	if err != nil {
 		slog.Error("Trusted proxy configuration is invalid", "error", err)
 		os.Exit(1)
 	}
-	if cfg.JWTSecret == "development-only-change-me" {
-		slog.Warn("JWT_SECRET is using the development default; set a secure value in production")
-	}
-
 	pool, err := database.Connect(context.Background(), cfg.DatabaseURL)
 	if err != nil {
 		slog.Error("Database connection failed", "error", err)
@@ -46,7 +46,12 @@ func main() {
 	tokens := auth.NewTokenManager(cfg.JWTSecret, cfg.TokenTTL)
 	authHandler := handler.NewAuthHandler(users, tokens, handler.NewAbuseProtection(cfg.RateLimits))
 	cleanupCtx, stopCleanup := context.WithCancel(context.Background())
-	accountcleanup.Runner{Store: users, Interval: time.Hour}.Start(cleanupCtx)
+	if cfg.AccountCleanupExecutionEnabled {
+		accountcleanup.Runner{Store: users, Interval: time.Hour}.Start(cleanupCtx)
+		slog.Warn("Automatic account-cleanup execution is enabled")
+	} else {
+		slog.Info("Automatic account-cleanup execution is locked by deployment configuration")
+	}
 	mux := handler.NewMux(authHandler)
 	wrappedHandler := middleware.Chain(mux, requestResolver.Middleware, middleware.Logger, middleware.Recover)
 

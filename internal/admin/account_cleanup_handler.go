@@ -15,7 +15,7 @@ func (h *Handler) accountPolicy(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "could not load account cleanup policy")
 		return
 	}
-	writeJSON(w, http.StatusOK, value)
+	h.writeAccountPolicy(w, value)
 }
 
 func (h *Handler) updateAccountPolicy(w http.ResponseWriter, r *http.Request) {
@@ -46,7 +46,7 @@ func (h *Handler) updateAccountPolicy(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "could not load account cleanup policy")
 		return
 	}
-	writeJSON(w, http.StatusOK, value)
+	h.writeAccountPolicy(w, value)
 }
 
 func (h *Handler) accountCleanupPreview(w http.ResponseWriter, r *http.Request) {
@@ -55,7 +55,18 @@ func (h *Handler) accountCleanupPreview(w http.ResponseWriter, r *http.Request) 
 		writeError(w, http.StatusInternalServerError, "could not preview account cleanup")
 		return
 	}
-	writeJSON(w, http.StatusOK, value)
+	writeJSON(w, http.StatusOK, map[string]any{
+		"enabled": value.Enabled, "execution_enabled": h.cleanupExecutionEnabled,
+		"inactivity_days": value.InactivityDays, "eligible": value.Eligible,
+		"deleted": value.Deleted, "ran_at": value.RanAt,
+	})
+}
+
+func (h *Handler) writeAccountPolicy(w http.ResponseWriter, value accountcleanup.Policy) {
+	writeJSON(w, http.StatusOK, map[string]any{
+		"enabled": value.Enabled, "execution_enabled": h.cleanupExecutionEnabled,
+		"inactivity_days": value.InactivityDays, "updated_at": value.UpdatedAt,
+	})
 }
 func (h *Handler) whitelist(w http.ResponseWriter, r *http.Request) {
 	value, err := h.cleanupStore.Whitelist(r.Context())

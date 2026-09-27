@@ -1,56 +1,47 @@
 package config
 
 import (
-	"os"
+	"strings"
 	"testing"
 	"time"
 )
 
-func TestLoad_Defaults(t *testing.T) {
-	os.Unsetenv("PORT")
-	os.Unsetenv("HOST")
-	os.Unsetenv("READ_TIMEOUT")
-	os.Unsetenv("WRITE_TIMEOUT")
-	os.Unsetenv("IDLE_TIMEOUT")
-	os.Unsetenv("SHUTDOWN_TIMEOUT")
-	os.Unsetenv("ADMIN_SESSION_TTL")
-	os.Unsetenv("ADMIN_BOOTSTRAP_EMAIL")
-	os.Unsetenv("ADMIN_BOOTSTRAP_PASSWORD")
-	os.Unsetenv("ADMIN_ENABLE_PERMANENT_DELETE")
-	os.Unsetenv("TRUSTED_PROXY_CIDRS")
+const testJWTSecret = "0123456789abcdef0123456789abcdef"
 
-	cfg := Load()
+func setRequiredPublicEnvironment(t *testing.T) {
+	t.Helper()
+	t.Setenv("DATABASE_URL", "postgres://timebank:test-password@localhost:5432/timebank?sslmode=disable")
+	t.Setenv("JWT_SECRET", testJWTSecret)
+	t.Setenv("ADMIN_ENABLE_PERMANENT_DELETE", "")
+	t.Setenv("ACCOUNT_CLEANUP_EXECUTION_ENABLED", "")
+}
 
-	if cfg.Port != "8080" {
-		t.Errorf("expected default Port '8080', got %q", cfg.Port)
+func TestLoadPublic_Defaults(t *testing.T) {
+	setRequiredPublicEnvironment(t)
+	for _, key := range []string{"PORT", "HOST", "READ_TIMEOUT", "WRITE_TIMEOUT", "IDLE_TIMEOUT", "SHUTDOWN_TIMEOUT", "ADMIN_SESSION_TTL", "ADMIN_BOOTSTRAP_EMAIL", "ADMIN_BOOTSTRAP_PASSWORD", "TRUSTED_PROXY_CIDRS"} {
+		t.Setenv(key, "")
 	}
-	if cfg.Host != "" {
-		t.Errorf("expected default Host '', got %q", cfg.Host)
+
+	cfg, err := LoadPublic()
+	if err != nil {
+		t.Fatal(err)
 	}
-	if cfg.Addr() != ":8080" {
-		t.Errorf("expected Addr ':8080', got %q", cfg.Addr())
+	if cfg.Port != "8080" || cfg.Host != "" || cfg.Addr() != ":8080" {
+		t.Fatalf("unexpected default address configuration: %#v", cfg)
 	}
-	if cfg.ReadTimeout != 10*time.Second {
-		t.Errorf("expected default ReadTimeout 10s, got %v", cfg.ReadTimeout)
+	if cfg.ReadTimeout != 10*time.Second || cfg.WriteTimeout != 10*time.Second || cfg.IdleTimeout != 120*time.Second || cfg.ShutdownTimeout != 10*time.Second {
+		t.Fatalf("unexpected timeout defaults: %#v", cfg)
 	}
-	if cfg.WriteTimeout != 10*time.Second {
-		t.Errorf("expected default WriteTimeout 10s, got %v", cfg.WriteTimeout)
-	}
-	if cfg.IdleTimeout != 120*time.Second {
-		t.Errorf("expected default IdleTimeout 120s, got %v", cfg.IdleTimeout)
-	}
-	if cfg.ShutdownTimeout != 10*time.Second {
-		t.Errorf("expected default ShutdownTimeout 10s, got %v", cfg.ShutdownTimeout)
-	}
-	if cfg.AdminSessionTTL != 30*time.Minute || cfg.AdminBootstrapEmail != "" || cfg.AdminEnablePermanentDelete {
-		t.Errorf("unexpected default admin configuration: %#v", cfg)
+	if cfg.AdminSessionTTL != 30*time.Minute || cfg.AdminBootstrapEmail != "" || cfg.AdminEnablePermanentDelete || cfg.AccountCleanupExecutionEnabled {
+		t.Fatalf("unexpected default admin/destructive configuration: %#v", cfg)
 	}
 	if cfg.TrustedProxyCIDRs != "" {
-		t.Errorf("expected no trusted proxies by default, got %q", cfg.TrustedProxyCIDRs)
+		t.Fatalf("expected no trusted proxies by default, got %q", cfg.TrustedProxyCIDRs)
 	}
 }
 
-func TestLoad_CustomEnv(t *testing.T) {
+func TestLoadPublic_CustomEnvironment(t *testing.T) {
+	setRequiredPublicEnvironment(t)
 	t.Setenv("PORT", "3000")
 	t.Setenv("HOST", "127.0.0.1")
 	t.Setenv("READ_TIMEOUT", "5s")
@@ -61,6 +52,7 @@ func TestLoad_CustomEnv(t *testing.T) {
 	t.Setenv("ADMIN_BOOTSTRAP_EMAIL", " Owner@Example.Test ")
 	t.Setenv("ADMIN_BOOTSTRAP_PASSWORD", "administrator-password")
 	t.Setenv("ADMIN_ENABLE_PERMANENT_DELETE", "true")
+	t.Setenv("ACCOUNT_CLEANUP_EXECUTION_ENABLED", "true")
 	t.Setenv("TRUSTED_PROXY_CIDRS", " 172.30.0.2/32 ")
 	t.Setenv("RATE_LIMIT_MAX_ENTRIES", "1234")
 	t.Setenv("RATE_LIMIT_LOGIN_IP_REQUESTS", "12")
@@ -70,52 +62,104 @@ func TestLoad_CustomEnv(t *testing.T) {
 	t.Setenv("RATE_LIMIT_LOGIN_COOLDOWN_BASE", "10s")
 	t.Setenv("RATE_LIMIT_LOGIN_COOLDOWN_MAX", "5m")
 
-	cfg := Load()
-
-	if cfg.Port != "3000" {
-		t.Errorf("expected Port '3000', got %q", cfg.Port)
+	cfg, err := LoadPublic()
+	if err != nil {
+		t.Fatal(err)
 	}
-	if cfg.Host != "127.0.0.1" {
-		t.Errorf("expected Host '127.0.0.1', got %q", cfg.Host)
+	if cfg.Port != "3000" || cfg.Host != "127.0.0.1" || cfg.Addr() != "127.0.0.1:3000" {
+		t.Fatalf("unexpected custom address configuration: %#v", cfg)
 	}
-	if cfg.Addr() != "127.0.0.1:3000" {
-		t.Errorf("expected Addr '127.0.0.1:3000', got %q", cfg.Addr())
+	if cfg.ReadTimeout != 5*time.Second || cfg.WriteTimeout != 15*time.Second || cfg.IdleTimeout != 60*time.Second || cfg.ShutdownTimeout != 20*time.Second {
+		t.Fatalf("unexpected custom timeout configuration: %#v", cfg)
 	}
-	if cfg.ReadTimeout != 5*time.Second {
-		t.Errorf("expected ReadTimeout 5s, got %v", cfg.ReadTimeout)
+	if cfg.AdminSessionTTL != 15*time.Minute || cfg.AdminBootstrapEmail != "owner@example.test" || cfg.AdminBootstrapPassword != "administrator-password" || cfg.AdminEnablePermanentDelete || !cfg.AccountCleanupExecutionEnabled {
+		t.Fatalf("unexpected custom admin configuration: %#v", cfg)
 	}
-	if cfg.WriteTimeout != 15*time.Second {
-		t.Errorf("expected WriteTimeout 15s, got %v", cfg.WriteTimeout)
+	adminCfg, err := LoadAdmin()
+	if err != nil {
+		t.Fatal(err)
 	}
-	if cfg.IdleTimeout != 60*time.Second {
-		t.Errorf("expected IdleTimeout 60s, got %v", cfg.IdleTimeout)
-	}
-	if cfg.ShutdownTimeout != 20*time.Second {
-		t.Errorf("expected ShutdownTimeout 20s, got %v", cfg.ShutdownTimeout)
-	}
-	if cfg.AdminSessionTTL != 15*time.Minute || cfg.AdminBootstrapEmail != "owner@example.test" || cfg.AdminBootstrapPassword != "administrator-password" || !cfg.AdminEnablePermanentDelete {
-		t.Errorf("unexpected custom admin configuration: %#v", cfg)
+	if !adminCfg.AdminEnablePermanentDelete || !adminCfg.AccountCleanupExecutionEnabled {
+		t.Fatalf("admin service did not load destructive interlocks: %#v", adminCfg)
 	}
 	if cfg.TrustedProxyCIDRs != "172.30.0.2/32" {
-		t.Errorf("unexpected trusted proxy configuration: %q", cfg.TrustedProxyCIDRs)
+		t.Fatalf("unexpected trusted proxy configuration: %q", cfg.TrustedProxyCIDRs)
 	}
 	if cfg.RateLimits.MaxEntries != 1234 || cfg.RateLimits.LoginIP.Requests != 12 || cfg.RateLimits.LoginIP.Window != 2*time.Minute || cfg.RateLimits.LoginIP.Burst != 4 {
-		t.Errorf("unexpected rate-limit configuration: %#v", cfg.RateLimits)
+		t.Fatalf("unexpected rate-limit configuration: %#v", cfg.RateLimits)
 	}
 	if cfg.RateLimits.LoginFailures.Threshold != 3 || cfg.RateLimits.LoginFailures.BaseDelay != 10*time.Second || cfg.RateLimits.LoginFailures.MaxDelay != 5*time.Minute {
-		t.Errorf("unexpected login cooldown configuration: %#v", cfg.RateLimits.LoginFailures)
+		t.Fatalf("unexpected login cooldown configuration: %#v", cfg.RateLimits.LoginFailures)
+	}
+}
+
+func TestLoadPublic_RequiredValues(t *testing.T) {
+	tests := []struct {
+		name      string
+		database  string
+		secret    string
+		wantError string
+	}{
+		{name: "database URL", database: "", secret: testJWTSecret, wantError: "DATABASE_URL is required"},
+		{name: "JWT secret", database: "postgres://example", secret: "", wantError: "JWT_SECRET is required"},
+		{name: "short JWT secret", database: "postgres://example", secret: "too-short", wantError: "at least 32"},
+		{name: "old JWT fallback", database: "postgres://example", secret: "development-only-change-me", wantError: "placeholder"},
+		{name: "documented JWT placeholder", database: "postgres://example", secret: "replace-with-a-long-random-secret", wantError: "placeholder"},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			t.Setenv("DATABASE_URL", test.database)
+			t.Setenv("JWT_SECRET", test.secret)
+			t.Setenv("ADMIN_ENABLE_PERMANENT_DELETE", "")
+			t.Setenv("ACCOUNT_CLEANUP_EXECUTION_ENABLED", "")
+			_, err := LoadPublic()
+			if err == nil || !strings.Contains(err.Error(), test.wantError) {
+				t.Fatalf("error = %v, want text %q", err, test.wantError)
+			}
+		})
+	}
+}
+
+func TestLoadAdmin_DoesNotRequireJWTSecret(t *testing.T) {
+	t.Setenv("DATABASE_URL", "postgres://timebank:test-password@localhost:5432/timebank")
+	t.Setenv("JWT_SECRET", "")
+	t.Setenv("ADMIN_ENABLE_PERMANENT_DELETE", "false")
+	t.Setenv("ACCOUNT_CLEANUP_EXECUTION_ENABLED", "false")
+	if _, err := LoadAdmin(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestLoad_StrictDestructiveFlags(t *testing.T) {
+	setRequiredPublicEnvironment(t)
+	for _, key := range []string{"ADMIN_ENABLE_PERMANENT_DELETE", "ACCOUNT_CLEANUP_EXECUTION_ENABLED"} {
+		t.Run(key, func(t *testing.T) {
+			t.Setenv(key, "yes")
+			var err error
+			if key == "ADMIN_ENABLE_PERMANENT_DELETE" {
+				_, err = LoadAdmin()
+			} else {
+				_, err = LoadPublic()
+			}
+			if err == nil || !strings.Contains(err.Error(), key+" must be true or false") {
+				t.Fatalf("error = %v", err)
+			}
+		})
 	}
 }
 
 func TestLoad_InvalidDurationFallback(t *testing.T) {
+	setRequiredPublicEnvironment(t)
 	t.Setenv("READ_TIMEOUT", "invalid_duration")
 	t.Setenv("RATE_LIMIT_LOGIN_IP_REQUESTS", "0")
 	t.Setenv("RATE_LIMIT_LOGIN_IP_WINDOW", "-1s")
 	t.Setenv("RATE_LIMIT_LOGIN_COOLDOWN_BASE", "10m")
 	t.Setenv("RATE_LIMIT_LOGIN_COOLDOWN_MAX", "1m")
 
-	cfg := Load()
-
+	cfg, err := LoadPublic()
+	if err != nil {
+		t.Fatal(err)
+	}
 	if cfg.ReadTimeout != 10*time.Second {
 		t.Errorf("expected fallback ReadTimeout 10s for invalid input, got %v", cfg.ReadTimeout)
 	}

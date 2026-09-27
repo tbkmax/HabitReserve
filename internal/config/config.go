@@ -1,6 +1,8 @@
 package config
 
 import (
+	"errors"
+	"fmt"
 	"os"
 	"strconv"
 	"strings"
@@ -11,42 +13,101 @@ import (
 
 // Config holds the application configuration settings.
 type Config struct {
-	Port                       string
-	Host                       string
-	ReadTimeout                time.Duration
-	WriteTimeout               time.Duration
-	IdleTimeout                time.Duration
-	ShutdownTimeout            time.Duration
-	DatabaseURL                string
-	JWTSecret                  string
-	TokenTTL                   time.Duration
-	AdminSessionTTL            time.Duration
-	AdminBootstrapEmail        string
-	AdminBootstrapPassword     string
-	AdminEnablePermanentDelete bool
-	TrustedProxyCIDRs          string
-	RateLimits                 abuse.Config
+	Port                           string
+	Host                           string
+	ReadTimeout                    time.Duration
+	WriteTimeout                   time.Duration
+	IdleTimeout                    time.Duration
+	ShutdownTimeout                time.Duration
+	DatabaseURL                    string
+	JWTSecret                      string
+	TokenTTL                       time.Duration
+	AdminSessionTTL                time.Duration
+	AdminBootstrapEmail            string
+	AdminBootstrapPassword         string
+	AdminEnablePermanentDelete     bool
+	AccountCleanupExecutionEnabled bool
+	TrustedProxyCIDRs              string
+	RateLimits                     abuse.Config
 }
 
-// Load reads configuration from environment variables with sensible defaults.
-func Load() *Config {
-	return &Config{
-		Port:                       getEnv("PORT", "8080"),
-		Host:                       getEnv("HOST", ""),
-		ReadTimeout:                getEnvDuration("READ_TIMEOUT", 10*time.Second),
-		WriteTimeout:               getEnvDuration("WRITE_TIMEOUT", 10*time.Second),
-		IdleTimeout:                getEnvDuration("IDLE_TIMEOUT", 120*time.Second),
-		ShutdownTimeout:            getEnvDuration("SHUTDOWN_TIMEOUT", 10*time.Second),
-		DatabaseURL:                getEnv("DATABASE_URL", "postgres://postgres:postgres@localhost:5432/myapp?sslmode=disable"),
-		JWTSecret:                  getEnv("JWT_SECRET", "development-only-change-me"),
-		TokenTTL:                   getEnvDuration("TOKEN_TTL", 24*time.Hour),
-		AdminSessionTTL:            getEnvDuration("ADMIN_SESSION_TTL", 30*time.Minute),
-		AdminBootstrapEmail:        strings.ToLower(strings.TrimSpace(os.Getenv("ADMIN_BOOTSTRAP_EMAIL"))),
-		AdminBootstrapPassword:     os.Getenv("ADMIN_BOOTSTRAP_PASSWORD"),
-		AdminEnablePermanentDelete: strings.EqualFold(os.Getenv("ADMIN_ENABLE_PERMANENT_DELETE"), "true"),
-		TrustedProxyCIDRs:          strings.TrimSpace(os.Getenv("TRUSTED_PROXY_CIDRS")),
-		RateLimits:                 loadRateLimits(),
+// LoadPublic reads and validates configuration for the public service.
+// Credentials and signing secrets deliberately have no development fallback.
+func LoadPublic() (*Config, error) {
+	cfg := load()
+	cleanupExecution, err := getEnvBool("ACCOUNT_CLEANUP_EXECUTION_ENABLED", false)
+	if err != nil {
+		return nil, err
 	}
+	cfg.AccountCleanupExecutionEnabled = cleanupExecution
+	if err := requireDatabaseURL(cfg); err != nil {
+		return nil, err
+	}
+	if err := validateJWTSecret(cfg.JWTSecret); err != nil {
+		return nil, err
+	}
+	return cfg, nil
+}
+
+// LoadAdmin reads and validates configuration for the private admin service.
+// JWT_SECRET is intentionally not required because admin sessions are stored
+// server-side and do not use the public token signer.
+func LoadAdmin() (*Config, error) {
+	cfg := load()
+	adminDelete, err := getEnvBool("ADMIN_ENABLE_PERMANENT_DELETE", false)
+	if err != nil {
+		return nil, err
+	}
+	cleanupExecution, err := getEnvBool("ACCOUNT_CLEANUP_EXECUTION_ENABLED", false)
+	if err != nil {
+		return nil, err
+	}
+	cfg.AdminEnablePermanentDelete = adminDelete
+	cfg.AccountCleanupExecutionEnabled = cleanupExecution
+	if err := requireDatabaseURL(cfg); err != nil {
+		return nil, err
+	}
+	return cfg, nil
+}
+
+func load() *Config {
+	return &Config{
+		Port:                   getEnv("PORT", "8080"),
+		Host:                   getEnv("HOST", ""),
+		ReadTimeout:            getEnvDuration("READ_TIMEOUT", 10*time.Second),
+		WriteTimeout:           getEnvDuration("WRITE_TIMEOUT", 10*time.Second),
+		IdleTimeout:            getEnvDuration("IDLE_TIMEOUT", 120*time.Second),
+		ShutdownTimeout:        getEnvDuration("SHUTDOWN_TIMEOUT", 10*time.Second),
+		DatabaseURL:            strings.TrimSpace(os.Getenv("DATABASE_URL")),
+		JWTSecret:              strings.TrimSpace(os.Getenv("JWT_SECRET")),
+		TokenTTL:               getEnvDuration("TOKEN_TTL", 24*time.Hour),
+		AdminSessionTTL:        getEnvDuration("ADMIN_SESSION_TTL", 30*time.Minute),
+		AdminBootstrapEmail:    strings.ToLower(strings.TrimSpace(os.Getenv("ADMIN_BOOTSTRAP_EMAIL"))),
+		AdminBootstrapPassword: os.Getenv("ADMIN_BOOTSTRAP_PASSWORD"),
+		TrustedProxyCIDRs:      strings.TrimSpace(os.Getenv("TRUSTED_PROXY_CIDRS")),
+		RateLimits:             loadRateLimits(),
+	}
+}
+
+func requireDatabaseURL(cfg *Config) error {
+	if cfg.DatabaseURL == "" {
+		return errors.New("DATABASE_URL is required")
+	}
+	return nil
+}
+
+func validateJWTSecret(secret string) error {
+	if secret == "" {
+		return errors.New("JWT_SECRET is required")
+	}
+	switch strings.ToLower(secret) {
+	case "development-only-change-me", "replace-with-a-long-random-secret":
+		return errors.New("JWT_SECRET must not use a documented placeholder")
+	}
+	if len(secret) < 32 {
+		return errors.New("JWT_SECRET must be at least 32 characters")
+	}
+	return nil
 }
 
 func loadRateLimits() abuse.Config {
@@ -107,6 +168,18 @@ func getEnvDuration(key string, fallback time.Duration) time.Duration {
 		return fallback
 	}
 	return d
+}
+
+func getEnvBool(key string, fallback bool) (bool, error) {
+	value := strings.TrimSpace(os.Getenv(key))
+	if value == "" {
+		return fallback, nil
+	}
+	parsed, err := strconv.ParseBool(value)
+	if err != nil || (value != "true" && value != "false") {
+		return false, fmt.Errorf("%s must be true or false", key)
+	}
+	return parsed, nil
 }
 
 func getEnvPositiveDuration(key string, fallback time.Duration) time.Duration {

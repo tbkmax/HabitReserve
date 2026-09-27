@@ -33,9 +33,13 @@ metadata untrusted.
 Create a development-only certificate before starting Compose:
 
 ```text
+copy .env.example to the ignored .env file and fill its required blank values
 go run ./scripts/generate_dev_tls.go
-docker compose up --build
+docker compose up --build proxy
 ```
+
+See [`production_configuration.md`](production_configuration.md) for secret
+generation and the one-shot owner bootstrap procedure.
 
 If the development certificate is regenerated while Compose is already
 running, recreate the proxy with
@@ -198,7 +202,7 @@ gofmt -w <changed Go files>
 go test ./...
 go vet ./...
 docker compose config
-docker compose up --build
+docker compose up --build proxy
 ```
 
 Then verify through `https://localhost`, not the internal application port:

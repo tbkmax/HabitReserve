@@ -4,7 +4,10 @@ The public service records authenticated activity in `users.last_seen_at`. A
 background job checks the database once per hour. Its policy is stored in
 `account_auto_delete_policy`; automatic deletion is enabled by default and the
 default threshold is 30 days. An owner can disable it or choose 30–3,650 days
-in the private admin Policies page.
+in the private admin Policies page. This stored product policy is only one of
+two required gates: the public service starts the deletion runner only when
+the deployment setting `ACCOUNT_CLEANUP_EXECUTION_ENABLED=true`. That setting
+defaults to false and must remain false until backup and restore are tested.
 
 Every built-in demo account is protected automatically. Owners can also add
 ordinary accounts to `account_auto_delete_whitelist` with a reason. Whitelisted
@@ -15,7 +18,9 @@ Cleanup runs in one PostgreSQL transaction, re-checks the policy and whitelist,
 deletes only eligible non-demo users, and writes an audit event for each
 deleted account. Re-running the job is safe because deleted rows no longer
 match. The admin preview endpoint reports the current eligible count without
-deleting anything.
+deleting anything. The Policies page separately reports whether deployment
+configuration permits execution, so an enabled product policy cannot hide a
+deployment lock.
 
 The registration page explains the 30-day default. If an administrator raises
 the threshold above two months, it uses a generic message instead of showing

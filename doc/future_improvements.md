@@ -52,9 +52,10 @@ claiming the container path is verified.
 - A private path to the admin service, such as an SSH tunnel or VPN. Never
   publish port 8081 or PostgreSQL directly to the internet.
 
-At minimum, set a unique long random `JWT_SECRET`, a strong one-time admin
-bootstrap password, a production database URL with TLS where supported, and
-production-safe host/port values. Do not use the defaults in `.env.example`.
+At minimum, set a unique long random `JWT_SECRET`, use the one-shot admin
+bootstrap command, configure a production database URL with TLS where
+supported, and choose production-safe host/port values. The application now
+rejects missing critical values and documented secret placeholders.
 
 ## Priority roadmap
 
@@ -71,9 +72,9 @@ production-safe host/port values. Do not use the defaults in `.env.example`.
    public entry point, and application code validates the direct peer before
    trusting client IP, scheme, or host forwarding metadata. Real-domain
    acceptance remains TODO 21.
-4. Remove insecure production fallbacks or fail closed when required values
-   are missing: database credentials, JWT secret, admin bootstrap settings,
-   and destructive-operation flags.
+4. **Completed 2026-09-26:** database and JWT fallbacks were removed, owner
+   bootstrap became a one-shot audited command, and admin deletion plus
+   automatic cleanup use strict fail-closed deployment interlocks.
 5. Verify Docker images and Compose with a clean host, pin important image
    versions, run a vulnerability scan, and add a non-root/read-only runtime
    posture where compatible.
@@ -142,9 +143,9 @@ production-safe host/port values. Do not use the defaults in `.env.example`.
 - The Docker topology is thoughtfully started, but it is not operationally
   complete until backups, restore, TLS/reverse proxy, secret handling, and
   CI/build verification are demonstrated.
-- Public authentication now has password/token tests and application-level
-  rate limiting; CSRF policy, production secret enforcement, and recovery are
-  still gaps.
+- Public authentication now has password/token tests, application-level rate
+  limiting, CSRF enforcement, and fail-closed production secret validation;
+  verified recovery procedures remain a deployment gap.
 - The test suite is stronger than a typical demo, especially around handlers,
   timers, SSE, admin authorization, and direct messages. PostgreSQL integration
   and browser end-to-end coverage are the largest testing gaps.
@@ -165,7 +166,7 @@ certification.
 | Area | Grade | Reason |
 | --- | ---: | --- |
 | Go backend design | 8.0/10 | Clear package boundaries, transactions, migrations, graceful shutdown, and useful domain behavior. |
-| Authentication/security | 6.5/10 | Good token/session/admin and rate-limit foundations, but public CSRF policy, recovery, and production secret enforcement remain. |
+| Authentication/security | 7.0/10 | Good token/session/admin, CSRF, rate-limit, and fail-closed configuration foundations; recovery and real-host verification remain. |
 | Database and correctness | 7.5/10 | Strong timer invariants and migration structure; needs PostgreSQL integration/concurrency testing and operational backup proof. |
 | Cloud/deployment readiness | 5.5/10 | Docker topology is promising, but no verified CI, TLS/reverse proxy, backup/restore, observability, or cloud deployment evidence yet. |
 | Testing | 7.5/10 | Broad unit/handler coverage and desktop/JavaScript tests; browser, integration, and security automation are missing. |

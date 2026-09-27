@@ -62,7 +62,6 @@ func (m *memoryStore) AccountCleanupPreview(context.Context) (accountcleanup.Rep
 	return accountcleanup.Report{Enabled: m.policy.Enabled, InactivityDays: m.policy.InactivityDays}, nil
 }
 
-func (m *memoryStore) BootstrapAdmin(context.Context, string, string) error { return nil }
 func (m *memoryStore) AdministratorByEmail(_ context.Context, email string) (Administrator, error) {
 	if email != m.administrator.Email {
 		return Administrator{}, ErrNotFound
@@ -146,7 +145,7 @@ func newMemoryHandler(t *testing.T, role string, deletionEnabled bool) (*Handler
 		preview:       DeletionPreview{User: UserSummary{ID: 2, Username: "Person", Email: "person@example.test"}, SessionCount: 3, Permanent: true},
 	}
 	store.session = Session{Administrator: store.administrator, CSRFToken: "csrf-token", ExpiresAt: time.Now().Add(time.Hour)}
-	return NewHandler(store, 30*time.Minute, deletionEnabled), store
+	return NewHandler(store, 30*time.Minute, deletionEnabled, false), store
 }
 
 func TestAdminServingBoundary(t *testing.T) {
@@ -247,6 +246,26 @@ func TestDeletionIsPermissionAndDeploymentGated(t *testing.T) {
 		if response.Code != test.want || store.deleted {
 			t.Fatalf("role=%s enabled=%v: status=%d deleted=%v", test.role, test.enabled, response.Code, store.deleted)
 		}
+	}
+}
+
+func TestCleanupPolicyReportsDeploymentInterlock(t *testing.T) {
+	handler, store := newMemoryHandler(t, "owner", false)
+	store.policy = accountcleanup.Policy{Enabled: true, InactivityDays: 30}
+	handler.cleanupExecutionEnabled = true
+	request := httptest.NewRequest(http.MethodGet, "/api/account-cleanup/policy", nil)
+	request.AddCookie(&http.Cookie{Name: adminCookieName, Value: "session"})
+	response := httptest.NewRecorder()
+	handler.Mux().ServeHTTP(response, request)
+	if response.Code != http.StatusOK {
+		t.Fatalf("policy status=%d body=%s", response.Code, response.Body.String())
+	}
+	var body map[string]any
+	if err := json.Unmarshal(response.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	if body["enabled"] != true || body["execution_enabled"] != true {
+		t.Fatalf("policy response did not expose both gates: %#v", body)
 	}
 }
 

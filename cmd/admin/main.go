@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"log/slog"
+	"net/mail"
 	"os"
 	"os/signal"
 	"syscall"
@@ -20,10 +21,17 @@ import (
 )
 
 func main() {
-	cfg := config.Load()
-	requestResolver, err := requestinfo.New(cfg.TrustedProxyCIDRs)
+	cfg, err := config.LoadAdmin()
 	if err != nil {
-		slog.Error("Trusted proxy configuration is invalid", "error", err)
+		slog.Error("Admin service configuration is invalid", "error", err)
+		os.Exit(1)
+	}
+	command := "serve"
+	if len(os.Args) > 1 {
+		command = os.Args[1]
+	}
+	if command != "serve" && command != "bootstrap-owner" && command != "reset-password" {
+		slog.Error("Unknown admin command", "command", command)
 		os.Exit(1)
 	}
 	pool, err := database.Connect(context.Background(), cfg.DatabaseURL)
@@ -38,34 +46,41 @@ func main() {
 	}
 
 	store := admin.NewDatabaseStore(pool)
-	if len(os.Args) > 1 && os.Args[1] == "reset-password" {
+	switch command {
+	case "bootstrap-owner":
+		bootstrapAdministrator(cfg, store, pool)
+		return
+	case "reset-password":
 		resetAdministratorPassword(cfg, store, pool)
 		return
 	}
 	if cfg.AdminBootstrapEmail != "" || cfg.AdminBootstrapPassword != "" {
-		if cfg.AdminBootstrapEmail == "" || len(cfg.AdminBootstrapPassword) < 12 {
-			pool.Close()
-			slog.Error("ADMIN_BOOTSTRAP_EMAIL and an ADMIN_BOOTSTRAP_PASSWORD of at least 12 characters must be set together")
-			os.Exit(1)
-		}
-		hash, err := auth.HashPassword(cfg.AdminBootstrapPassword)
-		if err != nil {
-			pool.Close()
-			slog.Error("Could not hash bootstrap administrator password", "error", err)
-			os.Exit(1)
-		}
-		if err := store.BootstrapAdmin(context.Background(), cfg.AdminBootstrapEmail, hash); err != nil {
-			pool.Close()
-			slog.Error("Could not bootstrap administrator", "error", err)
-			os.Exit(1)
-		}
-		slog.Info("Administrator bootstrap checked", "email", cfg.AdminBootstrapEmail)
+		pool.Close()
+		slog.Error("Bootstrap credentials are accepted only by the explicit bootstrap-owner or reset-password command")
+		os.Exit(1)
+	}
+	hasAdministrators, err := store.HasAdministrators(context.Background())
+	if err != nil {
+		pool.Close()
+		slog.Error("Could not verify administrator bootstrap state", "error", err)
+		os.Exit(1)
+	}
+	if !hasAdministrators {
+		pool.Close()
+		slog.Error("No administrator exists; run the bootstrap-owner command before starting the admin service")
+		os.Exit(1)
+	}
+	requestResolver, err := requestinfo.New(cfg.TrustedProxyCIDRs)
+	if err != nil {
+		pool.Close()
+		slog.Error("Trusted proxy configuration is invalid", "error", err)
+		os.Exit(1)
 	}
 	if cfg.AdminEnablePermanentDelete {
 		slog.Warn("Permanent admin account deletion is enabled")
 	}
 
-	handler := admin.NewHandler(store, cfg.AdminSessionTTL, cfg.AdminEnablePermanentDelete)
+	handler := admin.NewHandler(store, cfg.AdminSessionTTL, cfg.AdminEnablePermanentDelete, cfg.AccountCleanupExecutionEnabled)
 	srv := server.New(cfg, middleware.Chain(handler.Mux(), requestResolver.Middleware, middleware.Logger, middleware.Recover))
 	srv.Start()
 
@@ -80,10 +95,37 @@ func main() {
 	pool.Close()
 }
 
+func bootstrapAdministrator(cfg *config.Config, store *admin.DatabaseStore, pool interface{ Close() }) {
+	defer pool.Close()
+	if err := validateAdministratorCredentials(cfg); err != nil {
+		slog.Error(err.Error())
+		os.Exit(1)
+	}
+	passwordHash, err := auth.HashPassword(cfg.AdminBootstrapPassword)
+	if err != nil {
+		slog.Error("Could not hash bootstrap administrator password", "error", err)
+		os.Exit(1)
+	}
+	requestID, err := newRequestID()
+	if err != nil {
+		slog.Error("Could not create administrator-bootstrap request ID", "error", err)
+		os.Exit(1)
+	}
+	if err := store.BootstrapAdmin(context.Background(), cfg.AdminBootstrapEmail, passwordHash, requestID); err != nil {
+		if errors.Is(err, admin.ErrAlreadyBootstrapped) {
+			slog.Error("Administrator bootstrap has already been completed; use reset-password for recovery")
+		} else {
+			slog.Error("Could not bootstrap administrator", "error", err)
+		}
+		os.Exit(1)
+	}
+	slog.Info("Owner administrator created", "email", cfg.AdminBootstrapEmail, "request_id", requestID)
+}
+
 func resetAdministratorPassword(cfg *config.Config, store *admin.DatabaseStore, pool interface{ Close() }) {
 	defer pool.Close()
-	if cfg.AdminBootstrapEmail == "" || len(cfg.AdminBootstrapPassword) < 12 {
-		slog.Error("Set ADMIN_BOOTSTRAP_EMAIL and a new ADMIN_BOOTSTRAP_PASSWORD of at least 12 characters before resetting")
+	if err := validateAdministratorCredentials(cfg); err != nil {
+		slog.Error(err.Error())
 		os.Exit(1)
 	}
 	passwordHash, err := auth.HashPassword(cfg.AdminBootstrapPassword)
@@ -91,12 +133,11 @@ func resetAdministratorPassword(cfg *config.Config, store *admin.DatabaseStore, 
 		slog.Error("Could not hash administrator password", "error", err)
 		os.Exit(1)
 	}
-	rawID := make([]byte, 12)
-	if _, err := rand.Read(rawID); err != nil {
+	requestID, err := newRequestID()
+	if err != nil {
 		slog.Error("Could not create password-reset request ID", "error", err)
 		os.Exit(1)
 	}
-	requestID := hex.EncodeToString(rawID)
 	if err := store.ResetAdministratorPassword(context.Background(), cfg.AdminBootstrapEmail, passwordHash, requestID); err != nil {
 		if errors.Is(err, admin.ErrNotFound) {
 			slog.Error("Administrator was not found", "email", cfg.AdminBootstrapEmail)
@@ -106,4 +147,26 @@ func resetAdministratorPassword(cfg *config.Config, store *admin.DatabaseStore, 
 		os.Exit(1)
 	}
 	slog.Info("Administrator password reset and existing sessions revoked", "email", cfg.AdminBootstrapEmail, "request_id", requestID)
+}
+
+func validateAdministratorCredentials(cfg *config.Config) error {
+	if cfg.AdminBootstrapEmail == "" || len(cfg.AdminBootstrapPassword) < 16 {
+		return errors.New("ADMIN_BOOTSTRAP_EMAIL and an ADMIN_BOOTSTRAP_PASSWORD of at least 16 characters must be set together")
+	}
+	address, err := mail.ParseAddress(cfg.AdminBootstrapEmail)
+	if err != nil || address.Address != cfg.AdminBootstrapEmail {
+		return errors.New("ADMIN_BOOTSTRAP_EMAIL must be a valid email address")
+	}
+	if cfg.AdminBootstrapPassword == "replaceWithAtLeast12Characters" || cfg.AdminBootstrapPassword == "development-admin-change-me" {
+		return errors.New("ADMIN_BOOTSTRAP_PASSWORD must not use a documented placeholder")
+	}
+	return nil
+}
+
+func newRequestID() (string, error) {
+	rawID := make([]byte, 12)
+	if _, err := rand.Read(rawID); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(rawID), nil
 }

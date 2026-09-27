@@ -288,7 +288,10 @@ Usually keep:
 - `DATABASE_URL` when PostgreSQL is used.
 
 Remove TimeBank or authentication settings that the new project does not use.
-Add tests for every new setting and its fallback value.
+Add tests for every new setting and its fallback value. Credentials and
+signing secrets should be required instead of receiving a development
+fallback; use service-specific validation so one binary does not require an
+unrelated service's secret.
 
 Important: the Go application reads operating-system environment variables. It
 does not load `.env` itself. Docker Compose reads `.env` for substitution. When

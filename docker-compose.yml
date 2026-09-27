@@ -36,8 +36,9 @@ services:
       - PORT=8080
       - HOST=0.0.0.0
       - TRUSTED_PROXY_CIDRS=172.30.0.2/32
-      - DATABASE_URL=postgres://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@db:5432/${POSTGRES_DB:-myapp}?sslmode=disable
-      - JWT_SECRET=${JWT_SECRET:-development-only-change-me}
+      - DATABASE_URL=postgres://${POSTGRES_USER:?Set POSTGRES_USER}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:?Set POSTGRES_DB}?sslmode=disable
+      - JWT_SECRET=${JWT_SECRET:?Set JWT_SECRET to at least 32 random characters}
+      - ACCOUNT_CLEANUP_EXECUTION_ENABLED=${ACCOUNT_CLEANUP_EXECUTION_ENABLED:-false}
       - TOKEN_TTL=${TOKEN_TTL:-24h}
       - RATE_LIMIT_MAX_ENTRIES=${RATE_LIMIT_MAX_ENTRIES:-50000}
       - RATE_LIMIT_REGISTRATION_REQUESTS=${RATE_LIMIT_REGISTRATION_REQUESTS:-5}
@@ -111,11 +112,10 @@ services:
     environment:
       - PORT=8081
       - HOST=0.0.0.0
-      - DATABASE_URL=postgres://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@db:5432/${POSTGRES_DB:-myapp}?sslmode=disable
+      - DATABASE_URL=postgres://${POSTGRES_USER:?Set POSTGRES_USER}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:?Set POSTGRES_DB}?sslmode=disable
       - ADMIN_SESSION_TTL=${ADMIN_SESSION_TTL:-30m}
-      - ADMIN_BOOTSTRAP_EMAIL=${ADMIN_BOOTSTRAP_EMAIL:-owner@example.test}
-      - ADMIN_BOOTSTRAP_PASSWORD=${ADMIN_BOOTSTRAP_PASSWORD:-development-admin-change-me}
       - ADMIN_ENABLE_PERMANENT_DELETE=${ADMIN_ENABLE_PERMANENT_DELETE:-false}
+      - ACCOUNT_CLEANUP_EXECUTION_ENABLED=${ACCOUNT_CLEANUP_EXECUTION_ENABLED:-false}
     depends_on:
       app:
         condition: service_healthy
@@ -132,13 +132,13 @@ services:
     image: postgres:16-alpine
     restart: unless-stopped
     environment:
-      POSTGRES_USER: ${POSTGRES_USER:-postgres}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
-      POSTGRES_DB: ${POSTGRES_DB:-myapp}
+      POSTGRES_USER: ${POSTGRES_USER:?Set POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB:?Set POSTGRES_DB}
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres}"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:?Set POSTGRES_USER}"]
       interval: 5s
       timeout: 5s
       retries: 5
