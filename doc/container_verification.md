@@ -114,6 +114,13 @@ under ignored `artifacts/container-scan/`. The release gate fails for:
 - a supported package with a fixable `HIGH` or `CRITICAL` vulnerability; or
 - an end-of-life base operating system.
 
+Trivy's vulnerability database and temporary downloads use the ignored,
+disk-backed `artifacts/trivy-cache/` directory by default. This avoids putting
+the database in the scanner container's small in-memory `/tmp` filesystem and
+also lets later scans reuse the download. Set `TRIVY_CACHE_DIR` to use a
+different host directory; the cache can be removed safely when no scan is
+running.
+
 An unfixed finding is not hidden: it remains in the complete report and must
 be evaluated for reachability and deployment impact. A temporary exception
 must record the CVE, image digest, reason, compensating control, owner, review

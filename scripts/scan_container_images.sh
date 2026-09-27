@@ -71,8 +71,8 @@ compose+=(--profile tools)
 
 mkdir -p "$output_dir"
 output_dir="$(cd "$output_dir" && pwd)"
-scan_cache_dir="${TRIVY_CACHE_DIR:-${TMPDIR:-/tmp}/time-bank-trivy-cache}"
-mkdir -p "$scan_cache_dir"
+scan_cache_dir="${TRIVY_CACHE_DIR:-$repo_root/artifacts/trivy-cache}"
+mkdir -p "$scan_cache_dir/tmp"
 scan_cache_dir="$(cd "$scan_cache_dir" && pwd)"
 
 if ((prepare_images)); then
@@ -109,6 +109,7 @@ for image_ref in "${image_refs[@]}"; do
         --cap-drop ALL \
         --security-opt no-new-privileges:true \
         --tmpfs /tmp:rw,noexec,nosuid,nodev,size=64m \
+        --env TMPDIR=/cache/tmp \
         --volume "$scan_cache_dir:/cache" \
         --volume "$output_dir:/work" \
         "$trivy_image" image \
@@ -125,6 +126,7 @@ for image_ref in "${image_refs[@]}"; do
         --cap-drop ALL \
         --security-opt no-new-privileges:true \
         --tmpfs /tmp:rw,noexec,nosuid,nodev,size=64m \
+        --env TMPDIR=/cache/tmp \
         --volume "$scan_cache_dir:/cache" \
         --volume "$output_dir:/work:ro" \
         "$trivy_image" image \
