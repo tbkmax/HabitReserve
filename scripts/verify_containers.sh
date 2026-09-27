@@ -95,6 +95,12 @@ compose=(docker compose --env-file "$env_file" --project-name "$project_name" --
 cleanup() {
     local status=$?
     set +e
+    if ((status != 0)); then
+        echo "Compose state at failure:"
+        "${compose[@]}" ps --all
+        echo "Compose logs at failure:"
+        "${compose[@]}" logs --no-color
+    fi
     if [[ "$project_name" == timebank-verify-* ]]; then
         "${compose[@]}" down --volumes --remove-orphans >/dev/null 2>&1
     fi
