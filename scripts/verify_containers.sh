@@ -47,6 +47,25 @@ random_hex() {
     od -An -N "$byte_count" -tx1 /dev/urandom | tr -d ' \n'
 }
 
+select_public_network() {
+    local third_octet candidate probe_name
+    probe_name="${project_name}-subnet-probe"
+    for ((third_octet = 250; third_octet >= 200; third_octet--)); do
+        candidate="10.253.${third_octet}.0/24"
+        if docker network create --driver bridge --subnet "$candidate" "$probe_name" >/dev/null 2>&1; then
+            docker network rm "$probe_name" >/dev/null
+            public_network_subnet="$candidate"
+            public_proxy_ip="10.253.${third_octet}.2"
+            public_app_ip="10.253.${third_octet}.3"
+            return 0
+        fi
+    done
+    echo "could not reserve a non-overlapping Docker subnet for verification" >&2
+    return 1
+}
+
+select_public_network
+
 postgres_user=timebank_verify
 postgres_db=timebank_verify
 postgres_password="$(random_hex 24)"
@@ -57,6 +76,9 @@ image_tag="verify-${timestamp,,}"
 
 cat >"$env_file" <<EOF
 PUBLIC_HOST=localhost
+PUBLIC_NETWORK_SUBNET=$public_network_subnet
+PUBLIC_PROXY_IP=$public_proxy_ip
+PUBLIC_APP_IP=$public_app_ip
 TLS_CERTS_DIR="$tls_dir"
 TIME_BANK_IMAGE_TAG=$image_tag
 POSTGRES_USER=$postgres_user
@@ -148,6 +170,7 @@ assert_hardened() {
 }
 
 echo "Clean-host container verification started at $timestamp"
+echo "Isolated public network: $public_network_subnet (proxy $public_proxy_ip, app $public_app_ip)"
 docker version
 docker compose version
 

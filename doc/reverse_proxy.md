@@ -25,9 +25,11 @@ are explicit so Docker cannot dynamically assign the proxy's trusted `.2`
 address to the application while the proxy is waiting for its health check.
 
 If `172.30.0.0/24` conflicts with an existing Docker or host network, change
-the Compose subnet, the proxy's static address, and
-`TRUSTED_PROXY_CIDRS` together. A mismatch intentionally makes forwarded
-metadata untrusted.
+`PUBLIC_NETWORK_SUBNET`, `PUBLIC_PROXY_IP`, and `PUBLIC_APP_IP` together.
+Compose derives `TRUSTED_PROXY_CIDRS` from `PUBLIC_PROXY_IP`; a mismatch
+intentionally makes forwarded metadata untrusted. The clean-host verification
+script probes for an unused temporary subnet automatically, so it can run
+beside the normal Compose project without reusing `172.30.0.0/24`.
 
 Nginx runs as UID/GID 101 with a read-only root filesystem. Its generated
 configuration and request temporary files use bounded `tmpfs` mounts. A

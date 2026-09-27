@@ -6,6 +6,12 @@ verification creates an isolated Compose project, fresh PostgreSQL and TLS
 volumes, temporary credentials, and development-only certificates. It never
 uses or deletes the normal project volumes.
 
+Before startup, the script asks Docker to probe an unused subnet from its
+verification-only candidate range, removes the probe network, and supplies the
+selected subnet plus matching proxy/application addresses to Compose. This
+allows verification to run while the normal `172.30.0.0/24` project network
+still exists.
+
 ## Runtime posture
 
 Every long-running container has a read-only root filesystem, drops all Linux
