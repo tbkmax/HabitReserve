@@ -157,8 +157,8 @@ class TimerOverlay(QWidget):
         self.state = TimeBankState()
         self.drag_offset: QPoint | None = None
         self.click_through = False
-        self.setWindowTitle("Time Bank Timer")
-        self.setWindowIcon(QIcon(str(asset_path("time-bank-tracker.svg"))))
+        self.setWindowTitle("HabitReserve Timer")
+        self.setWindowIcon(QIcon(str(asset_path("habitreserve.svg"))))
         self.setWindowFlags(Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowStaysOnTopHint | Qt.WindowType.Tool)
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         self.setObjectName("overlayRoot")

@@ -1,4 +1,4 @@
-# Time Bank Tracker (Windows)
+# HabitReserve (Windows)
 
 The tracker is a small Windows client in `desktop/`. It intentionally contains
 only browser-based sign-in, the work/play/stop controls, an always-on-top timer,
@@ -15,7 +15,7 @@ first release makes the server/API contract and tests easier to change safely.
 
 ## Sign-in and synchronization
 
-The app opens the normal Time Bank login in the default browser. After login,
+The app opens the normal HabitReserve login in the default browser. After login,
 the server sends a short-lived, single-use authorization code to a loopback
 address on the user's computer. The exchange uses PKCE. The app stores only its
 rotating refresh token in Windows Credential Manager through `keyring`; it does
@@ -46,7 +46,7 @@ Install Python 3.12 or newer, then from `desktop/` run:
 
 ```powershell
 python -m pip install -e ".[dev]"
-time-bank-tracker
+habitreserve
 ```
 
 The development client defaults to the Compose reverse proxy at
@@ -56,11 +56,16 @@ generated `deploy/nginx/certs/dev-ca.crt` to Python's normal TLS trust context
 without disabling certificate verification. The browser used for PKCE login
 must also trust that development CA.
 
-A deployment can set `TIME_BANK_SERVER_URL` to its authoritative public HTTPS
+A deployment can set `HABITRESERVE_SERVER_URL` to its authoritative public HTTPS
 origin. Production domains use the normal system/Python trust store and must
-have a publicly trusted certificate. `TIME_BANK_TLS_CA_FILE` is an explicit
+have a publicly trusted certificate. `HABITRESERVE_TLS_CA_FILE` is an explicit
 development or private-PKI override; it must never point at an unreviewed
 certificate supplied by another user or server.
+
+For upgrade compatibility, the client still accepts the former
+`TIME_BANK_SERVER_URL` and `TIME_BANK_TLS_CA_FILE` names when the corresponding
+HabitReserve variable is not set. New installations and operator instructions
+should use the HabitReserve names.
 
 Build the single-file Windows executable with:
 
@@ -74,7 +79,7 @@ From the repository root, the equivalent Make target is:
 make desktop-build
 ```
 
-The portable result is `desktop/dist/TimeBankTracker.exe`. When Inno Setup 6 is
+The portable result is `desktop/dist/HabitReserve.exe`. When Inno Setup 6 is
 installed, the same script also creates a versioned installer under
 `desktop/installer/` with per-user install/uninstall support and an optional
 desktop shortcut. Build it on Windows; this is currently a Windows-only
@@ -90,7 +95,7 @@ only run the server deployment.
 The production executable must use the application's real public HTTPS origin,
 such as `https://time.example.com`. An ordinary development build defaults to
 `https://localhost`; the release target requires and embeds the selected
-production origin. `TIME_BANK_SERVER_URL` remains a development and operator
+production origin. `HABITRESERVE_SERVER_URL` remains a development and operator
 override, so ordinary users do not need to set an environment variable.
 
 Production releases rely on the public certificate served by the reverse proxy
@@ -221,10 +226,10 @@ available, use the deliberately named unsigned target:
 make desktop-release-unsigned SERVER_URL=https://time.example.com VERSION=1.0.0
 ```
 
-Unsigned artifacts must not be published. `TIME_BANK_SERVER_URL` can still
+Unsigned artifacts must not be published. `HABITRESERVE_SERVER_URL` can still
 override the embedded origin for an operator's diagnostic run, but ordinary
 users do not need to set it. A production build neither includes nor uses
-`TIME_BANK_TLS_CA_FILE`.
+`HABITRESERVE_TLS_CA_FILE`.
 
 ## On-top timer
 
@@ -243,7 +248,7 @@ Hovering without Ctrl makes the overlay click-through at the configured
 opacity. Hold Ctrl at any time while the pointer is over it to click its
 controls or drag it. The timer has no background or mode label; its color shows
 the current or most recently stopped activity. It can display either the
-current activity duration or the live total Time Bank balance. Its controls
+current activity duration or the live total HabitReserve balance. Its controls
 can be hidden, and its hour, minute, and second fields can be shown separately
 (at least one remains visible). The On-top Timer tab also provides sliders for
 the outline, timer, and icon sizes plus a button that restores the tab's

@@ -4,10 +4,10 @@ This repository contains two parts:
 
 1. Reusable server infrastructure: configuration, HTTP timeouts, graceful
    shutdown, logging, panic recovery, PostgreSQL connection, and migrations.
-2. The TimeBank application: its pages, users, profiles, timers, API handlers,
+2. The HabitReserve application: its pages, users, profiles, timers, API handlers,
    database tables, and live event stream.
 
-For an unrelated project, keep the infrastructure and replace the TimeBank
+For an unrelated project, keep the infrastructure and replace the HabitReserve
 application. Follow the steps below in order.
 
 ## Step 1: Choose what to keep
@@ -28,7 +28,7 @@ Use this for an unrelated API or website. Keep:
 - `Dockerfile`, `docker-compose.yml`, `.env.example`, and `Makefile` after
   updating them.
 
-Delete the TimeBank and account implementation listed in Step 3.
+Delete the HabitReserve and account implementation listed in Step 3.
 
 ### Option B: Keep login and profiles
 
@@ -46,14 +46,14 @@ Use this if the new project needs email/password accounts. Keep:
   settings;
 - migrations `000001`, `000002`, and `000003` if their schema fits the new app.
 
-Time Bank HTTP behavior is isolated in `timebank_api.go`, and its PostgreSQL
+HabitReserve HTTP behavior is isolated in `timebank_api.go`, and its PostgreSQL
 behavior is isolated in `user_timebank_store.go`. Registration still imports an
-optional local Time Bank state, so remove that request field and the related
-transaction steps when keeping accounts without Time Bank. See Step 4.
+optional local HabitReserve state, so remove that request field and the related
+transaction steps when keeping accounts without HabitReserve. See Step 4.
 
-### Option C: Keep the complete TimeBank application
+### Option C: Keep the complete HabitReserve application
 
-Use this only when the new project is another version of TimeBank. Rename the
+Use this only when the new project is another version of HabitReserve. Rename the
 module and product, then add features without deleting the application files.
 
 ## Step 2: Copy and rename the project
@@ -98,7 +98,7 @@ go test ./...
 
 Do this before feature work so import errors are easy to identify.
 
-## Step 3: Remove TimeBank-specific files
+## Step 3: Remove HabitReserve-specific files
 
 For Option A, delete:
 
@@ -125,7 +125,7 @@ internal/database/migrations/000001_create_users.up.sql
 internal/database/migrations/000002_create_user_settings.up.sql
 internal/database/migrations/000003_add_profile_banner.up.sql
 internal/database/migrations/000004_create_time_bank_states.up.sql
-doc/time_bank_sync.md
+doc/habitreserve_sync.md
 doc/users_data_table.md
 doc/timebank_design.txt
 TODO.md
@@ -134,19 +134,19 @@ TODO.md
 `doc/timebank_design.txt` is product-specific and can be removed separately.
 
 
-For Option B, delete only the TimeBank files and migration `000004`. In the
+For Option B, delete only the HabitReserve files and migration `000004`. In the
 remaining files, remove:
 
 - `TimeBankState` and `TimeBankInitial` from `internal/user/user.go`;
 - the `TimeBankStore` capability and its embedding in the aggregate
   `user.Store`;
-- `user_timebank_store.go` and the Time Bank initialization steps from
+- `user_timebank_store.go` and the HabitReserve initialization steps from
   `user_registration_store.go`;
-- `timebank_api.go`, `timebank_events.go`, and the Time Bank hub fields and
+- `timebank_api.go`, `timebank_events.go`, and the HabitReserve hub fields and
   shutdown calls from `AuthHandler`;
 - `time_bank` registration input and its validation;
 - `/api/time-bank` and `/api/time-bank/events` from the route table;
-- TimeBank shutdown calls from `cmd/server/main.go`.
+- the `TimeBank`-named shutdown calls from `cmd/server/main.go`.
 
 Only delete migrations when creating a new database for the new project. Never
 remove or edit an already-applied migration in a deployed application; add a
@@ -155,7 +155,7 @@ new migration instead.
 ## Step 4: Replace the routes
 
 `internal/handler/routes.go` is the central route table. For a minimal server,
-replace its TimeBank routes with something like:
+replace its HabitReserve routes with something like:
 
 ```go
 package handler
@@ -185,7 +185,7 @@ JSON error responses. Browser and static routes may live outside `/api/`.
 
 ## Step 5: Simplify application startup and shutdown
 
-The current `cmd/server/main.go` creates the TimeBank user store, authentication
+The current `cmd/server/main.go` creates the HabitReserve user store, authentication
 handler, live stream, and timer shutdown behavior. Remove those pieces for
 Option A.
 
@@ -287,7 +287,7 @@ Usually keep:
 - `SHUTDOWN_TIMEOUT`;
 - `DATABASE_URL` when PostgreSQL is used.
 
-Remove TimeBank or authentication settings that the new project does not use.
+Remove HabitReserve or authentication settings that the new project does not use.
 Add tests for every new setting and its fallback value. Credentials and
 signing secrets should be required instead of receiving a development
 fallback; use service-specific validation so one binary does not require an
@@ -344,7 +344,7 @@ Delete tests for removed features. Keep and adapt tests for:
 - database behavior, preferably with an integration test database.
 
 Replace the project name, endpoint table, environment settings, and startup
-instructions in `README.md`. Remove old TimeBank documents that no longer match
+instructions in `README.md`. Remove old HabitReserve documents that no longer match
 the new application.
 
 Run before committing:
@@ -382,7 +382,7 @@ and test the following for the new application:
 ## Final checklist
 
 - [ ] New module path and imports are correct.
-- [ ] TimeBank files and routes not needed by the new project are removed.
+- [ ] HabitReserve files and routes not needed by the new project are removed.
 - [ ] `main.go` creates only the new project's dependencies.
 - [ ] New routes, models, stores, and migrations are present.
 - [ ] Old migrations were removed only before the new database was created.

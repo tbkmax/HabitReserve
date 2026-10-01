@@ -1,7 +1,7 @@
 
 #### 6.1
 - [x] check this is done fully or not: let home page and charts page be usable even if without register and login just work as guest (stored only in the browser's local storage)
-- [x] check this is done fully or not: build a profile page which shows: username, created at, do how many time bank session, play time total, work time total, time total (in day, week, month), and also show charts here
+- [x] check this is done fully or not: build a profile page which shows: username, created at, do how many HabitReserve session, play time total, work time total, time total (in day, week, month), and also show charts here
 
 #### 6.2
 - [x] add the friends page which can show real time progress of friends, and by click friends can shows their profile
@@ -53,7 +53,7 @@
 
 #### 6.11 Add a production system-announcement channel
 - [x] Replace the fake Announcement friend/DM with a dedicated Updates page in the primary navigation
-- [x] Keep announcements separate from users, profiles, friendships, presence, Time Bank, and direct-message conversations
+- [x] Keep announcements separate from users, profiles, friendships, presence, HabitReserve, and direct-message conversations
 - [x] Make the user-facing feed read-only; publishing and lifecycle actions remain in the separately authenticated admin service
 - [x] Store announcements and per-user read receipts durably in PostgreSQL so later registrations can see earlier published notices
 - [x] Support draft, scheduled/published, expired, and cancelled lifecycle behavior; omit expiry for notices that must remain in the archive, such as end-of-service information
@@ -74,7 +74,7 @@
 
 
 #### 9.2 On top Timer
-- [x] for the time bank program, it will contains a feature that can turn on or off, default will turn on
+- [x] for the HabitReserve program, it will contains a feature that can turn on or off, default will turn on
 - [x] that this will create a always on top timer that shows activity time, and has 3 button under that timer
 - [x] one button shows icons of start working, and another is start palying
 - [x] and middle should have a stop buttons
@@ -98,13 +98,13 @@
 - [x] App should be useable only after login
 
 #### 9.Fix.2 UI change
-- [x] make the window of the program without that top bar, the windows size should not changeable, and minimize and close app button just do it like discord which don't use Windows' system's one, and no need to show the icon and "Time Bank Tracker" on top. and make the color same as the background color of app itself
-- [x]  design Home page better, create some space, reference what in Home page of Time bank web one in web folder, button's UI design and color should also similar to that (but as 9 mention is not aim to replicate web's one, so keep the design compress but not over simplify)
+- [x] make the window of the program without that top bar, the windows size should not changeable, and minimize and close app button just do it like discord which don't use Windows' system's one, and no need to show the icon and "HabitReserve" on top. and make the color same as the background color of app itself
+- [x]  design Home page better, create some space, reference what in Home page of HabitReserve web one in web folder, button's UI design and color should also similar to that (but as 9 mention is not aim to replicate web's one, so keep the design compress but not over simplify)
 - [x]  add setting to let on-top timer be able to switch between the current one (activity time) or total time
 
 #### 9.Fix.3 minor fix
 - [x] remove Server URL in settings (This should be set based on deploy, do it like what production level do. Still make it possible to do local development, but don't let client can change it)
-- [x] for the login feature in Time Bank Tracker should not automatically login to the accounts that user login in browser, still ask user to login to the one they want to (the auto login, that every time login in automatically will remain same, the place to change in how user login in browser), also the process should like how Valorant's riot client's broswer login, which broswer should pop up a windwos said it is done and redirect back to program
+- [x] for the login feature in HabitReserve should not automatically login to the accounts that user login in browser, still ask user to login to the one they want to (the auto login, that every time login in automatically will remain same, the place to change in how user login in browser), also the process should like how Valorant's riot client's broswer login, which broswer should pop up a windwos said it is done and redirect back to program
 - [x] in Home page should display user's name
 - [x] there is still the time lag between when user press stop and the timer really stop (although that time itself will back to correct time)
 
@@ -119,7 +119,7 @@
 #### 9.4 Icon
 - [x] review both desktop app and web app's UI and the where icon should be put, should be consider in production level
 - [x] List out all the size of icon need, and in production place where should I put the ico file at, and is that only one or need different resolution?
-- [x] this is for Time Bank Tracker program but also for browser to user, for windows also consider about the resolution issues that windows change size will make the icon blurs' one
+- [x] this is for HabitReserve program but also for browser to user, for windows also consider about the resolution issues that windows change size will make the icon blurs' one
 - [x] is there any workflow and tools usually use in this case also mention it
 - [x] write this requirements into icon.md into doc
 - [x] check the icon files is place correctly

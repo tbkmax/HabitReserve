@@ -425,7 +425,7 @@ restore_drill() {
         "${active_compose[@]}" exec -T db-restore-drill psql -X -U "$restore_user" -d "$restore_db" \
             <"$repo_root/scripts/validate_restored_database.sql" >"$report/database-validation-after-settlement.txt"
         [[ "$("${active_compose[@]}" exec -T db-restore-drill psql -X -U "$restore_user" -d "$restore_db" -Atqc "SELECT count(*) FROM time_bank_states WHERE mode IN ('working','playing')")" == 0 ]] \
-            || die "restore-drill Time Bank settlement left running timers"
+            || die "restore-drill HabitReserve settlement left running timers"
     fi
 
     echo "Starting isolated public service against the restored database..."

@@ -34,7 +34,7 @@ POSTGRES_USER=recovery_test
 POSTGRES_PASSWORD=$(random_hex 24)
 POSTGRES_DB=recovery_test
 JWT_SECRET=$(random_hex 32)
-TIME_BANK_IMAGE_TAG=recovery-test-${timestamp,,}
+HABITRESERVE_IMAGE_TAG=recovery-test-${timestamp,,}
 ADMIN_ENABLE_PERMANENT_DELETE=false
 ACCOUNT_CLEANUP_EXECUTION_ENABLED=false
 RESTORE_DRILL_TMPFS_SIZE=512m
@@ -198,7 +198,7 @@ bash ./scripts/database_recovery.sh prune --backup-dir "$backup_dir" | grep -q '
 
 echo "Checking that missing Compose credentials fail closed..."
 missing_env="$temporary_dir/missing.env"
-printf 'TIME_BANK_IMAGE_TAG=recovery-missing-credentials\n' >"$missing_env"
+printf 'HABITRESERVE_IMAGE_TAG=recovery-missing-credentials\n' >"$missing_env"
 if bash ./scripts/database_recovery.sh backup --backup-dir "$temporary_dir/missing-backup" \
     --env-file "$missing_env" --project-name "${project_name}-missing" >/dev/null 2>&1; then
     echo "backup unexpectedly accepted missing database credentials" >&2

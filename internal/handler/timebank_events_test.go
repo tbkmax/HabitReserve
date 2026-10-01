@@ -20,6 +20,6 @@ func TestTimeBankEventHubPublishesOnlyToMatchingUser(t *testing.T) {
 			t.Fatalf("unexpected state: %+v", state)
 		}
 	case <-time.After(time.Second):
-		t.Fatal("timed out waiting for time bank update")
+		t.Fatal("timed out waiting for HabitReserve update")
 	}
 }

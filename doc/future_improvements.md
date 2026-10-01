@@ -185,7 +185,7 @@ with dashboards and a restore drill would reasonably move the project toward
 
 Present it as:
 
-> A Go/PostgreSQL Time Bank platform with server-authoritative timers, SSE
+> A Go/PostgreSQL HabitReserve platform with server-authoritative timers, SSE
 > live updates, separate private admin control plane, Docker deployment
 > topology, and a Windows Qt companion client.
 

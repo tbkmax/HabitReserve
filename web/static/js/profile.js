@@ -23,7 +23,7 @@
     }
 
     function render(profile, stats, ranking, isOwner, relationship) {
-        document.title = `${profile.display_name} · Time Bank`;
+        document.title = `${profile.display_name} · HabitReserve`;
         document.documentElement.style.setProperty('--profile-accent', profile.accent_color);
         document.getElementById('profileCover').dataset.banner = profile.banner_preset;
         document.getElementById('profileName').textContent = profile.display_name;

@@ -16,7 +16,7 @@ Browser -> Logger -> Panic recovery -> Route handler -> PostgreSQL
 - `internal/server` configures the HTTP server and its timeouts.
 - `internal/handler` contains routes and feature-grouped HTTP behavior. The
   shared `AuthHandler` composition type stays in `auth.go`; session,
-  registration, profile, presence, and Time Bank endpoints live in focused
+  registration, profile, presence, and HabitReserve endpoints live in focused
   files beside it.
 - `internal/middleware` logs requests and handles unexpected panics.
 - `internal/auth` hashes passwords and creates login tokens.
@@ -29,9 +29,9 @@ Browser -> Logger -> Panic recovery -> Route handler -> PostgreSQL
 The Go package, rather than an individual file, is the architectural boundary.
 Splitting handlers and stores by feature does not create separate databases or
 change dependency construction: `cmd/server` still creates one `UserStore` and
-one `AuthHandler`. Registration, Time Bank settlement, account deletion, and
+one `AuthHandler`. Registration, HabitReserve settlement, account deletion, and
 other multi-table operations must continue to commit as a single transaction.
-`internal/user` exposes narrow account, presence, ranking, Time Bank, friend,
+`internal/user` exposes narrow account, presence, ranking, HabitReserve, friend,
 message, announcement, and desktop-session store interfaces; its aggregate
 `Store` embeds them for application composition. `AuthHandler` keeps each
 feature dependency under the corresponding narrow interface.
@@ -95,7 +95,7 @@ See [`csrf.md`](csrf.md) for the complete route, cookie, and client policy.
 
 ## Database
 
-PostgreSQL stores users, settings, and one TimeBank state per user. Migrations
+PostgreSQL stores users, settings, and one HabitReserve state per user. Migrations
 run automatically when the server starts. If the database connection or a
 migration fails, the server does not start.
 
@@ -113,7 +113,7 @@ the visual second-by-second display from the authoritative server state.
 This event hub works for one server instance. Multiple server replicas will
 later require a shared event system such as PostgreSQL `LISTEN/NOTIFY` or Redis.
 
-More detail is available in [`time_bank_sync.md`](time_bank_sync.md).
+More detail is available in [`habitreserve_sync.md`](habitreserve_sync.md).
 
 ## Shutdown behavior
 

@@ -298,7 +298,7 @@
         if (!('Notification' in window)) return;
         if (Notification.permission === 'granted') {
             try {
-                new Notification('Time Bank', {
+                new Notification('HabitReserve', {
                     body: 'You have entered Time Debt! ⏰ You are now borrowing future time.',
                     icon: 'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><circle cx="50" cy="50" r="45" fill="%23f43f5e"/><text x="50" y="62" text-anchor="middle" font-size="40" fill="%230a0a0a">⏰</text></svg>',
                     tag: 'timebank-alarm',
@@ -454,11 +454,11 @@
     function updatePageTitle() {
         const timeStr = formatTime(timeBank);
         if (mode === 'working') {
-            document.title = `↑ ${timeStr} · Working · Time Bank`;
+            document.title = `↑ ${timeStr} · Working · HabitReserve`;
         } else if (mode === 'playing') {
-            document.title = `↓ ${timeStr} · Playing · Time Bank`;
+            document.title = `↓ ${timeStr} · Playing · HabitReserve`;
         } else {
-            document.title = `${timeStr} · Time Bank`;
+            document.title = `${timeStr} · HabitReserve`;
         }
     }
 
@@ -784,7 +784,7 @@
 
     init();
 
-    console.log('%c🕐 Time Bank Ready %c· %cWork to earn, play to spend %c· %c[W]ork [P]lay [S]top [Space]Toggle',
+    console.log('%c🕐 HabitReserve Ready %c· %cWork to earn, play to spend %c· %c[W]ork [P]lay [S]top [Space]Toggle',
         'color: #a0c3ec; font-weight: 400;',
         'color: #7d8187;',
         'color: #dadbdf;',

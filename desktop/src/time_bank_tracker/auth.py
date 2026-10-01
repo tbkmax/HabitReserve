@@ -12,7 +12,8 @@ import keyring
 
 from .api import TimeBankAPI, TokenPair
 
-SERVICE_NAME = "Time Bank Tracker"
+SERVICE_NAME = "HabitReserve"
+LEGACY_SERVICE_NAME = "Time Bank Tracker"
 REFRESH_ACCOUNT = "desktop-refresh-token"
 
 
@@ -36,9 +37,9 @@ class BrowserLogin:
                     self.send_header("Content-Type", "text/html; charset=utf-8")
                     self.end_headers()
                     self.wfile.write(
-                        b"<!doctype html><title>Time Bank Tracker</title>"
-                        b"<h1>Time Bank Tracker is connected.</h1>"
-                        b"<p>Return to the Time Bank Tracker app. You can close this window.</p>"
+                        b"<!doctype html><title>HabitReserve</title>"
+                        b"<h1>HabitReserve is connected.</h1>"
+                        b"<p>Return to the HabitReserve app. You can close this window.</p>"
                         b"<script>window.setTimeout(() => window.close(), 800);</script>"
                     )
                     completed.set()
@@ -72,15 +73,29 @@ def open_registration(api: TimeBankAPI) -> None:
 
 
 def saved_refresh_token() -> str:
-    return keyring.get_password(SERVICE_NAME, REFRESH_ACCOUNT) or ""
+    token = keyring.get_password(SERVICE_NAME, REFRESH_ACCOUNT) or ""
+    if token:
+        return token
+
+    legacy_token = keyring.get_password(LEGACY_SERVICE_NAME, REFRESH_ACCOUNT) or ""
+    if legacy_token:
+        keyring.set_password(SERVICE_NAME, REFRESH_ACCOUNT, legacy_token)
+        _delete_refresh_token(LEGACY_SERVICE_NAME)
+    return legacy_token
 
 
 def save_refresh_token(token: str) -> None:
     keyring.set_password(SERVICE_NAME, REFRESH_ACCOUNT, token)
+    _delete_refresh_token(LEGACY_SERVICE_NAME)
 
 
 def clear_refresh_token() -> None:
+    _delete_refresh_token(SERVICE_NAME)
+    _delete_refresh_token(LEGACY_SERVICE_NAME)
+
+
+def _delete_refresh_token(service_name: str) -> None:
     try:
-        keyring.delete_password(SERVICE_NAME, REFRESH_ACCOUNT)
+        keyring.delete_password(service_name, REFRESH_ACCOUNT)
     except keyring.errors.PasswordDeleteError:
         pass

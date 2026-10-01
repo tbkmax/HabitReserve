@@ -75,7 +75,7 @@ func main() {
 		shutdownOK = false
 	}
 	if err := users.StopAllTimeBanks(shutdownCtx); err != nil {
-		slog.Error("Could not stop running time banks", "error", err)
+		slog.Error("Could not stop running HabitReserve timers", "error", err)
 		shutdownOK = false
 	}
 	pool.Close()

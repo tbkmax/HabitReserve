@@ -71,15 +71,15 @@ direct HTTP development path is useful. Direct execution should leave
 `TRUSTED_PROXY_CIDRS` empty.
 
 The Windows tracker defaults to `https://localhost`. When it runs from this
-source checkout—or as `desktop/dist/TimeBankTracker.exe` built inside the
+source checkout—or as `desktop/dist/HabitReserve.exe` built inside the
 checkout—it automatically adds `deploy/nginx/certs/dev-ca.crt` to its verified
-TLS context. `TIME_BANK_TLS_CA_FILE` can provide an explicit path after the
+TLS context. `HABITRESERVE_TLS_CA_FILE` can provide an explicit path after the
 executable is moved or installed elsewhere. For example, from the repository
 root in PowerShell:
 
 ```powershell
-$env:TIME_BANK_SERVER_URL = "https://localhost"
-$env:TIME_BANK_TLS_CA_FILE = (Resolve-Path "deploy/nginx/certs/dev-ca.crt")
+$env:HABITRESERVE_SERVER_URL = "https://localhost"
+$env:HABITRESERVE_TLS_CA_FILE = (Resolve-Path "deploy/nginx/certs/dev-ca.crt")
 ```
 
 The browser used for PKCE login must also trust that local CA or have the local
@@ -96,7 +96,7 @@ VM's Nginx container.
 Copy only the public `deploy/nginx/certs/dev-ca.crt` from the VM to Windows over
 the trusted SSH connection. Never copy `tls.key`. Either replace the Windows
 checkout's development CA with that public VM CA before building/running the
-client, or save it elsewhere and set `TIME_BANK_TLS_CA_FILE` to its Windows
+client, or save it elsewhere and set `HABITRESERVE_TLS_CA_FILE` to its Windows
 path before starting the client. The browser and desktop client must both use
 that same VM CA.
 
@@ -112,7 +112,7 @@ CA into the current Windows user's Trusted Root store for Edge/Chrome. The
 trust action is deliberately separate because it changes the user's trust
 store. Run `make desktop-dev-ca-untrust` when retiring the environment. The
 script never transfers the server certificate private key. See
-`doc/time_bank_tracker.md` for prerequisites and the production build target.
+`doc/habitreserve_desktop.md` for prerequisites and the production build target.
 The complete build, certificate-rotation, cleanup, and production CD procedure
 is in [the desktop build and release runbook](desktop_build_and_release.md).
 

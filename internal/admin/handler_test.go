@@ -154,7 +154,7 @@ func TestAdminServingBoundary(t *testing.T) {
 
 	login := httptest.NewRecorder()
 	mux.ServeHTTP(login, httptest.NewRequest(http.MethodGet, "/login", nil))
-	if login.Code != http.StatusOK || !bytes.Contains(login.Body.Bytes(), []byte("Private operations surface")) {
+	if login.Code != http.StatusOK || !bytes.Contains(login.Body.Bytes(), []byte("Private operations surface")) || !bytes.Contains(login.Body.Bytes(), []byte("HabitReserve")) {
 		t.Fatalf("login page status/body = %d/%q", login.Code, login.Body.String())
 	}
 
@@ -168,6 +168,11 @@ func TestAdminServingBoundary(t *testing.T) {
 	mux.ServeHTTP(allowed, httptest.NewRequest(http.MethodGet, "/admin-static/css/admin.css", nil))
 	if allowed.Code != http.StatusOK {
 		t.Fatalf("allowed asset = %d", allowed.Code)
+	}
+	icon := httptest.NewRecorder()
+	mux.ServeHTTP(icon, httptest.NewRequest(http.MethodGet, "/admin-static/icons/habitreserve.svg", nil))
+	if icon.Code != http.StatusOK {
+		t.Fatalf("HabitReserve icon = %d", icon.Code)
 	}
 	blocked := httptest.NewRecorder()
 	mux.ServeHTTP(blocked, httptest.NewRequest(http.MethodGet, "/admin-static/pages/dashboard.html", nil))

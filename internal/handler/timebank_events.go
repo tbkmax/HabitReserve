@@ -89,7 +89,7 @@ func (h *AuthHandler) TimeBankEvents(w http.ResponseWriter, r *http.Request) {
 	defer unsubscribe()
 	state, err := h.timeBanks.TimeBank(r.Context(), userID)
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, "could not load time bank")
+		writeError(w, http.StatusInternalServerError, "could not load HabitReserve")
 		return
 	}
 

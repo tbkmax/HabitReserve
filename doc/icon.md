@@ -1,6 +1,6 @@
-# Time Bank icon assets
+# HabitReserve icon assets
 
-Time Bank uses one source mark: a clock split into work blue and play orange,
+HabitReserve uses one source mark: a clock split into work blue and play orange,
 on the near-black surface defined by `doc/DESIGN.txt`. The source SVGs are
 kept with the service that serves them so the public and private admin
 boundaries remain independent.
@@ -9,11 +9,11 @@ boundaries remain independent.
 
 | Consumer | File | Purpose |
 | --- | --- | --- |
-| Public web | `web/static/icons/time-bank.svg` | Favicon and scalable browser icon |
-| Public web | `web/static/icons/time-bank-192.png`, `time-bank-512.png` | Apple touch icon and installable web-app manifest |
-| Admin web | `web/admin/static/icons/time-bank.svg` | Admin favicon through `/admin-static/` |
-| Windows desktop | `desktop/assets/icons/time-bank-tracker.svg` | Qt window, overlay, and tray icon at runtime |
-| Windows desktop | `desktop/assets/icons/time-bank-tracker.ico` | PyInstaller executable and Windows shortcut metadata |
+| Public web | `web/static/icons/habitreserve.svg` | Favicon and scalable browser icon |
+| Public web | `web/static/icons/habitreserve-192.png`, `habitreserve-512.png` | Apple touch icon and installable web-app manifest |
+| Admin web | `web/admin/static/icons/habitreserve.svg` | Admin favicon through `/admin-static/` |
+| Windows desktop | `desktop/assets/icons/habitreserve.svg` | Qt window, overlay, and tray icon at runtime |
+| Windows desktop | `desktop/assets/icons/habitreserve.ico` | PyInstaller executable and Windows shortcut metadata |
 
 The public server injects the favicon, Apple touch icon, and manifest links
 into every public page. The private admin server injects its own favicon and
@@ -44,13 +44,13 @@ desktop\.venv\Scripts\python.exe desktop\scripts\generate_icons.py
 The generator writes the two public PNGs and the multi-image Windows ICO.
 Review the resulting files, run the desktop tests, and build the PyInstaller
 executable before releasing. The desktop build then consumes the ICO through
-`TimeBankTracker.spec`; runtime Qt windows and the system-tray entry consume
+`HabitReserve.spec`; runtime Qt windows and the system-tray entry consume
 the SVG through the bundled assets directory.
 
 ## Placement checklist
 
 - Public pages show the icon in browser tabs and expose the web manifest.
-- Admin pages use `/admin-static/icons/time-bank.svg`, not `/static/`.
+- Admin pages use `/admin-static/icons/habitreserve.svg`, not `/static/`.
 - The desktop main window, always-on-top timer, and tray menu use the same
   mark instead of a generic system icon.
 - The Windows executable and installer shortcut use the multi-resolution ICO.

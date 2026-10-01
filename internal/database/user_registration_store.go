@@ -41,13 +41,13 @@ func (s *UserStore) Create(ctx context.Context, email, username, passwordHash st
 		VALUES ($1, $2, $3, NULLIF($4, ''), $5,
 			CASE WHEN $4 = '' THEN NULL ELSE NOW() - make_interval(secs => $6) END)`, value.ID, initial.BalanceSeconds,
 		initial.Mode, initial.ActivityMode, initial.ActivityElapsedSeconds, float64(initial.ActivityElapsedSeconds)); err != nil {
-		return user.User{}, fmt.Errorf("create time bank state: %w", err)
+		return user.User{}, fmt.Errorf("create HabitReserve state: %w", err)
 	}
 	for _, session := range initial.Sessions {
 		if _, err := tx.Exec(ctx, `INSERT INTO time_bank_sessions
 			(user_id, mode, started_at, ended_at, duration_seconds) VALUES ($1, $2, $3, $4, $5)`,
 			value.ID, session.Mode, session.StartedAt, session.EndedAt, session.DurationSeconds); err != nil {
-			return user.User{}, fmt.Errorf("import time bank session: %w", err)
+			return user.User{}, fmt.Errorf("import HabitReserve session: %w", err)
 		}
 	}
 	if _, err := tx.Exec(ctx, `INSERT INTO leaderboard_stats (user_id, work_seconds, play_seconds)

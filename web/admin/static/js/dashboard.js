@@ -14,7 +14,7 @@
 
   document.querySelectorAll('[data-page]').forEach(item => item.hidden = item.dataset.page !== view);
   document.querySelectorAll('[data-view]').forEach(item => { if (item.dataset.view === view) { item.classList.add('active'); item.setAttribute('aria-current', 'page'); } });
-  document.title = `Time Bank — ${view[0].toUpperCase() + view.slice(1)}`;
+  document.title = `HabitReserve — ${view[0].toUpperCase() + view.slice(1)}`;
 
   const jsonFetch = async (url, options = {}) => {
     const headers = {...(options.headers || {})};
@@ -104,7 +104,7 @@
       const preview = await jsonFetch(`/api/users/${user.id}/deletion-preview`);
       document.getElementById('deleteDescription').textContent = 'This action removes the account and connected product data. It cannot be undone from this dashboard.';
       grid.replaceChildren();
-      [['Time Bank sessions', preview.session_count], ['Friendships', preview.friendship_count], ['Direct messages', preview.message_count]].forEach(([label, value]) => { const item = document.createElement('div'); const count = document.createElement('strong'); count.textContent = value; const text = document.createElement('span'); text.textContent = label; item.append(count, text); grid.append(item); });
+      [['HabitReserve sessions', preview.session_count], ['Friendships', preview.friendship_count], ['Direct messages', preview.message_count]].forEach(([label, value]) => { const item = document.createElement('div'); const count = document.createElement('strong'); count.textContent = value; const text = document.createElement('span'); text.textContent = label; item.append(count, text); grid.append(item); });
       grid.hidden = false;
       policy.textContent = preview.deletion_enabled ? 'Permanent deletion is enabled by deployment policy.' : 'Permanent deletion is locked by deployment policy. Set ADMIN_ENABLE_PERMANENT_DELETE=true only after backup and restore verification.';
       policy.className = `policy-block${preview.deletion_enabled ? ' enabled' : ''}`; policy.hidden = false;

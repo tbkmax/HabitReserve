@@ -139,7 +139,7 @@ class MainWindow(QMainWindow):
     def __init__(self, owner: "TimeBankApplication"):
         super().__init__()
         self.owner = owner
-        self.setWindowTitle("Time Bank Tracker")
+        self.setWindowTitle("HabitReserve")
         self.setWindowIcon(self.owner.application.windowIcon())
         self.setWindowFlag(Qt.WindowType.FramelessWindowHint)
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
@@ -173,13 +173,13 @@ class MainWindow(QMainWindow):
         card_layout = QVBoxLayout(card)
         card_layout.setContentsMargins(40, 32, 40, 32)
         card_layout.setSpacing(12)
-        eyebrow = QLabel("TIME BANK / DESKTOP")
+        eyebrow = QLabel("HABITRESERVE / DESKTOP")
         eyebrow.setObjectName("eyebrow")
         eyebrow.setAlignment(Qt.AlignmentFlag.AlignCenter)
         title = QLabel("Sign in to continue")
         title.setObjectName("loginTitle")
         title.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        description = QLabel("Connect your Time Bank account before using the timer, shortcuts, or settings.")
+        description = QLabel("Connect your HabitReserve account before using the timer, shortcuts, or settings.")
         description.setObjectName("bodyMuted")
         description.setWordWrap(True)
         description.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -230,7 +230,7 @@ class MainWindow(QMainWindow):
         layout = QVBoxLayout(page)
         layout.setContentsMargins(38, 24, 38, 30)
         layout.setSpacing(14)
-        eyebrow = QLabel("TIME BANK / LIVE")
+        eyebrow = QLabel("HABITRESERVE / LIVE")
         eyebrow.setObjectName("eyebrow")
         eyebrow.setAlignment(Qt.AlignmentFlag.AlignCenter)
         card = QWidget()
@@ -263,7 +263,7 @@ class MainWindow(QMainWindow):
             button.setObjectName(f"{action}Button")
             button.clicked.connect(lambda _checked=False, value=action: self.owner.request_action(value))
             controls.addWidget(button)
-        self.status = QLabel("Loading your Time Bank…")
+        self.status = QLabel("Loading your HabitReserve…")
         self.status.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.status.setObjectName("bodyMuted")
         card_layout.addWidget(eyebrow)
@@ -318,7 +318,7 @@ class MainWindow(QMainWindow):
         opacity.valueChanged.connect(lambda value: self.owner.settings.setValue("overlay/hover_opacity", value / 100))
         timer_display = QComboBox()
         timer_display.addItem("Current activity time", "activity")
-        timer_display.addItem("Total Time Bank balance", "balance")
+        timer_display.addItem("Total HabitReserve balance", "balance")
         selected_display = str(self.owner.settings.value(
             "overlay/time_display", OVERLAY_DEFAULTS["time_display"]
         ))
@@ -531,7 +531,7 @@ class MainWindow(QMainWindow):
         self.activity.setText(format_duration(state.live_activity()))
         color = "#a0c3ec" if activity_mode == "working" else "#ffc285" if activity_mode == "playing" else "#ffffff"
         self.activity.setStyleSheet(f"color: {color};")
-        self.status.setText("Synced with Time Bank")
+        self.status.setText("Synced with HabitReserve")
 
     def closeEvent(self, event: QCloseEvent) -> None:
         event.ignore()
@@ -784,7 +784,7 @@ class TimeBankApplication:
     def _create_tray(self) -> None:
         self.tray = QSystemTrayIcon(self.application.windowIcon())
         self.tray_menu = QMenu()
-        show = QAction("Open Time Bank Tracker", self.tray_menu)
+        show = QAction("Open HabitReserve", self.tray_menu)
         show.triggered.connect(self.window.show)
         quit_action = QAction("Quit", self.tray_menu)
         quit_action.triggered.connect(self.application.quit)

@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-labelledby="title desc">
-  <title id="title">Time Bank</title>
+  <title id="title">HabitReserve</title>
   <desc id="desc">A clock face split between work blue and play orange.</desc>
   <rect width="256" height="256" rx="56" fill="#0a0a0a"/>
   <circle cx="128" cy="128" r="82" fill="#191919" stroke="#dadbdf" stroke-width="8"/>

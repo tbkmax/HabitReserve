@@ -9,7 +9,7 @@ from PySide6.QtGui import QImage, QPainter
 from PySide6.QtSvg import QSvgRenderer
 
 ROOT = Path(__file__).resolve().parents[2]
-SOURCE = ROOT / "desktop" / "assets" / "icons" / "time-bank-tracker.svg"
+SOURCE = ROOT / "desktop" / "assets" / "icons" / "habitreserve.svg"
 WEB_ICONS = ROOT / "web" / "static" / "icons"
 
 
@@ -44,5 +44,5 @@ def write_ico(path: Path, sizes: tuple[int, ...]) -> None:
 if __name__ == "__main__":
     WEB_ICONS.mkdir(parents=True, exist_ok=True)
     for size in (192, 512):
-        render(size).save(str(WEB_ICONS / f"time-bank-{size}.png"), "PNG")
-    write_ico(ROOT / "desktop" / "assets" / "icons" / "time-bank-tracker.ico", (16, 24, 32, 48, 64, 128, 256))
+        render(size).save(str(WEB_ICONS / f"habitreserve-{size}.png"), "PNG")
+    write_ico(ROOT / "desktop" / "assets" / "icons" / "habitreserve.ico", (16, 24, 32, 48, 64, 128, 256))

@@ -28,7 +28,7 @@ server {
     }
 
     location ~ ^/api/(time-bank/events|friend-events|dm-events|ranking/events)$ {
-        include /etc/nginx/timebank-proxy.conf;
+        include /etc/nginx/habitreserve-proxy.conf;
         proxy_pass http://time_bank_public;
         proxy_buffering off;
         proxy_cache off;
@@ -37,7 +37,7 @@ server {
     }
 
     location / {
-        include /etc/nginx/timebank-proxy.conf;
+        include /etc/nginx/habitreserve-proxy.conf;
         proxy_pass http://time_bank_public;
         proxy_cache off;
         proxy_read_timeout 120s;

@@ -20,6 +20,11 @@ func TestRootServesIndex(t *testing.T) {
 	if rr.Code != http.StatusOK {
 		t.Fatalf("got status %d, want %d", rr.Code, http.StatusOK)
 	}
+	for _, fragment := range [][]byte{[]byte("HabitReserve"), []byte(`/static/icons/habitreserve.svg`)} {
+		if !bytes.Contains(rr.Body.Bytes(), fragment) {
+			t.Fatalf("home page is missing HabitReserve brand fragment %q", fragment)
+		}
+	}
 }
 
 func TestHelloRouteWasRemoved(t *testing.T) {
@@ -114,7 +119,7 @@ func TestApplicationPagesShareNavigation(t *testing.T) {
 
 func TestFrontendAssetsAndPrivateSources(t *testing.T) {
 	mux := handler.NewMux()
-	for _, path := range []string{"/static/css/navigation.css", "/static/css/rate-limited.css", "/static/js/home.js"} {
+	for _, path := range []string{"/static/css/navigation.css", "/static/css/rate-limited.css", "/static/js/home.js", "/static/icons/habitreserve.svg"} {
 		req := httptest.NewRequest(http.MethodGet, path, nil)
 		rr := httptest.NewRecorder()
 		mux.ServeHTTP(rr, req)
@@ -124,6 +129,12 @@ func TestFrontendAssetsAndPrivateSources(t *testing.T) {
 		if rr.Header().Get("X-Content-Type-Options") != "nosniff" {
 			t.Fatalf("%s is missing nosniff", path)
 		}
+	}
+	oldIconRequest := httptest.NewRequest(http.MethodGet, "/static/icons/time-bank.svg", nil)
+	oldIconResponse := httptest.NewRecorder()
+	mux.ServeHTTP(oldIconResponse, oldIconRequest)
+	if oldIconResponse.Code != http.StatusNotFound {
+		t.Fatalf("legacy icon returned %d, want 404", oldIconResponse.Code)
 	}
 	accountRequest := httptest.NewRequest(http.MethodGet, "/static/js/account-nav.js", nil)
 	accountResponse := httptest.NewRecorder()

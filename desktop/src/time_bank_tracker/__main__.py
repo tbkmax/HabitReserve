@@ -7,19 +7,32 @@ if __name__ == "__main__" and not __package__:
     if parent_dir not in sys.path:
         sys.path.insert(0, parent_dir)
 
-from PySide6.QtWidgets import QApplication
+from PySide6.QtCore import QSettings
 from PySide6.QtGui import QIcon
+from PySide6.QtWidgets import QApplication
 
 from time_bank_tracker.app import TimeBankApplication
 from time_bank_tracker.assets import asset_path
 
 
+def migrate_legacy_settings() -> None:
+    current = QSettings("HabitReserve", "HabitReserve")
+    if current.allKeys():
+        return
+
+    legacy = QSettings("Time Bank", "Time Bank Tracker")
+    for key in legacy.allKeys():
+        current.setValue(key, legacy.value(key))
+    current.sync()
+
+
 def main() -> int:
     application = QApplication(sys.argv)
-    application.setApplicationName("Time Bank Tracker")
-    application.setOrganizationName("Time Bank")
-    application.setWindowIcon(QIcon(str(asset_path("time-bank-tracker.svg"))))
+    application.setApplicationName("HabitReserve")
+    application.setOrganizationName("HabitReserve")
+    application.setWindowIcon(QIcon(str(asset_path("habitreserve.svg"))))
     application.setQuitOnLastWindowClosed(False)
+    migrate_legacy_settings()
     tracker = TimeBankApplication(application)
     tracker.start()
     return application.exec()

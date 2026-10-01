@@ -18,7 +18,7 @@ func (h *AuthHandler) TimeBank(w http.ResponseWriter, r *http.Request) {
 	if r.Method == http.MethodGet {
 		state, err := h.timeBanks.TimeBank(r.Context(), id)
 		if err != nil {
-			writeError(w, http.StatusInternalServerError, "could not load time bank")
+			writeError(w, http.StatusInternalServerError, "could not load HabitReserve")
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"time_bank": state})
@@ -51,11 +51,11 @@ func (h *AuthHandler) TimeBank(w http.ResponseWriter, r *http.Request) {
 		Name: input.Action, ClientActionAt: input.ClientActionAt, ExpectedVersion: input.ExpectedVersion,
 	})
 	if errors.Is(err, user.ErrTimeBankConflict) {
-		writeError(w, http.StatusConflict, "time bank changed on another client; reload and try again")
+		writeError(w, http.StatusConflict, "HabitReserve changed on another client; reload and try again")
 		return
 	}
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, "could not update time bank")
+		writeError(w, http.StatusInternalServerError, "could not update HabitReserve")
 		return
 	}
 	h.timeBankEvents.publish(id, state)

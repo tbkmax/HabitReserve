@@ -7,7 +7,7 @@ import (
 	"strings"
 )
 
-const adminFrontendVersion = "20260926.1"
+const adminFrontendVersion = "20260930.1"
 
 func adminWebDir() string {
 	for _, root := range []string{"web/admin", filepath.Join("..", "web", "admin"), filepath.Join("..", "..", "web", "admin")} {
@@ -39,13 +39,13 @@ func (h *Handler) servePage(w http.ResponseWriter, name string) {
 		return
 	}
 	content := strings.ReplaceAll(string(page), "ADMIN_FRONTEND_VERSION", adminFrontendVersion)
-	content = strings.Replace(content, "</head>", `<link rel="icon" href="/admin-static/icons/time-bank.svg" type="image/svg+xml"></head>`, 1)
+	content = strings.Replace(content, "</head>", `<link rel="icon" href="/admin-static/icons/habitreserve.svg" type="image/svg+xml"></head>`, 1)
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	_, _ = w.Write([]byte(content))
 }
 
 func adminStaticServer() http.Handler {
-	allowed := map[string]string{"css/admin.css": "css/admin.css", "js/login.js": "js/login.js", "js/dashboard.js": "js/dashboard.js", "icons/time-bank.svg": "icons/time-bank.svg"}
+	allowed := map[string]string{"css/admin.css": "css/admin.css", "js/login.js": "js/login.js", "js/dashboard.js": "js/dashboard.js", "icons/habitreserve.svg": "icons/habitreserve.svg"}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		securityHeaders(w)
 		name := strings.TrimPrefix(r.PathValue("name"), "/")

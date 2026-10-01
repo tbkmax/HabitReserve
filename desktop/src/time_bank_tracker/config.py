@@ -8,7 +8,8 @@ from urllib.parse import urlparse
 
 
 DEFAULT_SERVER_URL = "https://localhost"
-BUILD_CONFIG_NAME = "_time_bank_build.json"
+BUILD_CONFIG_NAME = "_habitreserve_build.json"
+LEGACY_BUILD_CONFIG_NAME = "_time_bank_build.json"
 
 
 def _packaged_server_url() -> str | None:
@@ -17,9 +18,16 @@ def _packaged_server_url() -> str | None:
     if not bundle_root:
         return None
 
-    try:
-        payload = json.loads((Path(bundle_root) / BUILD_CONFIG_NAME).read_text(encoding="utf-8"))
-    except (OSError, ValueError, TypeError):
+    payload = None
+    for name in (BUILD_CONFIG_NAME, LEGACY_BUILD_CONFIG_NAME):
+        try:
+            payload = json.loads((Path(bundle_root) / name).read_text(encoding="utf-8"))
+            break
+        except FileNotFoundError:
+            continue
+        except (OSError, ValueError, TypeError):
+            return None
+    if payload is None:
         return None
 
     configured = payload.get("server_url") if isinstance(payload, dict) else None
@@ -30,7 +38,10 @@ def _packaged_server_url() -> str | None:
 
 def server_url() -> str:
     """Return the deployment-controlled server URL."""
-    configured = os.environ.get("TIME_BANK_SERVER_URL", "").strip()
+    configured = (
+        os.environ.get("HABITRESERVE_SERVER_URL", "").strip()
+        or os.environ.get("TIME_BANK_SERVER_URL", "").strip()
+    )
     return (configured or _packaged_server_url() or DEFAULT_SERVER_URL).rstrip("/")
 
 
@@ -40,7 +51,10 @@ def tls_ca_file(url: str) -> str | None:
     Production HTTPS uses the normal trust store. A source checkout pointed at
     local Compose may automatically add the ignored development CA.
     """
-    configured = os.environ.get("TIME_BANK_TLS_CA_FILE", "").strip()
+    configured = (
+        os.environ.get("HABITRESERVE_TLS_CA_FILE", "").strip()
+        or os.environ.get("TIME_BANK_TLS_CA_FILE", "").strip()
+    )
     if configured:
         return configured
 

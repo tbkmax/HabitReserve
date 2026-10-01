@@ -455,7 +455,7 @@
         ctx.restore();
 
         updateStatus(current);
-        canvas.setAttribute('aria-label', `Time Bank history. Current balance ${formatClock(current.timeBank)}. Status ${statusLabel.textContent}. The purple horizontal line marks today's starting balance.`);
+        canvas.setAttribute('aria-label', `HabitReserve history. Current balance ${formatClock(current.timeBank)}. Status ${statusLabel.textContent}. The purple horizontal line marks today's starting balance.`);
         lastPlot = { points, plot, xScale, yScale, xStart, xEnd };
         updateTooltip();
         updateSelectionChange();

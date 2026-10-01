@@ -2,7 +2,7 @@
 
 ## What this repository contains
 
-This is a Time Bank product with three runnable parts:
+This is a HabitReserve product with three runnable parts:
 
 - `cmd/server`: the public Go HTTP service and vanilla HTML/CSS/JavaScript web app.
 - `cmd/admin`: a separate private Go admin service.
@@ -19,7 +19,7 @@ Treat the code, `go.mod`, `desktop/pyproject.toml`, and `.env.example` as author
 - `internal/handler/routes.go`: public pages, APIs, and SSE routes.
 - `internal/admin/handler.go`: admin routes, sessions, CSRF checks, and permissions.
 - `internal/user/user.go`: public domain types, sentinel errors, and the `Store` interface.
-- `internal/database/user_store.go`: public PostgreSQL store and Time Bank transactions.
+- `internal/database/user_store.go`: public PostgreSQL store and HabitReserve transactions.
 - `internal/admin/store.go`: admin PostgreSQL operations and audit writes.
 - `internal/database/database.go` and `internal/database/migrations/`: connection pool and migrations.
 - `internal/accountcleanup`: hourly account-cleanup runner and shared policy types.
@@ -61,21 +61,21 @@ When `user.Store` changes, update the in-memory store in `internal/handler/auth_
 - Never return password hashes or expose database, token, stack-trace, or other internal details. Do not commit `.env`, credentials, or real tokens.
 - Preserve page security headers. Expand the Content Security Policy only when required and as narrowly as possible.
 
-### PostgreSQL and Time Bank
+### PostgreSQL and HabitReserve
 
 - Add a new numbered `*.up.sql` migration for schema changes. Never edit or remove an applied migration; automatic down migrations are not supported.
 - Put multi-step writes in transactions and preserve `internal/user` sentinel errors so handlers can map statuses correctly.
-- Time Bank actions lock the user's state row and settle elapsed time atomically. The server stores an anchor; it does not write every second or trust client totals.
+- HabitReserve actions lock the user's state row and settle elapsed time atomically. The server stores an anchor; it does not write every second or trust client totals.
 - Completed sessions update balance and leaderboard aggregates together. A running interval is excluded from rankings until settled.
 - Normal public-service shutdown stops the cleanup runner, closes SSE streams, drains HTTP traffic, settles all running timers to idle, then closes PostgreSQL. Preserve that order.
 
 ### Live events and clients
 
-- Time Bank, friend/presence, ranking, and direct-message updates use in-memory SSE hubs. Durable messages, read receipts, announcements, and timer state live in PostgreSQL; typing indicators are ephemeral.
+- HabitReserve, friend/presence, ranking, and direct-message updates use in-memory SSE hubs. Durable messages, read receipts, announcements, and timer state live in PostgreSQL; typing indicators are ephemeral.
 - SSE handlers remove the ordinary write deadline, send keepalives, honor cancellation, unsubscribe, and publish without blocking. Add any new hub to `AuthHandler.CloseEventStreams` and test shutdown.
 - Hubs support one public server process only. Multi-replica delivery requires shared fan-out such as PostgreSQL notifications or Redis.
 - Guest browser timer data is stored in `localStorage`; signed-in data is server-authoritative. Preserve both paths where a page supports both.
-- The Windows client uses browser login with PKCE, stores the rotating refresh token in the OS keyring, and calls the same authoritative Time Bank API/SSE stream. Never collect the user's password in the desktop app.
+- The Windows client uses browser login with PKCE, stores the rotating refresh token in the OS keyring, and calls the same authoritative HabitReserve API/SSE stream. Never collect the user's password in the desktop app.
 
 ## Frontend changes
 

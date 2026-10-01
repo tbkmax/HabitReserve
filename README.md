@@ -1,6 +1,8 @@
-# Go Server Template
+# HabitReserve
 
-A lightweight, production-ready Go HTTP web server template built with the Go standard library 
+A server-authoritative work/play time tracker that helps people build
+better habits by earning leisure time through focused work. The repository also
+remains structured as a reusable, production-oriented Go server template.
 
 ---
 
@@ -33,12 +35,12 @@ go run ./cmd/server
 
 The server will start at **`http://localhost:8080`**.
 
-### Windows Time Bank Tracker
+### Windows HabitReserve
 
 The focused Windows desktop timer lives in `desktop/`. It signs in through the
 browser, controls the same server-authoritative timer as the website, and
 includes the configurable always-on-top overlay. See
-[`doc/time_bank_tracker.md`](doc/time_bank_tracker.md) for behavior and
+[`doc/habitreserve_desktop.md`](doc/habitreserve_desktop.md) for behavior and
 [`doc/desktop_build_and_release.md`](doc/desktop_build_and_release.md) for the
 local build, production CD, and cleanup runbook.
 
@@ -56,6 +58,15 @@ web/
 ```
 
 Application navigation is injected by the Go server from one shared definition. Only `/static/` is publicly exposed; source pages and design documentation are not served directly.
+
+### Compatibility identifiers
+
+HabitReserve keeps the existing `/api/time-bank` contract, `time_bank_*`
+database objects, `timebank_*` cookies, browser storage keys, and timestamped
+`timebank-*` backup-set format. These are stable protocol and persistence
+identifiers, not the visible product name. Keeping them prevents the rename
+from invalidating sessions, local guest data, clients, applied migrations, or
+existing backups.
 
 ### 2. Run Tests
 
@@ -80,8 +91,8 @@ make exe
 
 | Method | Endpoint | Description | Sample Response |
 | :--- | :--- | :--- | :--- |
-| `GET` | `/` | TimeBank static dashboard | `index.html` |
-| `GET` | `/charts` | TimeBank charts view | `charts.html` |
+| `GET` | `/` | HabitReserve dashboard | `index.html` |
+| `GET` | `/charts` | HabitReserve charts view | `charts.html` |
 | `GET` | `/updates` | Durable, read-only product and service notices | `announcements.html` |
 | `GET` | `/health` | Health check endpoint | `OK` (Status 200) |
 
@@ -136,7 +147,7 @@ complete fail-closed configuration and administrator-bootstrap procedure.
 
 ```bash
 # Build the public Docker image
-docker build --target public -t time-bank-public .
+docker build --target public -t habitreserve-public .
 ```
 
 The standalone public image does not terminate TLS. Use the Compose topology

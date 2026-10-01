@@ -46,7 +46,7 @@ func main() {
 	now := time.Now()
 	caTemplate := &x509.Certificate{
 		SerialNumber:          randomSerial(),
-		Subject:               pkix.Name{CommonName: "Time Bank local development CA"},
+		Subject:               pkix.Name{CommonName: "HabitReserve local development CA"},
 		NotBefore:             now.Add(-time.Hour),
 		NotAfter:              now.AddDate(1, 0, 0),
 		KeyUsage:              x509.KeyUsageDigitalSignature | x509.KeyUsageCertSign | x509.KeyUsageCRLSign,

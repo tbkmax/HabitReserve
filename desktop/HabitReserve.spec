@@ -1,15 +1,18 @@
-# Build from the desktop directory with: pyinstaller TimeBankTracker.spec
+# Build from the desktop directory with: pyinstaller HabitReserve.spec
 import os
 
 from PyInstaller.utils.hooks import collect_submodules
 
 hiddenimports = collect_submodules("keyring.backends")
-datas = [("assets/icons/time-bank-tracker.svg", "assets/icons")]
+datas = [("assets/icons/habitreserve.svg", "assets/icons")]
 
-build_config = os.environ.get("TIME_BANK_BUILD_CONFIG", "").strip()
+build_config = (
+    os.environ.get("HABITRESERVE_BUILD_CONFIG", "").strip()
+    or os.environ.get("TIME_BANK_BUILD_CONFIG", "").strip()
+)
 if build_config:
     if not os.path.isfile(build_config):
-        raise SystemExit("TIME_BANK_BUILD_CONFIG does not name a readable file")
+        raise SystemExit("HABITRESERVE_BUILD_CONFIG does not name a readable file")
     datas.append((build_config, "."))
 
 a = Analysis(
@@ -25,9 +28,9 @@ exe = EXE(
     a.binaries,
     a.datas,
     [],
-    name="TimeBankTracker",
+    name="HabitReserve",
     console=False,
     onefile=True,
-    icon="assets/icons/time-bank-tracker.ico",
+    icon="assets/icons/habitreserve.ico",
     target_arch="x86_64",
 )

@@ -1,7 +1,7 @@
 # Anti-cheat and user reports
 
 This is a planned admin and moderation feature. It is intended to help the
-administrator investigate unusual Time Bank activity without treating every
+administrator investigate unusual HabitReserve activity without treating every
 unusual measurement as proof of cheating.
 
 ## What is recorded

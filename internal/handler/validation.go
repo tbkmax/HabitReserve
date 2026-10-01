@@ -41,13 +41,13 @@ func validateUsername(value string) error {
 func validateInitialTimeBank(value user.TimeBankInitial) error {
 	const maximumSeconds = int64(10 * 365 * 24 * 60 * 60)
 	if value.BalanceSeconds < -maximumSeconds || value.BalanceSeconds > maximumSeconds {
-		return errors.New("local time bank balance is outside the supported range")
+		return errors.New("local HabitReserve balance is outside the supported range")
 	}
 	if value.ActivityElapsedSeconds < 0 || value.ActivityElapsedSeconds > maximumSeconds {
 		return errors.New("local activity time is outside the supported range")
 	}
 	if value.Mode != "idle" && value.Mode != "working" && value.Mode != "playing" {
-		return errors.New("local time bank mode is invalid")
+		return errors.New("local HabitReserve mode is invalid")
 	}
 	if value.ActivityMode != "" && value.ActivityMode != "working" && value.ActivityMode != "playing" {
 		return errors.New("local activity mode is invalid")
@@ -56,17 +56,17 @@ func validateInitialTimeBank(value user.TimeBankInitial) error {
 		return errors.New("local activity mode must match a running timer")
 	}
 	if len(value.Sessions) > 2000 {
-		return errors.New("local time bank has too many sessions to import")
+		return errors.New("local HabitReserve has too many sessions to import")
 	}
 	for _, session := range value.Sessions {
 		if session.Mode != "working" && session.Mode != "playing" {
-			return errors.New("local time bank session mode is invalid")
+			return errors.New("local HabitReserve session mode is invalid")
 		}
 		actualDuration := int64(session.EndedAt.Sub(session.StartedAt) / time.Second)
 		if session.DurationSeconds <= 0 || session.DurationSeconds > maximumSeconds || session.StartedAt.IsZero() ||
 			session.StartedAt.Before(time.Now().Add(-10*365*24*time.Hour)) || session.EndedAt.After(time.Now().Add(time.Minute)) ||
 			actualDuration != session.DurationSeconds {
-			return errors.New("local time bank session is invalid")
+			return errors.New("local HabitReserve session is invalid")
 		}
 	}
 	return nil

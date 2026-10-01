@@ -66,9 +66,9 @@ class TimeBankAPI:
             if isinstance(error.reason, ssl.SSLCertVerificationError):
                 trust_source = self.ca_file or "the system trust store"
                 raise APIError(
-                    f"Cannot verify the Time Bank server certificate using {trust_source}"
+                    f"Cannot verify the HabitReserve server certificate using {trust_source}"
                 ) from error
-            raise APIError(f"Cannot reach the Time Bank server at {self.server_url}") from error
+            raise APIError(f"Cannot reach the HabitReserve server at {self.server_url}") from error
 
     def exchange_code(self, code: str, verifier: str, redirect_uri: str) -> TokenPair:
         result = self._request("/api/desktop/token", "POST", {

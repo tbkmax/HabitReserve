@@ -19,7 +19,7 @@ A small deployment does not need a second machine. One VPS can run several
 Docker containers:
 
 ```text
-Internet -> reverse proxy -> public Time Bank app
+Internet -> reverse proxy -> public HabitReserve app
 
 Administrator -> SSH tunnel -> private admin service
 
@@ -51,7 +51,7 @@ the internet.
 
 The dashboard manages application data and policies:
 
-- View aggregate user and completed Time Bank statistics.
+- View aggregate user and completed HabitReserve statistics.
 - Search for a user and inspect their account status.
 - Suspend and restore accounts.
 - Request account deletion with a grace period.

@@ -1,6 +1,6 @@
 # Database backup and recovery
 
-This runbook explains how to protect and recover Time Bank data. The normal
+This runbook explains how to protect and recover HabitReserve data. The normal
 backup job can be automated. Replacing production data is intentionally a
 manual, reviewed operation because choosing an older recovery point can remove
 valid activity created after that point.
@@ -8,7 +8,7 @@ valid activity created after that point.
 ## What is protected
 
 PostgreSQL is currently the durable application-data store. One database holds
-public users and settings, Time Bank state and sessions, rankings, friendships,
+public users and settings, HabitReserve state and sessions, rankings, friendships,
 messages, presence/session records, administrators and audit events,
 announcements, and account-cleanup policy. In-memory SSE subscriptions and
 typing indicators are temporary and are recreated after a restart.
@@ -141,7 +141,7 @@ bash scripts/database_recovery.sh prune \
   --apply
 ```
 
-Pruning recognizes only timestamped Time Bank backup directories directly
+Pruning recognizes only timestamped HabitReserve backup directories directly
 below the configured root. It always preserves the newest checksum-valid set
 and refuses to run when none is valid. Configure provider-side retention as a
 second control; do not rely only on host pruning.
@@ -162,7 +162,7 @@ The drill:
 2. starts the `db-restore-drill` service on an internal-only network;
 3. restores into a fresh PostgreSQL database held in tmpfs;
 4. compares the restored `schema_migrations` with the backup manifest;
-5. checks required tables, validated constraints, per-user rows, Time Bank
+5. checks required tables, validated constraints, per-user rows, HabitReserve
    state, and leaderboard/session totals;
 6. settles any running timers at the manifest cutoff inside the isolated copy;
 7. starts isolated public and, when an administrator exists, admin services;

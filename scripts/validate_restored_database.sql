@@ -59,7 +59,7 @@ BEGIN
     FROM users u LEFT JOIN time_bank_states s ON s.user_id = u.id
     WHERE s.user_id IS NULL;
     IF missing_states <> 0 THEN
-        RAISE EXCEPTION 'restore has % users without Time Bank state', missing_states;
+        RAISE EXCEPTION 'restore has % users without HabitReserve state', missing_states;
     END IF;
 
     SELECT count(*) INTO missing_rankings
@@ -89,7 +89,7 @@ BEGIN
     WHERE (mode IN ('working', 'playing') AND activity_mode IS NULL)
        OR anchor_at > CURRENT_TIMESTAMP + interval '5 minutes';
     IF invalid_running_states <> 0 THEN
-        RAISE EXCEPTION 'restore has % invalid Time Bank states', invalid_running_states;
+        RAISE EXCEPTION 'restore has % invalid HabitReserve states', invalid_running_states;
     END IF;
 
     FOR sequence_item IN

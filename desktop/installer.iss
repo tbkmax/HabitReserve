@@ -1,17 +1,17 @@
-#define AppName "Time Bank Tracker"
+#define AppName "HabitReserve"
 #ifndef AppVersion
 #define AppVersion "0.1.0"
 #endif
 #ifndef OutputBaseFilename
-#define OutputBaseFilename "TimeBankTracker-Setup"
+#define OutputBaseFilename "HabitReserve-Setup"
 #endif
-#define AppExeName "TimeBankTracker.exe"
+#define AppExeName "HabitReserve.exe"
 
 [Setup]
 AppId={{86C3927A-54B9-4ED9-AF41-C06F51DD5997}
 AppName={#AppName}
 AppVersion={#AppVersion}
-DefaultDirName={localappdata}\Programs\TimeBankTracker
+DefaultDirName={localappdata}\Programs\HabitReserve
 DefaultGroupName={#AppName}
 OutputDir=installer
 OutputBaseFilename={#OutputBaseFilename}
@@ -24,6 +24,9 @@ UninstallDisplayIcon={app}\{#AppExeName}
 
 [Files]
 Source: "dist\{#AppExeName}"; DestDir: "{app}"; Flags: ignoreversion
+
+[InstallDelete]
+Type: files; Name: "{app}\TimeBankTracker.exe"
 
 [Icons]
 Name: "{group}\{#AppName}"; Filename: "{app}\{#AppExeName}"

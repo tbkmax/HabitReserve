@@ -69,10 +69,10 @@
 
 ##### 8.5 Admin dashboard frontend
 - [x] Add the initial admin frontend, navigation, authentication screen, and narrowly scoped API only after establishing the separate service, role checks, sessions, CSRF protection, and audit records
-- [x] Keep the dashboard frontend with the private admin service and out of the public Time Bank route table, sidebar, account menu, and static-file server; opening the public site must not reveal or provide a link to it
+- [x] Keep the dashboard frontend with the private admin service and out of the public HabitReserve route table, sidebar, account menu, and static-file server; opening the public site must not reveal or provide a link to it
 - [x] Keep the admin frontend in this repository, but separate it from the public frontend with this layout: existing public files remain in `web/pages/` and `web/static/`; admin HTML goes in `web/admin/pages/`; admin CSS and JavaScript go in `web/admin/static/css/` and `web/admin/static/js/`
 - [x] Continue using vanilla HTML, CSS, and JavaScript with no frontend build step; a separate frontend repository is not needed unless the dashboard later has an independent team, release cycle, or technology stack
-- [x] Add `cmd/admin/main.go` as the private admin service entry point with its own handler/router and static-file allowlist; keep `cmd/server/main.go` as the public Time Bank service and never register admin pages, APIs, or static paths in its route table
+- [x] Add `cmd/admin/main.go` as the private admin service entry point with its own handler/router and static-file allowlist; keep `cmd/server/main.go` as the public HabitReserve service and never register admin pages, APIs, or static paths in its route table
 - [x] Serve admin browser assets through a distinct path such as `/admin-static/`, not the public `/static/` path, and keep the admin login/session JavaScript separate from `web/static/js/account-nav.js`
 - [x] Add serving-boundary tests proving that the public service returns not found for `/admin`, every admin page, `/admin-static/`, and files below `web/admin/`, while the private admin service serves only explicitly allowed admin files
 - [x] Build separate public and admin runtime images/targets from the same repository for production: the public image should copy only public web assets, and the admin image should contain the admin binary/assets; run both containers on the same host/private Docker network without exposing the admin container publicly
@@ -83,7 +83,7 @@
 - [x] the design should follow what in DESIGN.txt
 
 ###### 8.5.1 Sign-in and shared browser behavior
-- [x] Add a separate password-based admin sign-in flow that works locally; do not reuse an ordinary Time Bank user session as an admin session and do not store admin tokens in `localStorage`
+- [x] Add a separate password-based admin sign-in flow that works locally; do not reuse an ordinary HabitReserve user session as an admin session and do not store admin tokens in `localStorage`
 - [x] Use secure HTTP-only admin cookies, same-origin requests, and the server-provided CSRF mechanism for every state-changing request
 - [ ] Handle loading, empty, success, validation, forbidden, expired-session, network-error, and retry states consistently; redirect to admin sign-in on an expired session without losing an unsaved form without warning
 - [ ] Add an accessible confirmation dialog component that traps focus, closes safely with Escape, restores focus to its trigger, and clearly identifies the exact target and effect
@@ -95,7 +95,7 @@
 - [ ] Make every summary useful without a chart first; add small accessible charts only where they clarify a trend and always provide the same values as text
 
 ###### 8.5.3 Users and account actions
-- [ ] Add a paginated user table with server-side search, status filters, and columns for username, email, created time, last activity, account status, and completed Time Bank totals
+- [ ] Add a paginated user table with server-side search, status filters, and columns for username, email, created time, last activity, account status, and completed HabitReserve totals
 - [ ] Add a user detail page or side panel showing account state, relevant profile/settings, activity summary, deletion/whitelist state, and recent admin actions without exposing password hashes, tokens, or unnecessary private-message content
 - [ ] Add suspend and restore controls that require a reason, show a review step, prevent duplicate submission, and display the authoritative server result
 - [ ] Add a deletion flow that first loads an impact preview, then requires the administrator's re-authentication, reason, and typed target username; show the grace-period deadline and job status, and allow cancellation when policy permits
@@ -138,7 +138,7 @@
 ##### 8.6 Optional external production integrations
 - [ ] After the complete admin system works and is tested locally, optionally evaluate hosted MFA/SSO, a managed VPN, a cloud secret manager, and external alert delivery as one production-hardening task; these integrations must not block local development or be required by the initial admin implementation
 
-#### 9 Add a installable Time bank client (Time Bank Tracker) (Window)
+#### 9 Add a installable HabitReserve client (HabitReserve) (Window)
 - [x] Decide to use Python (qt6) or Go for this program (I assume this type of program will be easier to implement with python)
 - [x] This program is aim for tracking which app user are using, which automatically start working timer or playing timer, and display the current timer on top
 - [x] Now just only focus on Windows version
@@ -153,18 +153,18 @@
 - [x] write a extremely simple documentation that require to know into doc folder relate to this task
 
 #### 9.1 Auto tracking (still think about this don't touch it right now)
-- [ ] This is a tab in installable time bank program
+- [ ] This is a tab in installable HabitReserve program
 - [ ] 
 
 
 #### 9.3 Update system
-- [ ] create a system in Time Bank Tracker program (local python client) that can check and update from server, (in this case should we build another server for this purpose or just create in main server? do what pro will do)
+- [ ] create a system in HabitReserve program (local python client) that can check and update from server, (in this case should we build another server for this purpose or just create in main server? do what pro will do)
 - [ ] create the necessary version system for this update system
 - [ ] add in system that user can allow auto update or not (default auto update is onm, and a button for user to manual check update, if there is newer ask user if they want to update or not)
 - [ ] This system also require to create a version system that also will use in 9.5
 
 
-#### 9.5 Create a windows installer for Time Bank Tracker
+#### 9.5 Create a windows installer for HabitReserve
 - [ ] finish 9.3
 - [ ] it should write in .ps1 or other type of scripts and pu into scripts
 - [ ] the installer itself should follow what production level do, which have version and every necessary things in name
@@ -255,14 +255,14 @@
 - [x] Add a restore-drill command/script that defaults to a new isolated database/volume and refuses to overwrite the configured live database. A production overwrite requires the separate, explicit break-glass procedure rather than a convenient default flag.
 - [x] Add restore preflight checks for manifest/checksum validity, supported PostgreSQL major version, minimum available space, generated credentials, isolated database identity, recorded service images, and the migration set needed to read the restored schema.
 - [x] Document the production restore sequence: declare the incident, disable public/admin writes and cleanup, preserve logs/audit evidence, take a last-chance backup when safe, select and verify the restore point, restore while services are stopped, validate data, then reopen traffic deliberately.
-- [x] Document and implement the isolated-drill path for settling running Time Bank intervals at an operator-approved cutoff so outage time is not accidentally counted.
+- [x] Document and implement the isolated-drill path for settling running HabitReserve intervals at an operator-approved cutoff so outage time is not accidentally counted.
 - [x] Treat migrations as forward-only. Never edit an applied migration or delete/falsify `schema_migrations`; each migration remains transactional, but a committed migration is recovered by a compatible application rollback, a new fix-forward migration, or a full pre-migration database restore.
 - [x] Before every release containing migrations, require backward-compatibility classification, a verified backup, migration testing against a restored production-like copy, and a rollback decision point. Do not automatically start an older binary against a schema it was not tested to support.
 - [x] Document the data-loss tradeoff of restoring a pre-release backup: all valid writes after that recovery point are lost unless a reviewed reconciliation/PITR method can preserve them. Require operator approval and record the chosen cutoff.
 - [x] After suspected compromise, include separate containment steps for revoking admin/public sessions, rotating affected credentials and signing secrets, and reviewing audit records; do not assume restoring data removes an attacker's access.
 
 ##### 19.4 Verify recovery rather than only creating archives
-- [x] Create representative integration-test data covering users/settings, password hashes, Time Bank state and completed sessions, leaderboard totals, friendships, direct messages/read state, presence rows, desktop sessions, administrators/sessions/audit events, announcements/reads, and cleanup policy/whitelist data.
+- [x] Create representative integration-test data covering users/settings, password hashes, HabitReserve state and completed sessions, leaderboard totals, friendships, direct messages/read state, presence rows, desktop sessions, administrators/sessions/audit events, announcements/reads, and cleanup policy/whitelist data.
 - [x] Add an automated local drill that backs up the representative database, restores it into an isolated clean database, and verifies the migration list, key row counts, constraints, sequences, and application-level invariants. The drill never uses the normal development or production database as its restore target.
 - [x] Start the public and admin services against the restored database and smoke-test health, public/admin authentication, safe reads/writes, timer state, rankings, messages, announcements, and cleanup preview while destructive execution remains disabled.
 - [x] Test negative paths: a corrupted archive or checksum mismatch is rejected, a failed restore does not report success, missing credentials fail closed, and cleanup is restricted to named recovery services and timestamped backup sets.
@@ -321,9 +321,9 @@
 - [ ] Only after the real-host drill succeeds, explicitly enable `ADMIN_ENABLE_PERMANENT_DELETE` and/or `ACCOUNT_CLEANUP_EXECUTION_ENABLED`, confirm the dashboard reports the expected gates, run a dry-run/impact preview, observe the first execution and audit records, and keep the documented disable/rollback command ready.
 
 #### 30 rename this project
-- [ ] think about better name, that this time bank is aim to be a better free time tracker that focus on let user willing to spent more time to improving their habit
-- [ ] Make sure that name is not be used 
-- [ ] Update all the name in all frontend client
+- [x] Rename the product to HabitReserve to reflect its goal: helping users improve their habits by earning meaningful free time
+- [ ] Complete formal trademark, app-store, package-name, social-handle, and domain clearance before public launch
+- [x] Update the public web app, desktop client, admin service, release artifacts, icons, and documentation with the HabitReserve brand
 
 #### 31 Export feature
 - [ ] add export the current user's Time relate data (play work time, and charts)
@@ -331,7 +331,7 @@
 - [ ] This is only for export time to local, in case some user want to switch to local or web end of services
 - [ ] 
 
-#### 32 Local only version of Time bank
+#### 32 Local only version of HabitReserve
 - [ ] create a local only version that should backend is a go program that can run in single execution files (not matter linux, mac, windows)
 - [ ] only left home page, setting (the setting that will needed), charts
 - [ ] 

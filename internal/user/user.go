@@ -11,7 +11,7 @@ var (
 	ErrDisplayNameExists    = errors.New("display name already exists")
 	ErrNotFound             = errors.New("user not found")
 	ErrConflict             = errors.New("relationship already exists")
-	ErrTimeBankConflict     = errors.New("time bank state changed")
+	ErrTimeBankConflict     = errors.New("HabitReserve state changed")
 	ErrForbidden            = errors.New("operation not allowed")
 	ErrConfirmationMismatch = errors.New("confirmation does not match")
 )

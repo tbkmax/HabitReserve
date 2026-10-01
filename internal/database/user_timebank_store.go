@@ -36,7 +36,7 @@ func acceptedTimeBankActionAt(now, anchor time.Time, reported *time.Time) time.T
 func (s *UserStore) ApplyTimeBankAction(ctx context.Context, id int64, action user.TimeBankAction) (user.TimeBankState, error) {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
-		return user.TimeBankState{}, fmt.Errorf("begin time bank action: %w", err)
+		return user.TimeBankState{}, fmt.Errorf("begin HabitReserve action: %w", err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 	var state user.TimeBankState
@@ -48,7 +48,7 @@ func (s *UserStore) ApplyTimeBankAction(ctx context.Context, id int64, action us
 		return user.TimeBankState{}, user.ErrNotFound
 	}
 	if err != nil {
-		return user.TimeBankState{}, fmt.Errorf("lock time bank state: %w", err)
+		return user.TimeBankState{}, fmt.Errorf("lock HabitReserve state: %w", err)
 	}
 	if action.ExpectedVersion != nil && state.Version != *action.ExpectedVersion {
 		return user.TimeBankState{}, user.ErrTimeBankConflict
@@ -71,7 +71,7 @@ func (s *UserStore) ApplyTimeBankAction(ctx context.Context, id int64, action us
 		if _, err := tx.Exec(ctx, `INSERT INTO time_bank_sessions
 			(user_id, mode, started_at, ended_at, duration_seconds) VALUES ($1, $2, $3, $4, $5)`,
 			id, state.Mode, state.AnchorAt, actionAt, elapsed); err != nil {
-			return user.TimeBankState{}, fmt.Errorf("record time bank session: %w", err)
+			return user.TimeBankState{}, fmt.Errorf("record HabitReserve session: %w", err)
 		}
 		column := "play_seconds"
 		if state.Mode == "working" {
@@ -96,7 +96,7 @@ func (s *UserStore) ApplyTimeBankAction(ctx context.Context, id int64, action us
 		if !state.ActivityStartedAt.IsZero() && state.ActivityMode != "" {
 			if _, err := tx.Exec(ctx, `DELETE FROM time_bank_sessions
 				WHERE user_id=$1 AND mode=$2 AND ended_at >= $3`, id, state.ActivityMode, state.ActivityStartedAt); err != nil {
-				return user.TimeBankState{}, fmt.Errorf("reset time bank sessions: %w", err)
+				return user.TimeBankState{}, fmt.Errorf("reset HabitReserve sessions: %w", err)
 			}
 		}
 		if state.ActivityMode == "working" {
@@ -114,7 +114,7 @@ func (s *UserStore) ApplyTimeBankAction(ctx context.Context, id int64, action us
 		state.Mode, state.ActivityMode, state.ActivityElapsedSeconds = "idle", "", 0
 		state.ActivityStartedAt = time.Time{}
 	default:
-		return user.TimeBankState{}, fmt.Errorf("unknown time bank action")
+		return user.TimeBankState{}, fmt.Errorf("unknown HabitReserve action")
 	}
 	state.AnchorAt, state.ServerNow, state.Version = actionAt, now, state.Version+1
 	_, err = tx.Exec(ctx, `UPDATE time_bank_states SET balance_seconds=$2, mode=$3,
@@ -122,10 +122,10 @@ func (s *UserStore) ApplyTimeBankAction(ctx context.Context, id int64, action us
 		activity_started_at=$7, version=$8, updated_at=$6 WHERE user_id=$1`, id, state.BalanceSeconds, state.Mode,
 		state.ActivityMode, state.ActivityElapsedSeconds, state.AnchorAt, nullTime(state.ActivityStartedAt), state.Version)
 	if err != nil {
-		return user.TimeBankState{}, fmt.Errorf("update time bank state: %w", err)
+		return user.TimeBankState{}, fmt.Errorf("update HabitReserve state: %w", err)
 	}
 	if err := tx.Commit(ctx); err != nil {
-		return user.TimeBankState{}, fmt.Errorf("commit time bank action: %w", err)
+		return user.TimeBankState{}, fmt.Errorf("commit HabitReserve action: %w", err)
 	}
 	return state, nil
 }
@@ -156,7 +156,7 @@ func (s *UserStore) StopAllTimeBanks(ctx context.Context) error {
 	FROM running
 	WHERE state.user_id = running.user_id`
 	if _, err := s.pool.Exec(ctx, query); err != nil {
-		return fmt.Errorf("stop all time banks: %w", err)
+		return fmt.Errorf("stop all HabitReserve timers: %w", err)
 	}
 	if _, err := s.pool.Exec(ctx, `UPDATE leaderboard_stats AS ranking SET
 		work_seconds=COALESCE((SELECT SUM(duration_seconds) FROM time_bank_sessions WHERE user_id=ranking.user_id AND mode='working'), 0),
@@ -175,7 +175,7 @@ func (s *UserStore) timeBankQuery(ctx context.Context, query string, id int64) (
 		return user.TimeBankState{}, user.ErrNotFound
 	}
 	if err != nil {
-		return user.TimeBankState{}, fmt.Errorf("query time bank state: %w", err)
+		return user.TimeBankState{}, fmt.Errorf("query HabitReserve state: %w", err)
 	}
 	now := time.Now().UTC()
 	elapsed := int64(now.Sub(state.AnchorAt) / time.Second)
@@ -203,7 +203,7 @@ func (s *UserStore) TimeBankStats(ctx context.Context, id int64) (user.TimeBankS
 	if err := s.pool.QueryRow(ctx, `SELECT anchor_at FROM time_bank_states WHERE user_id=$1`, id).Scan(&activeAnchor); errors.Is(err, pgx.ErrNoRows) {
 		return user.TimeBankStats{}, user.ErrNotFound
 	} else if err != nil {
-		return user.TimeBankStats{}, fmt.Errorf("query active time bank anchor: %w", err)
+		return user.TimeBankStats{}, fmt.Errorf("query active HabitReserve anchor: %w", err)
 	}
 	state, err := s.TimeBank(ctx, id)
 	if err != nil {
@@ -212,19 +212,19 @@ func (s *UserStore) TimeBankStats(ctx context.Context, id int64) (user.TimeBankS
 	rows, err := s.pool.Query(ctx, `SELECT mode, started_at, ended_at, duration_seconds
 		FROM time_bank_sessions WHERE user_id=$1 ORDER BY started_at`, id)
 	if err != nil {
-		return user.TimeBankStats{}, fmt.Errorf("query time bank sessions: %w", err)
+		return user.TimeBankStats{}, fmt.Errorf("query HabitReserve sessions: %w", err)
 	}
 	defer rows.Close()
 	sessions := make([]user.TimeBankSession, 0)
 	for rows.Next() {
 		var session user.TimeBankSession
 		if err := rows.Scan(&session.Mode, &session.StartedAt, &session.EndedAt, &session.DurationSeconds); err != nil {
-			return user.TimeBankStats{}, fmt.Errorf("scan time bank session: %w", err)
+			return user.TimeBankStats{}, fmt.Errorf("scan HabitReserve session: %w", err)
 		}
 		sessions = append(sessions, session)
 	}
 	if err := rows.Err(); err != nil {
-		return user.TimeBankStats{}, fmt.Errorf("read time bank sessions: %w", err)
+		return user.TimeBankStats{}, fmt.Errorf("read HabitReserve sessions: %w", err)
 	}
 	if state.Mode == "working" || state.Mode == "playing" {
 		duration := int64(time.Since(activeAnchor) / time.Second)

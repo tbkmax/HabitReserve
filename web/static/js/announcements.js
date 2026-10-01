@@ -18,7 +18,7 @@
         meta.className = 'update-meta';
         const label = document.createElement('span');
         label.className = 'update-label';
-        label.textContent = value.read_at ? 'Time Bank update' : 'New · Time Bank update';
+        label.textContent = value.read_at ? 'HabitReserve update' : 'New · HabitReserve update';
         const time = document.createElement('time');
         time.dateTime = value.created_at;
         time.textContent = formatDate(value.created_at);

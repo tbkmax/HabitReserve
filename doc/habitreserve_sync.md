@@ -1,4 +1,4 @@
-# Time Bank server sync
+# HabitReserve server sync
 
 This document covers the server side of TODO 3.6.1.
 

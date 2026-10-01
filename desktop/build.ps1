@@ -91,9 +91,9 @@ if ($Release -and -not $AllowUnsigned) {
     }
 }
 
-$BuildConfigDirectory = Join-Path ([IO.Path]::GetTempPath()) ("time-bank-build-" + [Guid]::NewGuid().ToString("N"))
-$BuildConfigPath = Join-Path $BuildConfigDirectory "_time_bank_build.json"
-$PreviousBuildConfig = $env:TIME_BANK_BUILD_CONFIG
+$BuildConfigDirectory = Join-Path ([IO.Path]::GetTempPath()) ("habitreserve-build-" + [Guid]::NewGuid().ToString("N"))
+$BuildConfigPath = Join-Path $BuildConfigDirectory "_habitreserve_build.json"
+$PreviousBuildConfig = $env:HABITRESERVE_BUILD_CONFIG
 
 try {
     New-Item -ItemType Directory -Path $BuildConfigDirectory | Out-Null
@@ -103,16 +103,16 @@ try {
         release = [bool]$Release
     } | ConvertTo-Json
     [IO.File]::WriteAllText($BuildConfigPath, $BuildConfigJson, [Text.UTF8Encoding]::new($false))
-    $env:TIME_BANK_BUILD_CONFIG = $BuildConfigPath
+    $env:HABITRESERVE_BUILD_CONFIG = $BuildConfigPath
 
     & $Python -m pip install -e ".[dev]"
     Assert-LastCommandSucceeded "Installing desktop build dependencies"
     & $Python -m pytest
     Assert-LastCommandSucceeded "Desktop tests"
-    & $Python -m PyInstaller --clean --noconfirm TimeBankTracker.spec
+    & $Python -m PyInstaller --clean --noconfirm HabitReserve.spec
     Assert-LastCommandSucceeded "PyInstaller"
 
-    $PortableSource = Join-Path $DesktopRoot "dist\TimeBankTracker.exe"
+    $PortableSource = Join-Path $DesktopRoot "dist\HabitReserve.exe"
     if ($Release -and -not $AllowUnsigned) {
         Invoke-CodeSign $PortableSource
     }
@@ -122,16 +122,16 @@ try {
         throw "Inno Setup 6 is required for a release build."
     }
     if (Test-Path -LiteralPath $InnoSetup) {
-        & $InnoSetup "/DAppVersion=$Version" "/DOutputBaseFilename=TimeBankTracker-Setup-$Version" installer.iss
+        & $InnoSetup "/DAppVersion=$Version" "/DOutputBaseFilename=HabitReserve-Setup-$Version" installer.iss
         Assert-LastCommandSucceeded "Inno Setup"
     }
 
     if ($Release) {
         $ArtifactDirectory = Join-Path $DesktopRoot "installer"
         New-Item -ItemType Directory -Path $ArtifactDirectory -Force | Out-Null
-        $PortableArtifact = Join-Path $ArtifactDirectory "TimeBankTracker-$Version.exe"
+        $PortableArtifact = Join-Path $ArtifactDirectory "HabitReserve-$Version.exe"
         Copy-Item -LiteralPath $PortableSource -Destination $PortableArtifact -Force
-        $InstallerArtifact = Join-Path $ArtifactDirectory "TimeBankTracker-Setup-$Version.exe"
+        $InstallerArtifact = Join-Path $ArtifactDirectory "HabitReserve-Setup-$Version.exe"
         if (-not (Test-Path -LiteralPath $InstallerArtifact)) {
             throw "The expected installer was not created: $InstallerArtifact"
         }
@@ -152,13 +152,13 @@ try {
             Write-Warning "These artifacts are unsigned private test builds and must not be published."
         }
     } elseif (Test-Path -LiteralPath $InnoSetup) {
-        Write-Host "Built $DesktopRoot\installer\TimeBankTracker-Setup-$Version.exe"
+        Write-Host "Built $DesktopRoot\installer\HabitReserve-Setup-$Version.exe"
     } else {
         Write-Host "Built portable app $PortableSource"
         Write-Host "Install Inno Setup 6 and run this script again to also build the installer."
     }
 } finally {
-    $env:TIME_BANK_BUILD_CONFIG = $PreviousBuildConfig
+    $env:HABITRESERVE_BUILD_CONFIG = $PreviousBuildConfig
     if (Test-Path -LiteralPath $BuildConfigDirectory) {
         Remove-Item -LiteralPath $BuildConfigDirectory -Recurse -Force
     }

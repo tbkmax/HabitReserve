@@ -1,4 +1,4 @@
-for time bank's users' time log
+for HabitReserve's users' time log
 
 - start_time
 - status (running, finished)
@@ -21,7 +21,7 @@ for user table
 
 
 ## not sure
-- how to make sure the time bank is sync (when user start a time bank timer, even open another time bank web, it is still same, which will be impossible to start a new session without change of time)
+- how to make sure the HabitReserve is sync (when user start a HabitReserve timer, even open another HabitReserve web, it is still same, which will be impossible to start a new session without change of time)
 - should write total time into main user table? but how to keep sync if user are in session (if closed that tab and open again)
-- is this pattern correct? because is user are starting a time bank timer session, the total will stay changing, recording this for many user is correct pattern? or let this happened on user's side?
+- is this pattern correct? because is user are starting a HabitReserve timer session, the total will stay changing, recording this for many user is correct pattern? or let this happened on user's side?
 - 

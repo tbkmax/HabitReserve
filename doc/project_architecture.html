@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
-  <title>Time Bank project architecture</title>
+  <title>HabitReserve project architecture</title>
   <style>
     :root {
       color-scheme: light dark;
@@ -192,7 +192,7 @@
 <body>
   <main class="shell">
     <p class="eyebrow">Current implementation</p>
-    <h1>Time Bank project map</h1>
+    <h1>HabitReserve project map</h1>
     <p class="lede">A code-level view of the public web service, private admin service, Windows tracker, PostgreSQL data, and the live event paths that keep clients synchronized.</p>
 
     <div class="nav" role="tablist" aria-label="Architecture views">
@@ -220,7 +220,7 @@
           <article class="node client">
             <h3>Windows tracker</h3>
             <p>Python/PySide6 window, overlay, tray, and hotkeys. Browser-based PKCE login; refresh token is kept in the OS keyring.</p>
-            <span class="meta">JSON + Time Bank SSE</span>
+            <span class="meta">JSON + HabitReserve SSE</span>
           </article>
           <article class="node client">
             <h3>Administrator browser</h3>
@@ -245,7 +245,7 @@
           </article>
           <article class="node process">
             <h3>Public in-process state</h3>
-            <p>Four non-blocking SSE hubs for Time Bank, friend/presence, ranking, and direct messages. An hourly cleanup runner applies the stored inactivity policy.</p>
+            <p>Four non-blocking SSE hubs for HabitReserve, friend/presence, ranking, and direct messages. An hourly cleanup runner applies the stored inactivity policy.</p>
             <span class="meta">Single public process; no cross-replica fan-out</span>
           </article>
           <article class="node service">
@@ -366,7 +366,7 @@
       server: ['cmd/server/', 'Public service entry point', 'Loads configuration, opens PostgreSQL, runs migrations, composes the store, tokens, handlers, middleware, cleanup runner, and HTTP server.', ['Owns public startup and graceful shutdown order.', 'Closes event streams before draining HTTP.', 'Settles running timers before closing PostgreSQL.']],
       admincmd: ['cmd/admin/', 'Private admin entry point', 'Bootstraps the first owner, supports the explicit password-reset command, then runs the private dashboard service.', ['Uses independent admin sessions and authorization.', 'Shares migrations and PostgreSQL with the public service.']],
       internal: ['internal/', 'Backend packages', 'Small packages divide HTTP concerns, domain contracts, persistence, authentication, server lifecycle, and background work.', ['Dependencies point inward toward domain contracts.', 'Public and admin handlers remain separate.']],
-      handlers: ['internal/handler/', 'Public HTTP layer', 'Registers public pages and APIs through one AuthHandler whose endpoint methods are grouped into focused files and whose persistence fields use narrow capability interfaces.', ['Strict JSON decoding and safe API errors.', 'Pages inject shared navigation at request time.', 'Time Bank, friend, ranking, and DM streams are in memory.']],
+      handlers: ['internal/handler/', 'Public HTTP layer', 'Registers public pages and APIs through one AuthHandler whose endpoint methods are grouped into focused files and whose persistence fields use narrow capability interfaces.', ['Strict JSON decoding and safe API errors.', 'Pages inject shared navigation at request time.', 'HabitReserve, friend, ranking, and DM streams are in memory.']],
       admin: ['internal/admin/', 'Admin HTTP and data layer', 'Contains one admin Handler and DatabaseStore, with focused feature files and capability-specific handler dependencies composed by admin.Store.', ['Dangerous operations are explicitly guarded.', 'Admin identities are separate from public users.']],
       database: ['internal/database/', 'Public PostgreSQL adapter', 'Implements user.Store with one pgx-backed UserStore whose methods are grouped into user_*_store.go files while preserving cross-table transactions.', ['Timer actions use row locking and versions.', 'Forward-only migrations run at process startup.']],
       domain: ['internal/user/', 'Public domain contract', 'Defines public data types, sentinel errors, and the Store interface consumed by handlers.', ['Does not depend on HTTP.', 'Does not expose PostgreSQL details.']],
@@ -379,7 +379,7 @@
       desktop: ['desktop/', 'Windows desktop package', 'A separate Python 3.12+ PySide6 application with its own packaging, tests, build, and installer files.', ['Can later move to a separate repository.', 'Uses the same server-authoritative timer API.']],
       desktopsrc: ['desktop/src/time_bank_tracker/', 'Tracker implementation', 'Provides browser/PKCE authorization, rotating refresh, API and SSE clients, main window, system tray, global hotkeys, and topmost overlay.', ['Refresh token uses the OS keyring.', 'Preferences use QSettings.', 'Network work is kept off the UI thread.']],
       desktoptests: ['desktop/tests/ and desktop build files', 'Desktop verification and packaging', 'pytest covers the API, models, and hotkey behavior; PyInstaller and Inno Setup produce the Windows executable and installer.', ['Run tests from desktop/.', 'Build the release on Windows.']],
-      docs: ['doc/', 'Feature contracts and architecture notes', 'Focused documents record invariants for Time Bank sync, rankings, messaging, admin operations, cleanup, design, and template reuse.', ['Update the focused document when behavior changes.', 'This page is the high-level visual index.']],
+      docs: ['doc/', 'Feature contracts and architecture notes', 'Focused documents record invariants for HabitReserve sync, rankings, messaging, admin operations, cleanup, design, and template reuse.', ['Update the focused document when behavior changes.', 'This page is the high-level visual index.']],
       ops: ['Dockerfile · docker-compose.yml · Makefile', 'Build and local operations', 'Multi-stage images build the public and admin binaries. Compose runs both services plus PostgreSQL on separated networks.', ['Public: 8080.', 'Admin: 127.0.0.1:8081.', 'Database: private network only.']],
       root: ['go.mod · .env.example · README.md', 'Project contract and setup', 'The Go module, supported environment variables, and user-facing setup documentation define the expected development environment.', ['Go 1.25 module.', 'PostgreSQL connection and secrets come from OS environment variables.']]
     };

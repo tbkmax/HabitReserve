@@ -5,7 +5,7 @@ browser requires the current username to be entered exactly and sends
 `DELETE /api/me/account` with `{"username":"current username"}`.
 
 The server verifies the username inside a database transaction before deleting
-the user row. PostgreSQL foreign-key cascades remove the profile, Time Bank
+the user row. PostgreSQL foreign-key cascades remove the profile, HabitReserve
 state and sessions, leaderboard totals, friendships, and direct messages. A
 successful response is `204 No Content` and clears the session cookie.
 Authentication also checks that the token's user still exists, so previously

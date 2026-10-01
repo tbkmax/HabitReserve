@@ -1,6 +1,6 @@
 # Public CSRF policy
 
-The public Time Bank web application and its cookie-authenticated API are
+The public HabitReserve web application and its cookie-authenticated API are
 same-origin only. The browser uses an HTTP-only JWT session cookie plus a
 signed CSRF token for every state-changing request. Desktop and other API
 clients that explicitly authenticate with `Authorization: Bearer` do not use

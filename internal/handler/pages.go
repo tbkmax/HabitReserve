@@ -10,7 +10,7 @@ import (
 	"time"
 )
 
-const frontendVersion = "20260925.1"
+const frontendVersion = "20260930.1"
 
 // getWebDir resolves the frontend root in development, tests, and the container.
 func getWebDir() string {
@@ -106,7 +106,7 @@ func servePage(w http.ResponseWriter, r *http.Request, name, active string) {
 		return
 	}
 	content := strings.Replace(pageText, "<!-- APP_NAVIGATION -->", appNavigation(active), 1)
-	content = strings.Replace(content, "</head>", `<link rel="icon" href="/static/icons/time-bank.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/static/icons/time-bank-192.png"><link rel="manifest" href="/static/icons/site.webmanifest"></head>`, 1)
+	content = strings.Replace(content, "</head>", `<link rel="icon" href="/static/icons/habitreserve.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/static/icons/habitreserve-192.png"><link rel="manifest" href="/static/icons/site.webmanifest"></head>`, 1)
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	_, _ = w.Write([]byte(content))
 }
@@ -138,7 +138,7 @@ func appNavigation(active string) string {
 		return fmt.Sprintf(`<a class="sidebar-link" data-nav-key="%s" href="%s">%s</a>`, key, href, label)
 	}
 	return `<aside class="app-sidebar" aria-label="Primary navigation">` +
-		`<a class="sidebar-brand" href="/">Time Bank</a><nav class="sidebar-nav">` +
+		`<a class="sidebar-brand" href="/">HabitReserve</a><nav class="sidebar-nav">` +
 		link("home", "/", "Home") +
 		link("charts", "/charts?v="+frontendVersion, "Charts") +
 		link("friends", "/friends?v="+frontendVersion, `Friends<span class="sidebar-notification-mark" data-unread-count hidden aria-hidden="true"></span>`) +

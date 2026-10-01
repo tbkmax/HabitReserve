@@ -49,7 +49,7 @@ POSTGRES_PASSWORD=scan_only_not_used
 POSTGRES_DB=scan_only
 JWT_SECRET=scan-only-secret-not-used-0000000000000000
 TLS_CERTS_DIR="$repo_root/deploy/nginx/certs"
-TIME_BANK_IMAGE_TAG=scan
+HABITRESERVE_IMAGE_TAG=scan
 EOF
     chmod 0600 "$temporary_env_file"
     env_file="$temporary_env_file"

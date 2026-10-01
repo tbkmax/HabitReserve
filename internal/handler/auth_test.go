@@ -1370,7 +1370,7 @@ func TestRegistrationImportsLocalTimeBankAndActionsRequireAuthentication(t *test
 	}
 	response := requestJSON(t, mux, http.MethodGet, "/api/time-bank", nil, login.Token)
 	if response.Code != http.StatusOK || !bytes.Contains(response.Body.Bytes(), []byte(`"balance_seconds":125`)) {
-		t.Fatalf("imported time bank missing: status=%d body=%s", response.Code, response.Body.String())
+		t.Fatalf("imported HabitReserve missing: status=%d body=%s", response.Code, response.Body.String())
 	}
 	response = requestJSON(t, mux, http.MethodPost, "/api/time-bank", map[string]string{"action": "play"}, login.Token)
 	if response.Code != http.StatusOK || !bytes.Contains(response.Body.Bytes(), []byte(`"mode":"playing"`)) {
@@ -1383,7 +1383,7 @@ func TestRegistrationImportsLocalTimeBankAndActionsRequireAuthentication(t *test
 		t.Fatalf("stale timer action status=%d, want 409; body=%s", response.Code, response.Body.String())
 	}
 	if response := requestJSON(t, mux, http.MethodGet, "/api/time-bank", nil, ""); response.Code != http.StatusUnauthorized {
-		t.Fatalf("unauthenticated time bank status = %d, want 401", response.Code)
+		t.Fatalf("unauthenticated HabitReserve status = %d, want 401", response.Code)
 	}
 }
 

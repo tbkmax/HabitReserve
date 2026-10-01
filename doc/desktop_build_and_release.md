@@ -1,6 +1,6 @@
 # Desktop client build and release runbook
 
-This runbook describes how to build the Windows Time Bank Tracker during local
+This runbook describes how to build the Windows HabitReserve during local
 development and how to turn that process into a production continuous-delivery
 (CD) pipeline later. It also lists the cleanup required after development,
 certificate rotation, installation testing, and production CI runs.
@@ -113,7 +113,7 @@ The setup script:
 5. writes it to `deploy/nginx/certs/dev-ca.crt` in the Windows checkout;
 6. imports it into the current user's Trusted Root store;
 7. runs the desktop tests; and
-8. builds `desktop/dist/TimeBankTracker.exe`.
+8. builds `desktop/dist/HabitReserve.exe`.
 
 It never requests or copies `tls.key`.
 
@@ -148,7 +148,7 @@ The build script:
 The main development output is:
 
 ```text
-desktop/dist/TimeBankTracker.exe
+desktop/dist/HabitReserve.exe
 ```
 
 The server does not need to be running while this executable is compiled. It
@@ -185,7 +185,7 @@ The safe order is:
 
 If the Windows CA file was overwritten before the old CA was removed, open the
 current user's certificate manager and remove the obsolete certificate named
-`Time Bank local development CA` by its old thumbprint. Do not remove unrelated
+`HabitReserve local development CA` by its old thumbprint. Do not remove unrelated
 trusted roots with a similar display name.
 
 ## Local development cleanup
@@ -195,7 +195,7 @@ machine to another user, or finishing an installation test.
 
 ### Revoke the desktop login
 
-Use **Log out** in Time Bank Tracker before uninstalling or deleting a test
+Use **Log out** in HabitReserve before uninstalling or deleting a test
 build. This revokes the rotating refresh token on the server and removes it
 from Windows Credential Manager. If the client is no longer accessible, revoke
 the session through an available account/admin recovery path.
@@ -240,8 +240,8 @@ Clear diagnostic overrides from the current PowerShell session if they were
 set manually:
 
 ```powershell
-Remove-Item Env:\TIME_BANK_SERVER_URL -ErrorAction SilentlyContinue
-Remove-Item Env:\TIME_BANK_TLS_CA_FILE -ErrorAction SilentlyContinue
+Remove-Item Env:\HABITRESERVE_SERVER_URL -ErrorAction SilentlyContinue
+Remove-Item Env:\HABITRESERVE_TLS_CA_FILE -ErrorAction SilentlyContinue
 ```
 
 Uninstall a test installer through **Windows Settings > Apps > Installed apps**.
@@ -266,7 +266,7 @@ Do not run `scripts/resetDb.sh` as part of desktop cleanup.
 
 Production uses a real public HTTPS origin such as
 `https://time.example.com`. The release build embeds that origin, while
-`TIME_BANK_SERVER_URL` remains an operator-only diagnostic override.
+`HABITRESERVE_SERVER_URL` remains an operator-only diagnostic override.
 
 ### Decisions required before enabling CD
 
@@ -386,8 +386,8 @@ writes SHA-256 checksums.
 Expected artifacts:
 
 ```text
-desktop/installer/TimeBankTracker-1.0.0.exe
-desktop/installer/TimeBankTracker-Setup-1.0.0.exe
+desktop/installer/HabitReserve-1.0.0.exe
+desktop/installer/HabitReserve-Setup-1.0.0.exe
 desktop/installer/SHA256SUMS-1.0.0.txt
 ```
 
@@ -407,8 +407,8 @@ Before upload, require successful Authenticode signatures:
 
 ```powershell
 Get-AuthenticodeSignature `
-  .\desktop\installer\TimeBankTracker-1.0.0.exe, `
-  .\desktop\installer\TimeBankTracker-Setup-1.0.0.exe
+  .\desktop\installer\HabitReserve-1.0.0.exe, `
+  .\desktop\installer\HabitReserve-Setup-1.0.0.exe
 ```
 
 Both results must be `Valid`, and the signer must match the approved publisher.
@@ -428,7 +428,7 @@ Install the exact signed artifact on a clean Windows test machine. Verify:
 - SSE disconnect/reconnect behavior;
 - overlay, global hotkeys, and system tray behavior;
 - logout and refresh-token revocation; and
-- the real HTTPS certificate chain without `TIME_BANK_TLS_CA_FILE` or a
+- the real HTTPS certificate chain without `HABITRESERVE_TLS_CA_FILE` or a
   development CA.
 
 #### 7. Approve production and publish
