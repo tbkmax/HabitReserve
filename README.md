@@ -23,6 +23,21 @@ HabitReserve is a work/play timer that lets focused sessions earn leisure time. 
 - **Run it safely** with PostgreSQL migrations, a private admin service, TLS proxying, rate limits, CSRF protection, backups, and graceful shutdown.
 - **Reuse the foundation** as a production-oriented Go server template.
 
+## Preview
+
+### Web app
+
+<p align="center">
+  <img src="doc/assets/web1.png" alt="HabitReserve web timer dashboard" width="49%">
+  <img src="doc/assets/web2.png" alt="HabitReserve web balance history and analytics" width="49%">
+</p>
+
+### Windows desktop client
+
+<p align="center">
+  <img src="doc/assets/desktop1.png" alt="HabitReserve Windows desktop client with the optional always-on-top timer" width="100%">
+</p>
+
 ## Quick start
 
 ### Docker Compose
