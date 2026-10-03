@@ -1,4 +1,5 @@
 bin
+.archify
 artifacts/
 .vscode
 .env
