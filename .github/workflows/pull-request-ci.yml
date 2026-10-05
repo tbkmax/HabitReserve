@@ -96,13 +96,6 @@ jobs:
     name: Containers and database recovery
     runs-on: ubuntu-24.04
     timeout-minutes: 35
-    env:
-      POSTGRES_USER: ci
-      POSTGRES_PASSWORD: ci-only-password # gitleaks:allow
-      POSTGRES_DB: ci
-      JWT_SECRET: ci-only-signing-secret-0000000000000000 # gitleaks:allow
-      HABITRESERVE_IMAGE_TAG: ci-${{ github.run_id }}-${{ github.run_attempt }}
-
     steps:
       - name: Check out the repository
         uses: actions/checkout@v7.0.1
@@ -110,9 +103,21 @@ jobs:
           persist-credentials: false
 
       - name: Validate Docker Compose configuration
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci-only-password # gitleaks:allow
+          POSTGRES_DB: ci
+          JWT_SECRET: ci-only-signing-secret-0000000000000000 # gitleaks:allow
+          HABITRESERVE_IMAGE_TAG: ci-${{ github.run_id }}-${{ github.run_attempt }}
         run: docker compose --profile tools --profile recovery config --quiet
 
       - name: Build all Docker targets
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci-only-password # gitleaks:allow
+          POSTGRES_DB: ci
+          JWT_SECRET: ci-only-signing-secret-0000000000000000 # gitleaks:allow
+          HABITRESERVE_IMAGE_TAG: ci-${{ github.run_id }}-${{ github.run_attempt }}
         run: docker compose --profile tools build app admin proxy db tls-init certgen
 
       - name: Test isolated PostgreSQL backup and restore

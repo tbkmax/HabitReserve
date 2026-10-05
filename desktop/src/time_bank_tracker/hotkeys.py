@@ -13,16 +13,17 @@ WM_HOTKEY = 0x0312
 class WindowsHotkeys(QObject, QAbstractNativeEventFilter):
     activated = Signal(str)
 
-    def __init__(self, window_id: int) -> None:
+    def __init__(self, window_id: int, user32=None) -> None:
         QObject.__init__(self)
         QAbstractNativeEventFilter.__init__(self)
         self._window_id = wintypes.HWND(window_id)
-        ctypes.windll.user32.RegisterHotKey.argtypes = (
+        self._user32 = user32 if user32 is not None else ctypes.windll.user32
+        self._user32.RegisterHotKey.argtypes = (
             wintypes.HWND, ctypes.c_int, wintypes.UINT, wintypes.UINT,
         )
-        ctypes.windll.user32.RegisterHotKey.restype = wintypes.BOOL
-        ctypes.windll.user32.UnregisterHotKey.argtypes = (wintypes.HWND, ctypes.c_int)
-        ctypes.windll.user32.UnregisterHotKey.restype = wintypes.BOOL
+        self._user32.RegisterHotKey.restype = wintypes.BOOL
+        self._user32.UnregisterHotKey.argtypes = (wintypes.HWND, ctypes.c_int)
+        self._user32.UnregisterHotKey.restype = wintypes.BOOL
         self._actions: dict[int, str] = {}
 
     def register(self, work: str, play: str) -> None:
@@ -32,14 +33,14 @@ class WindowsHotkeys(QObject, QAbstractNativeEventFilter):
             # A real HWND makes WM_HOTKEY a window message. Null-handle
             # registrations become thread messages, which Qt 6 may not pass
             # through an application-level native event filter on Windows.
-            if not ctypes.windll.user32.RegisterHotKey(self._window_id, identifier, modifiers, key):
+            if not self._user32.RegisterHotKey(self._window_id, identifier, modifiers, key):
                 self.clear()
                 raise ValueError(f"Shortcut {sequence} is already in use")
             self._actions[identifier] = action
 
     def clear(self) -> None:
         for identifier in self._actions:
-            ctypes.windll.user32.UnregisterHotKey(self._window_id, identifier)
+            self._user32.UnregisterHotKey(self._window_id, identifier)
         self._actions.clear()
 
     def nativeEventFilter(self, event_type, message):
