@@ -283,15 +283,15 @@
 - [x] Move provider-, domain-, credential-, alert-delivery, and real-host-only proof to the TODO 21 subsection below; TODO 19 completion represents the implemented safe tooling/runbook, not production recovery sign-off.
 
 #### 20 CI on every pull request
-- [ ] formatting, 
-- [ ] tests, 
-- [ ] vet, 
-- [ ] JavaScript tests,
-- [ ] desktop tests, 
-- [ ] Docker build/config validation, 
-- [ ] isolated PostgreSQL backup/restore integration test (`make database-recovery-test`),
-- [ ] dependency checks, 
-- [ ] secret scanning.
+- [x] formatting,
+- [x] tests,
+- [x] vet,
+- [x] JavaScript tests,
+- [x] desktop tests,
+- [x] Docker build/config validation,
+- [x] isolated PostgreSQL backup/restore integration test (`make database-recovery-test`),
+- [x] dependency checks,
+- [x] secret scanning.
 
 #### 21 Final step before deploy (do later, before deploy)
 - [ ] Do not mark this section complete from local Docker testing. Run it later on the real public hostname after DNS, the publicly trusted TLS certificate, firewall rules, and certificate renewal are configured.

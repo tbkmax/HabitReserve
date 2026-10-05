@@ -1,0 +1,7 @@
+# Known documentation/test placeholders from existing history. These are not
+# credentials; keeping the exact fingerprints ensures new findings still fail.
+84a23121396b831fa00a1313c1f44d116975904d:cmd/admin/main_test.go:generic-api-key:21
+84a23121396b831fa00a1313c1f44d116975904d:cmd/admin/main.go:generic-api-key:160
+84a23121396b831fa00a1313c1f44d116975904d:internal/config/config_test.go:generic-api-key:9
+6a06149d517576f25cf0e96e893b5d7623593876:.env.example:generic-api-key:17
+96c885ef55e4e6c4c627f217923f4f940af42cfb:.env.example:generic-api-key:18
