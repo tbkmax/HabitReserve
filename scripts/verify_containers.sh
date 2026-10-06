@@ -252,6 +252,12 @@ assert_hardened admin 1000:1000
 assert_hardened proxy 101:101
 assert_hardened db 70:70
 
+"${compose[@]}" exec -T db sh -c 'test ! -e /usr/local/bin/gosu && test -x /usr/local/bin/su-exec' || {
+    echo "database image still contains gosu or is missing the C su-exec helper" >&2
+    exit 1
+}
+echo "database privilege-drop helper replacement verified"
+
 admin_count="$("${compose[@]}" exec -T db psql -U "$postgres_user" -d "$postgres_db" -Atqc 'SELECT count(*) FROM admin_users')"
 [[ "$admin_count" == 1 ]] || {
     echo "expected one bootstrapped administrator, found $admin_count" >&2
