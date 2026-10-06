@@ -40,10 +40,19 @@ func validateUsername(value string) error {
 
 func validateInitialTimeBank(value user.TimeBankInitial) error {
 	const maximumSeconds = int64(10 * 365 * 24 * 60 * 60)
+	const maximumMilliseconds = maximumSeconds * 1000
 	if value.BalanceSeconds < -maximumSeconds || value.BalanceSeconds > maximumSeconds {
 		return errors.New("local HabitReserve balance is outside the supported range")
 	}
+	if value.BalanceMilliseconds != nil && (*value.BalanceMilliseconds < -maximumMilliseconds ||
+		*value.BalanceMilliseconds > maximumMilliseconds || *value.BalanceMilliseconds/1000 != value.BalanceSeconds) {
+		return errors.New("local HabitReserve balance is outside the supported range")
+	}
 	if value.ActivityElapsedSeconds < 0 || value.ActivityElapsedSeconds > maximumSeconds {
+		return errors.New("local activity time is outside the supported range")
+	}
+	if value.ActivityMilliseconds != nil && (*value.ActivityMilliseconds < 0 ||
+		*value.ActivityMilliseconds > maximumMilliseconds || *value.ActivityMilliseconds/1000 != value.ActivityElapsedSeconds) {
 		return errors.New("local activity time is outside the supported range")
 	}
 	if value.Mode != "idle" && value.Mode != "working" && value.Mode != "playing" {
@@ -58,14 +67,20 @@ func validateInitialTimeBank(value user.TimeBankInitial) error {
 	if len(value.Sessions) > 2000 {
 		return errors.New("local HabitReserve has too many sessions to import")
 	}
+	now := time.Now()
 	for _, session := range value.Sessions {
 		if session.Mode != "working" && session.Mode != "playing" {
 			return errors.New("local HabitReserve session mode is invalid")
 		}
-		actualDuration := int64(session.EndedAt.Sub(session.StartedAt) / time.Second)
-		if session.DurationSeconds <= 0 || session.DurationSeconds > maximumSeconds || session.StartedAt.IsZero() ||
-			session.StartedAt.Before(time.Now().Add(-10*365*24*time.Hour)) || session.EndedAt.After(time.Now().Add(time.Minute)) ||
-			actualDuration != session.DurationSeconds {
+		actualMilliseconds := session.EndedAt.Sub(session.StartedAt).Milliseconds()
+		validDuration := session.DurationMilliseconds > 0 && session.DurationMilliseconds <= maximumMilliseconds &&
+			session.DurationSeconds == session.DurationMilliseconds/1000 && actualMilliseconds == session.DurationMilliseconds
+		if session.DurationMilliseconds == 0 {
+			validDuration = session.DurationSeconds > 0 && session.DurationSeconds <= maximumSeconds &&
+				actualMilliseconds/1000 == session.DurationSeconds
+		}
+		if !validDuration || session.StartedAt.IsZero() ||
+			session.StartedAt.Before(now.Add(-10*365*24*time.Hour)) || session.EndedAt.After(now.Add(time.Minute)) {
 			return errors.New("local HabitReserve session is invalid")
 		}
 	}

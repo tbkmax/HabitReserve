@@ -56,6 +56,8 @@ while `admin.Store` remains the aggregate accepted by `NewHandler`.
 | `GET` | `/api/time-bank` | Yes | Get the current timer state |
 | `POST` | `/api/time-bank` | Yes | Send `work`, `play`, `stop`, or `reset_activity` |
 | `GET` | `/api/time-bank/events` | Yes | Receive live timer changes |
+| `GET` / `POST` | `/api/time-bank/v2` | Yes | Read the stored millisecond boundary or apply an idempotent timer action |
+| `GET` | `/api/time-bank/v2/events` | Yes | Receive V2 stored-boundary updates |
 | `GET` | `/api/dms` | Yes | List direct-message conversations |
 | `GET` | `/api/dms/{user_id}` | Yes | Load the latest 50 messages with one user |
 | `POST` | `/api/dms/{user_id}` | Yes | Send a message if that user's visibility permits it |

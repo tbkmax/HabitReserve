@@ -58,8 +58,10 @@ func (h *AuthHandler) Register(w http.ResponseWriter, r *http.Request) {
 	if input.TimeBank != nil {
 		initial = user.TimeBankInitial{
 			BalanceSeconds: input.TimeBank.BalanceSeconds, Mode: input.TimeBank.Mode,
+			BalanceMilliseconds:    input.TimeBank.BalanceMilliseconds,
 			ActivityMode:           input.TimeBank.ActivityMode,
 			ActivityElapsedSeconds: input.TimeBank.ActivityElapsedSeconds,
+			ActivityMilliseconds:   input.TimeBank.ActivityMilliseconds,
 			Sessions:               input.TimeBank.Sessions,
 		}
 		if err := validateInitialTimeBank(initial); err != nil {

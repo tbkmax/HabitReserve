@@ -1,9 +1,10 @@
 # HabitReserve timer design review and redesign plan
 
 This review covers the browser timer, Windows timer, public API, PostgreSQL
-state, guest storage, and live updates. It describes the current code as of
-October 2026. It is a design plan; the API and database changes below are not
-implemented yet.
+state, guest storage, and live updates. It describes the design decisions as of
+October 2026. The V2 server protocol and the browser and desktop timer paths
+are now implemented in source. Deployment and PostgreSQL integration validation
+in the VirtualBox guest remain separate steps.
 
 The reported failure occurs in the signed-in browser and desktop clients;
 guest browser timing works. The user did not see an error toast when the web
@@ -168,6 +169,42 @@ For guests, store the boundary, mode, revision, and action time only when an
 action occurs. Other tabs read that immutable snapshot and project locally;
 they do not exchange per-second totals. Compare revisions when accepting
 storage events, and use one writer or conflict handling for simultaneous tabs.
+
+## Implemented V2 contract
+
+`GET /api/time-bank/v2` returns a stored boundary in `time_bank`:
+`balance_ms_at_boundary`, `activity_ms_at_boundary`, `mode`, `activity_mode`,
+`boundary_at`, `activity_started_at`, `version`, and `sampled_at`. GET never
+rewrites the boundary. `POST /api/time-bank/v2` requires `action_id`, `action`,
+and `expected_version`; `client_action_at` is optional. Its response includes
+the same state plus `action_id`, `received_at`, `accepted_at`, and `clamped`.
+`GET /api/time-bank/v2/events` streams the same state shape. V1 endpoints remain
+available for older clients, and both versions write the same PostgreSQL row.
+
+The migration adds millisecond state and session totals and an action receipt
+table. The row lock serializes actions; receipts make a repeated action ID
+return its original acknowledgement before checking a now-stale version. The
+browser projects the stored boundary from a monotonic clock and queues actions
+in click order. The desktop uses a monotonic projection and keeps its own Start
+preview anchor when that exact action is acknowledged. Both clients show when
+a change is pending. A failed initial browser account check remains an unknown
+account state rather than silently becoming a guest timer.
+
+Both clients derive the server-time click estimate from a short clock sample
+and the monotonic time of the click, so a later wall-clock correction does not
+shift action boundaries. The action response no longer waits for a friend
+lookup. A guest account import carries millisecond balance, activity, and
+short sessions through registration.
+
+The guest browser path migrates its old localStorage value once, then stores a
+millisecond boundary and revision only when an action occurs. Other tabs
+project that boundary locally and adopt the latest stored revision. The charts
+page reads the V2 boundary and the guest V2 snapshot; friend displays still
+read the legacy friend projection API. The V2 API
+continues to send server change events without per-second writes. The client
+clock sample remains approximate when network latency is asymmetric; server
+responses expose accepted boundaries and clamping so a correction can be
+explained.
 
 ## Delivery plan
 

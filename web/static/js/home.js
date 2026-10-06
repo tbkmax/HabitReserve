@@ -16,6 +16,7 @@
 
     // ─── State ───
     const STORAGE_KEY = 'timeBankGuestData_v1';
+    const GUEST_V2_KEY = 'timeBankGuestData_v2';
     const HISTORY_KEY = 'timeBankGuestHistory_v1';
     const HISTORY_LIMIT = 2000;
     let timeBank = 0; // total banked seconds (can be negative)
@@ -25,15 +26,25 @@
     let timerInterval = null;
     let lastTickTimestamp = null;
     let activeAnchorTimestamp = null;
-    let pendingActionAnchorTimestamp = null;
     let actionInFlight = false;
-    let previousActionState = null;
     let stateVersion = 0;
     let lastServerNowTimestamp = 0;
-    let serverClockOffsetMs = null;
+    let serverClockSampleMs = null;
+    let serverClockSampleMono = null;
+    let v2Snapshot = null;
+    let v2BoundaryMono = null;
+    let v2CommittedState = null;
+    let v2CommittedBoundaryMono = null;
+    let v2ActionQueue = [];
+    let v2WorkerRunning = false;
+    let deferredV2State = null;
+    let guestSnapshot = null;
+    let guestBoundaryMono = null;
     let audioCtx = null;
     let toastTimeout = null;
 	let signedIn = false;
+	let authResolved = false;
+	let connectionState = 'connecting';
 	let initialSyncPending = true;
 	let queuedInitialActions = [];
 	let syncInFlight = false;
@@ -107,76 +118,305 @@
     }
 
 	function applyServerState(state, announce = true) {
-		if (!state || !Number.isFinite(state.balance_seconds)) return;
-		const incomingVersion = Number.isFinite(state.version) ? Math.floor(state.version) : 0;
-		const serverNowTimestamp = Date.parse(state.server_now || '');
-		if (actionInFlight && incomingVersion <= stateVersion) return;
-		if (incomingVersion < stateVersion) return;
-		if (incomingVersion === stateVersion && Number.isFinite(serverNowTimestamp)
-			&& serverNowTimestamp <= lastServerNowTimestamp) return;
-		if (mode !== 'idle') tick();
-		const keepLocalProgress = !initialSyncPending && mode === state.mode
-			&& (actionInFlight || incomingVersion === stateVersion);
-		const localBalance = timeBank;
-		const localActivityElapsed = activityElapsed;
-		stopInterval();
-		timeBank = Math.floor(state.balance_seconds);
-		mode = state.mode === 'working' || state.mode === 'playing' ? state.mode : 'idle';
-		activityMode = state.activity_mode === 'working' || state.activity_mode === 'playing'
-			? state.activity_mode : null;
-		activityElapsed = Number.isFinite(state.activity_elapsed_seconds)
-			? Math.max(0, Math.floor(state.activity_elapsed_seconds)) : 0;
-		const serverAnchorTimestamp = Date.parse(state.anchor_at || '');
-		const projectedServerNow = serverClockOffsetMs === null
-			? serverNowTimestamp
-			: Math.max(serverNowTimestamp, Date.now() + serverClockOffsetMs);
-		const elapsedAtSnapshot = mode !== 'idle'
-			&& Number.isFinite(serverAnchorTimestamp)
-			&& Number.isFinite(projectedServerNow)
-			? Math.max(0, Math.floor((projectedServerNow - serverAnchorTimestamp) / 1000))
-			: 0;
-		if (mode === 'working') timeBank += elapsedAtSnapshot;
-		if (mode === 'playing') timeBank -= elapsedAtSnapshot;
-		if (mode !== 'idle') activityElapsed += elapsedAtSnapshot;
-		// A delayed response or refresh can describe an earlier instant than
-		// the one already displayed. Keep the locally elapsed part of the same
-		// running session; a different mode/version still uses server state.
-		if (keepLocalProgress && mode === 'working') timeBank = Math.max(timeBank, localBalance);
-		if (keepLocalProgress && mode === 'playing') timeBank = Math.min(timeBank, localBalance);
-		if (keepLocalProgress && mode !== 'idle') activityElapsed = Math.max(activityElapsed, localActivityElapsed);
-		stateVersion = incomingVersion;
-		if (Number.isFinite(serverNowTimestamp)) lastServerNowTimestamp = serverNowTimestamp;
-		lastTickTimestamp = mode === 'idle' ? null : Date.now();
-		activeAnchorTimestamp = mode === 'idle'
-			? null
-			: lastTickTimestamp - elapsedAtSnapshot * 1000;
-		if (!signedIn) { saveState(); recordHistoryPoint(); }
+		applyV2ServerState(state, announce);
+	}
+	function readGuestSnapshot() {
+		try {
+			const value = JSON.parse(localStorage.getItem(GUEST_V2_KEY) || 'null');
+			if (!value || !Number.isFinite(value.balance_ms_at_boundary) ||
+				!Number.isFinite(value.activity_ms_at_boundary) || value.activity_ms_at_boundary < 0 ||
+				!Number.isFinite(value.boundary_at) || !Number.isFinite(value.revision) || value.revision < 0 ||
+				!['idle', 'working', 'playing'].includes(value.mode) ||
+				(value.activity_mode && !['working', 'playing'].includes(value.activity_mode))) return null;
+			return value;
+		} catch (_) { return null; }
+	}
+
+	function isGuestSnapshotNewer(incoming, current) {
+		if (!current) return true;
+		if (incoming.revision !== current.revision) return incoming.revision > current.revision;
+		// Equal revisions can result from simultaneous tabs. The value currently
+		// in storage wins, so both tabs converge after the storage event.
+		return incoming.writer_id !== current.writer_id;
+	}
+
+	function guestProjectedMilliseconds(at = monotonicNow()) {
+		const elapsed = guestSnapshot.mode === 'idle' ? 0 : Math.max(0, Math.floor(at - guestBoundaryMono));
+		return {
+			balance: guestSnapshot.balance_ms_at_boundary +
+				(guestSnapshot.mode === 'working' ? elapsed : guestSnapshot.mode === 'playing' ? -elapsed : 0),
+			activity: guestSnapshot.activity_ms_at_boundary + elapsed,
+		};
+	}
+
+	function renderGuest(at = monotonicNow()) {
+		if (!guestSnapshot) return;
+		const projected = guestProjectedMilliseconds(at);
+		timeBank = Math.trunc(projected.balance / 1000);
+		activityElapsed = Math.floor(projected.activity / 1000);
+		mode = guestSnapshot.mode;
+		activityMode = guestSnapshot.activity_mode || null;
 		updateDisplay();
-		if (mode !== 'idle') startInterval();
+	}
+
+	function applyGuestSnapshot(snapshot) {
+		stopInterval();
+		guestSnapshot = snapshot;
+		guestBoundaryMono = monotonicNow() - Math.max(0, Date.now() - snapshot.boundary_at);
+		renderGuest();
+		if (snapshot.mode !== 'idle') startInterval();
+	}
+
+	function initializeGuestSnapshot() {
+		const saved = readGuestSnapshot();
+		if (saved) { applyGuestSnapshot(saved); return; }
+		loadAndReconcileState();
+		const snapshot = {
+			balance_ms_at_boundary: timeBank * 1000,
+			activity_ms_at_boundary: activityElapsed * 1000,
+			mode, activity_mode: activityMode,
+			boundary_at: Date.now(), revision: 1, writer_id: newActionID(),
+		};
+		try { localStorage.setItem(GUEST_V2_KEY, JSON.stringify(snapshot)); } catch (_) {}
+		applyGuestSnapshot(snapshot);
+	}
+
+	function guestAction(action, clickedAt = Date.now(), clickedMono = monotonicNow()) {
+		const latest = readGuestSnapshot();
+		if (latest && isGuestSnapshotNewer(latest, guestSnapshot)) applyGuestSnapshot(latest);
+		const projected = guestProjectedMilliseconds(clickedMono);
+		let nextMode = 'idle';
+		let nextActivityMode = guestSnapshot.activity_mode || null;
+		if (action === 'work' || action === 'play') {
+			nextMode = action === 'work' ? 'working' : 'playing';
+			if (nextActivityMode !== nextMode) {
+				nextActivityMode = nextMode;
+				projected.activity = 0;
+			}
+		} else if (action === 'reset_activity') {
+			if (nextActivityMode === 'working') projected.balance -= projected.activity;
+			if (nextActivityMode === 'playing') projected.balance += projected.activity;
+			nextActivityMode = null;
+			projected.activity = 0;
+		}
+		stopInterval();
+		guestSnapshot = {
+			balance_ms_at_boundary: projected.balance,
+			activity_ms_at_boundary: projected.activity,
+			mode: nextMode, activity_mode: nextActivityMode,
+			boundary_at: clickedAt,
+			revision: guestSnapshot.revision + 1, writer_id: newActionID(),
+		};
+		guestBoundaryMono = clickedMono;
+		try { localStorage.setItem(GUEST_V2_KEY, JSON.stringify(guestSnapshot)); } catch (_) {}
+		renderGuest();
+		if (nextMode !== 'idle') startInterval();
+		recordHistoryPoint(clickedAt);
+	}
+
+	function monotonicNow() {
+		return window.performance && typeof window.performance.now === 'function'
+			? window.performance.now() : Date.now();
+	}
+
+	function v2ProjectedMilliseconds(at = monotonicNow()) {
+		const elapsed = v2Snapshot && v2Snapshot.mode !== 'idle'
+			? Math.max(0, Math.floor(at - v2BoundaryMono)) : 0;
+		return {
+			balance: v2Snapshot.balance_ms_at_boundary +
+				(v2Snapshot.mode === 'working' ? elapsed : v2Snapshot.mode === 'playing' ? -elapsed : 0),
+			activity: v2Snapshot.activity_ms_at_boundary + elapsed,
+		};
+	}
+
+	function renderV2(at = monotonicNow()) {
+		if (!v2Snapshot) return;
+		const projected = v2ProjectedMilliseconds(at);
+		timeBank = Math.trunc(projected.balance / 1000);
+		activityElapsed = Math.floor(projected.activity / 1000);
+		mode = v2Snapshot.mode;
+		activityMode = v2Snapshot.activity_mode || null;
+		updateDisplay();
+	}
+
+	function applyV2ServerState(state, announce = true, options = {}) {
+		if (!state || !Number.isFinite(state.balance_ms_at_boundary)) return;
+		if (actionInFlight && !options.force) {
+			if (!deferredV2State || state.version > deferredV2State.version ||
+				(state.version === deferredV2State.version && state.sampled_at > deferredV2State.sampled_at)) {
+				deferredV2State = state;
+			}
+			return;
+		}
+		if (state.version < stateVersion) return;
+		const incomingSample = Date.parse(state.sampled_at || '');
+		if (!options.force && state.version === stateVersion &&
+			Number.isFinite(incomingSample) && incomingSample <= lastServerNowTimestamp) return;
+		const serverBoundary = Date.parse(state.boundary_at || '');
+		const sameBoundary = v2Snapshot && v2Snapshot.version === state.version &&
+			v2Snapshot.boundary_at === state.boundary_at && v2Snapshot.mode === state.mode;
+		let boundaryMono = monotonicNow();
+		if (options.localClickMono !== undefined) {
+			boundaryMono = options.localClickMono;
+		} else if (sameBoundary) {
+			boundaryMono = v2BoundaryMono;
+		} else if (Number.isFinite(serverBoundary) && serverClockSampleMs !== null) {
+			const estimatedServerNow = serverClockSampleMs + monotonicNow() - serverClockSampleMono;
+			boundaryMono -= Math.max(0, estimatedServerNow - serverBoundary);
+		} else if (Number.isFinite(serverBoundary) && Number.isFinite(incomingSample)) {
+			boundaryMono -= Math.max(0, incomingSample - serverBoundary);
+		}
+		stopInterval();
+		v2Snapshot = state;
+		v2BoundaryMono = boundaryMono;
+		v2CommittedState = state;
+		v2CommittedBoundaryMono = boundaryMono;
+		stateVersion = state.version;
+		if (Number.isFinite(incomingSample)) lastServerNowTimestamp = incomingSample;
+		renderV2();
+		if (state.mode !== 'idle') startInterval();
 		if (announce && stateChannel) stateChannel.postMessage(state);
+	}
+
+	function previewV2Action(action, clickedAt, clickedMono) {
+		const projected = v2ProjectedMilliseconds(clickedMono);
+		let nextMode = 'idle';
+		let nextActivityMode = v2Snapshot.activity_mode || null;
+		if (action === 'work' || action === 'play') {
+			nextMode = action === 'work' ? 'working' : 'playing';
+			if (nextActivityMode !== nextMode) {
+				nextActivityMode = nextMode;
+				projected.activity = 0;
+			}
+		} else if (action === 'reset_activity') {
+			if (nextActivityMode === 'working') projected.balance -= projected.activity;
+			if (nextActivityMode === 'playing') projected.balance += projected.activity;
+			nextActivityMode = null;
+			projected.activity = 0;
+		}
+		stopInterval();
+		v2Snapshot = {
+			...v2Snapshot,
+			balance_ms_at_boundary: projected.balance,
+			activity_ms_at_boundary: projected.activity,
+			mode: nextMode,
+			activity_mode: nextActivityMode,
+			boundary_at: new Date(clickedAt).toISOString(),
+		};
+		v2BoundaryMono = clickedMono;
+		renderV2();
+		if (nextMode !== 'idle') startInterval();
+	}
+
+	function newActionID() {
+		if (window.crypto && typeof window.crypto.randomUUID === 'function') return window.crypto.randomUUID();
+		return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, character => {
+			const random = Math.floor(Math.random() * 16);
+			return (character === 'x' ? random : (random & 3) | 8).toString(16);
+		});
+	}
+
+	async function serverActionV2(action, clickedAt = Date.now(), clickedMono = monotonicNow()) {
+		const entry = { action, clickedAt, clickedMono, id: newActionID() };
+		v2ActionQueue.push(entry);
+		actionInFlight = true;
+		previewV2Action(action, entry.clickedAt, entry.clickedMono);
+		if (v2WorkerRunning) return true;
+		v2WorkerRunning = true;
+		try {
+			while (v2ActionQueue.length) {
+				const current = v2ActionQueue[0];
+				const body = {
+					action: current.action,
+					action_id: current.id,
+					expected_version: stateVersion,
+				};
+				if (serverClockSampleMs !== null) {
+					body.client_action_at = new Date(serverClockSampleMs + current.clickedMono - serverClockSampleMono).toISOString();
+				}
+				const requestOptions = { method: 'POST', body: JSON.stringify(body) };
+				let response;
+				try {
+					response = await window.TimeBankAuth.api('/api/time-bank/v2', requestOptions);
+				} catch (_) {
+					response = await window.TimeBankAuth.api('/api/time-bank/v2', requestOptions);
+				}
+				if (!response.ok && response.status >= 500) {
+					response = await window.TimeBankAuth.api('/api/time-bank/v2', requestOptions);
+				}
+				if (!response.ok) throw new Error(response.status === 409
+					? 'This timer changed on another device. Loading its latest state.'
+					: 'Could not sync that change. Check your connection and try again.');
+				const result = await response.json();
+				if (!Number.isFinite(result.time_bank?.balance_ms_at_boundary)) throw new Error('invalid v2 timer acknowledgement');
+				if (result.action_id !== current.id) throw new Error('action acknowledgement mismatch');
+				v2ActionQueue.shift();
+				if (!v2ActionQueue.length) actionInFlight = false;
+				applyV2ServerState(result.time_bank, true, {
+					force: true,
+					...((current.action === 'work' || current.action === 'play') && !result.clamped)
+						? { localClickMono: current.clickedMono } : {},
+				});
+				for (const queued of v2ActionQueue) {
+					previewV2Action(queued.action, queued.clickedAt, queued.clickedMono);
+				}
+				if (!v2ActionQueue.length && deferredV2State) {
+					const deferred = deferredV2State;
+					deferredV2State = null;
+					applyV2ServerState(deferred);
+				}
+			}
+			return true;
+		} catch (error) {
+			v2ActionQueue = [];
+			actionInFlight = false;
+			deferredV2State = null;
+			if (v2CommittedState) applyV2ServerState(v2CommittedState, false, {
+				force: true, localClickMono: v2CommittedBoundaryMono,
+			});
+			showToast(error.message || 'Could not sync that change. Check your connection and try again.', true);
+			await syncFromServer();
+			return false;
+		} finally {
+			v2WorkerRunning = false;
+			updateButtonStates();
+		}
 	}
 
 	async function syncFromServer() {
 		if (syncInFlight || document.visibilityState === 'hidden') return;
 		syncInFlight = true;
-		const requestStartedAt = Date.now();
+		const requestStartedMono = monotonicNow();
 		try {
-			const response = await window.TimeBankAuth.api('/api/time-bank');
-			if (response.status === 401) { signedIn = false; return; }
+			const response = await window.TimeBankAuth.api('/api/time-bank/v2');
+			if (response.status === 401) {
+				if (!authResolved || signedIn) initializeGuestSnapshot();
+				signedIn = false;
+				authResolved = true;
+				connectionState = 'guest';
+				updateDisplay();
+				return;
+			}
 			if (!response.ok) throw new Error('sync failed');
 			const result = await response.json();
-			const receivedAt = Date.now();
-			const serverNow = Date.parse(result.time_bank?.server_now || '');
-			const roundTripMs = receivedAt - requestStartedAt;
+			if (!Number.isFinite(result.time_bank?.balance_ms_at_boundary)) throw new Error('invalid v2 timer state');
+			const receivedMono = monotonicNow();
+			const serverNow = Date.parse(result.time_bank?.sampled_at || result.time_bank?.server_now || '');
+			const roundTripMs = receivedMono - requestStartedMono;
 			if (Number.isFinite(serverNow) && roundTripMs >= 0 && roundTripMs <= 2000) {
 				// Match the server's clock using a round-trip sample. A device's
 				// wall clock can differ by seconds even on the same local network.
-				serverClockOffsetMs = serverNow - (requestStartedAt + receivedAt) / 2;
+				serverClockSampleMs = serverNow;
+				serverClockSampleMono = (requestStartedMono + receivedMono) / 2;
 			}
 			signedIn = true;
+			authResolved = true;
+			connectionState = 'connected';
 			applyServerState(result.time_bank, false);
+			if (!initialSyncPending) startEventStream();
 		} catch (_) {
-			// Keep the cached timer usable during a temporary network interruption.
+			connectionState = 'reconnecting';
+			updateModeUI();
 		} finally {
 			syncInFlight = false;
 		}
@@ -184,82 +424,17 @@
 
 	function startEventStream() {
 		if (eventSource || !signedIn || !('EventSource' in window)) return;
-		eventSource = new EventSource('/api/time-bank/events');
+		eventSource = new EventSource('/api/time-bank/v2/events');
 		eventSource.addEventListener('state', event => {
 			try { applyServerState(JSON.parse(event.data)); } catch (_) {}
 		});
 		// EventSource reconnects automatically after transient network failures.
 	}
 
-	async function serverAction(action, actionTimestamp = Date.now()) {
-		if (actionInFlight) return false;
-		const previous = {
-			timeBank,
-			mode,
-			activityMode,
-			activityElapsed,
-			lastTickTimestamp,
-			activeAnchorTimestamp,
-			stateVersion,
-			lastServerNowTimestamp,
-		};
-		const clickTimestamp = actionTimestamp;
-		const body = {
-			action,
-			expected_version: stateVersion,
-		};
-		if (serverClockOffsetMs !== null) {
-			body.client_action_at = new Date(clickTimestamp + serverClockOffsetMs).toISOString();
-		}
-		pendingActionAnchorTimestamp = clickTimestamp;
-		previousActionState = previous;
-		actionInFlight = true;
-		applyOptimisticServerAction(action, clickTimestamp);
-		try {
-			const response = await window.TimeBankAuth.api('/api/time-bank', {
-				method: 'POST', body: JSON.stringify(body),
-			});
-			if (!response.ok) throw new Error('update failed');
-			const result = await response.json();
-			applyServerState(result.time_bank);
-			pendingActionAnchorTimestamp = null;
-			previousActionState = null;
-			actionInFlight = false;
-			updateButtonStates();
-			return true;
-		} catch (_) {
-			pendingActionAnchorTimestamp = null;
-			actionInFlight = false;
-			if (previousActionState) {
-				stopInterval();
-				timeBank = previousActionState.timeBank;
-				mode = previousActionState.mode;
-				activityMode = previousActionState.activityMode;
-				activityElapsed = previousActionState.activityElapsed;
-				lastTickTimestamp = previousActionState.lastTickTimestamp;
-				activeAnchorTimestamp = previousActionState.activeAnchorTimestamp;
-				stateVersion = previousActionState.stateVersion;
-				lastServerNowTimestamp = previousActionState.lastServerNowTimestamp;
-				const rollbackElapsed = mode !== 'idle' && lastTickTimestamp !== null
-					? Math.max(0, Math.floor((Date.now() - lastTickTimestamp) / 1000)) : 0;
-				if (mode === 'working') {
-					timeBank += rollbackElapsed;
-					activityElapsed += rollbackElapsed;
-				} else if (mode === 'playing') {
-					timeBank -= rollbackElapsed;
-					activityElapsed += rollbackElapsed;
-				}
-				if (lastTickTimestamp !== null) lastTickTimestamp += rollbackElapsed * 1000;
-				if (mode !== 'idle') startInterval();
-			}
-			previousActionState = null;
-			updateDisplay();
-			showToast('Could not sync that change. Check your connection and try again.', true);
-			syncFromServer();
-			return false;
-		}
+	async function serverAction(action, actionTimestamp = Date.now(), actionMono = monotonicNow()) {
+		if (!v2Snapshot) return false;
+		return serverActionV2(action, actionTimestamp, actionMono);
 	}
-
 	function applyOptimisticServerAction(action, clickTimestamp) {
 		if (mode !== 'idle') tick(clickTimestamp);
 		if (action === 'work' || action === 'play') {
@@ -444,6 +619,9 @@
             modeIndicator.classList.add('playing');
             modeLabel.textContent = 'PLAYING';
         }
+		if (!authResolved) modeLabel.textContent = connectionState === 'reconnecting' ? 'RECONNECTING' : 'CONNECTING';
+		else if (actionInFlight) modeLabel.textContent += ' · SAVING';
+		else if (connectionState === 'reconnecting') modeLabel.textContent += ' · RECONNECTING';
     }
 
     function updateButtonStates() {
@@ -471,7 +649,7 @@
             btnStop.disabled = true;
             btnWork.disabled = false;
         }
-        if (actionInFlight) {
+        if (actionInFlight && !v2Snapshot) {
             btnWork.disabled = true;
             btnPlay.disabled = true;
             btnStop.disabled = true;
@@ -509,6 +687,14 @@
     }
 
     function tick(now = Date.now()) {
+		if (signedIn && v2Snapshot) {
+			renderV2();
+			return;
+		}
+		if (!signedIn && guestSnapshot) {
+			renderGuest();
+			return;
+		}
         if (lastTickTimestamp === null || mode === 'idle') return;
         const elapsed = Math.max(0, Math.floor((now - lastTickTimestamp) / 1000));
         if (!elapsed) return;
@@ -558,7 +744,7 @@
 	function queueDuringInitialSync(action) {
 		if (!initialSyncPending) return false;
 		const clickedAt = Date.now();
-		queuedInitialActions.push({ action, clickedAt });
+		queuedInitialActions.push({ action, clickedAt, clickedMono: monotonicNow() });
 		applyOptimisticServerAction(action, clickedAt);
 		return true;
 	}
@@ -593,6 +779,7 @@
 			await serverAction(mode === 'working' ? 'stop' : 'work');
 			return;
 		}
+		if (guestSnapshot) { guestAction(mode === 'working' ? 'stop' : 'work'); return; }
         if (mode === 'working') {
             tick();
             stopInterval();
@@ -621,6 +808,7 @@
 			await serverAction(mode === 'playing' ? 'stop' : 'play');
 			return;
 		}
+		if (guestSnapshot) { guestAction(mode === 'playing' ? 'stop' : 'play'); return; }
         if (mode === 'playing') {
             tick();
             stopInterval();
@@ -651,6 +839,7 @@
 			await serverAction('stop');
 			return;
 		}
+		if (guestSnapshot) { guestAction('stop'); return; }
         tick();
         stopInterval();
         mode = 'idle';
@@ -667,6 +856,7 @@
 			await serverAction('reset_activity');
 			return;
 		}
+		if (guestSnapshot) { guestAction('reset_activity'); return; }
 
         tick();
         stopInterval();
@@ -710,7 +900,7 @@
 
     window.addEventListener('beforeunload', () => {
 		tick();
-		if (!signedIn) { saveState(); recordHistoryPoint(); }
+		if (!signedIn && !guestSnapshot) { saveState(); recordHistoryPoint(); }
         if (timerInterval) clearInterval(timerInterval);
 		if (syncInterval) clearInterval(syncInterval);
 		if (eventSource) eventSource.close();
@@ -718,7 +908,13 @@
     });
 
     window.addEventListener('storage', (event) => {
+		if (event.key === GUEST_V2_KEY && event.newValue && !signedIn) {
+			const latest = readGuestSnapshot();
+			if (latest && isGuestSnapshotNewer(latest, guestSnapshot)) applyGuestSnapshot(latest);
+			return;
+		}
         if (event.key === STORAGE_KEY && event.newValue) {
+			if (guestSnapshot) return;
             try {
                 const saved = JSON.parse(event.newValue);
                 if (saved && typeof saved.timeBank === 'number') {
@@ -796,22 +992,27 @@
 
     // ─── Initialize ───
     async function init() {
-        loadAndReconcileState();
-        recordHistoryPoint();
         updateDisplay();
-        if (mode !== 'idle') startInterval();
 		await syncFromServer();
+		if (!authResolved) {
+			setTimeout(init, 2000);
+			return;
+		}
 		initialSyncPending = false;
 		const actions = queuedInitialActions;
 		queuedInitialActions = [];
 		if (signedIn) {
-			for (const { action, clickedAt } of actions) {
-				if (!await serverAction(action, clickedAt)) break;
+			for (const { action, clickedAt, clickedMono } of actions) {
+				if (!await serverAction(action, clickedAt, clickedMono)) break;
 			}
-		} else if (actions.length) {
-			tick();
-			saveState();
+		} else {
+			for (const { action, clickedAt, clickedMono } of actions) {
+				if (guestSnapshot) guestAction(action, clickedAt, clickedMono);
+				else applyOptimisticServerAction(action, clickedAt);
+			}
+			if (actions.length && !guestSnapshot) { tick(); saveState(); recordHistoryPoint(); }
 		}
+		if (!signedIn && mode !== 'idle') startInterval();
 		startEventStream();
 		// A low-frequency fallback heals state if a proxy blocks event streams.
 		syncInterval = setInterval(syncFromServer, 300000);

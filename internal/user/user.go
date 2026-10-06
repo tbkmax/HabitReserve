@@ -104,19 +104,50 @@ type TimeBankAction struct {
 	ExpectedVersion *int64
 }
 
+// TimeBankV2State is the stored timer boundary. Reads, actions, and events use
+// identical field meanings; sampled_at is separate from the stored boundary.
+type TimeBankV2State struct {
+	BalanceMilliseconds  int64      `json:"balance_ms_at_boundary"`
+	ActivityMilliseconds int64      `json:"activity_ms_at_boundary"`
+	Mode                 string     `json:"mode"`
+	ActivityMode         string     `json:"activity_mode,omitempty"`
+	BoundaryAt           time.Time  `json:"boundary_at"`
+	ActivityStartedAt    *time.Time `json:"activity_started_at,omitempty"`
+	Version              int64      `json:"version"`
+	SampledAt            time.Time  `json:"sampled_at"`
+}
+
+type TimeBankV2Action struct {
+	ID              string
+	Name            string
+	ClientActionAt  *time.Time
+	ExpectedVersion *int64
+}
+
+type TimeBankV2Result struct {
+	State      TimeBankV2State `json:"time_bank"`
+	ActionID   string          `json:"action_id"`
+	ReceivedAt time.Time       `json:"received_at"`
+	AcceptedAt time.Time       `json:"accepted_at"`
+	Clamped    bool            `json:"clamped"`
+}
+
 type TimeBankInitial struct {
 	BalanceSeconds         int64
+	BalanceMilliseconds    *int64
 	Mode                   string
 	ActivityMode           string
 	ActivityElapsedSeconds int64
+	ActivityMilliseconds   *int64
 	Sessions               []TimeBankSession
 }
 
 type TimeBankSession struct {
-	Mode            string    `json:"mode"`
-	StartedAt       time.Time `json:"started_at"`
-	EndedAt         time.Time `json:"ended_at"`
-	DurationSeconds int64     `json:"duration_seconds"`
+	Mode                 string    `json:"mode"`
+	StartedAt            time.Time `json:"started_at"`
+	EndedAt              time.Time `json:"ended_at"`
+	DurationSeconds      int64     `json:"duration_seconds"`
+	DurationMilliseconds int64     `json:"duration_milliseconds,omitempty"`
 }
 
 type TimePeriodStats struct {
@@ -230,6 +261,8 @@ type RankingStore interface {
 type TimeBankStore interface {
 	TimeBank(ctx context.Context, id int64) (TimeBankState, error)
 	ApplyTimeBankAction(ctx context.Context, id int64, action TimeBankAction) (TimeBankState, error)
+	TimeBankV2(ctx context.Context, id int64) (TimeBankV2State, error)
+	ApplyTimeBankActionV2(ctx context.Context, id int64, action TimeBankV2Action) (TimeBankV2Result, error)
 	TimeBankStats(ctx context.Context, id int64) (TimeBankStats, error)
 	StopAllTimeBanks(ctx context.Context) error
 }

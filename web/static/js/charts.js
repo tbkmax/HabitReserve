@@ -1,5 +1,6 @@
 (function() {
     const STORAGE_KEY = 'timeBankGuestData_v1';
+    const GUEST_V2_KEY = 'timeBankGuestData_v2';
     const HISTORY_KEY = 'timeBankGuestHistory_v1';
     const HISTORY_LIMIT = 2000;
     const RANGE_MS = {
@@ -28,6 +29,8 @@
     let liveInterval = null;
 	let serverSyncInterval = null;
 	let eventSource = null;
+	let signedIn = false;
+	let serverClockOffsetMs = null;
 	const stateChannel = 'BroadcastChannel' in window ? new BroadcastChannel('time-bank-state') : null;
 
     function readState() {
@@ -39,6 +42,17 @@
             lastTickTimestamp: Date.now(),
         };
         try {
+            const guestV2 = JSON.parse(localStorage.getItem(GUEST_V2_KEY) || 'null');
+            if (guestV2 && Number.isFinite(guestV2.balance_ms_at_boundary) &&
+                Number.isFinite(guestV2.activity_ms_at_boundary) && Number.isFinite(guestV2.boundary_at)) {
+                return {
+                    timeBank: guestV2.balance_ms_at_boundary / 1000,
+                    mode: guestV2.mode === 'working' || guestV2.mode === 'playing' ? guestV2.mode : 'idle',
+                    activityMode: guestV2.activity_mode || null,
+                    activityElapsed: guestV2.activity_ms_at_boundary / 1000,
+                    lastTickTimestamp: guestV2.boundary_at,
+                };
+            }
             const parsed = JSON.parse(localStorage.getItem(STORAGE_KEY));
             if (!parsed || !Number.isFinite(parsed.timeBank)) return fallback;
             return {
@@ -77,6 +91,21 @@
     }
 
 	function applyServerState(state) {
+		if (state && Number.isFinite(state.balance_ms_at_boundary)) {
+			const boundary = Date.parse(state.boundary_at || '');
+			const sampled = Date.parse(state.sampled_at || '');
+			baseState = {
+				timeBank: state.balance_ms_at_boundary / 1000,
+				mode: state.mode === 'working' || state.mode === 'playing' ? state.mode : 'idle',
+				activityMode: state.activity_mode || null,
+				activityElapsed: state.activity_ms_at_boundary / 1000,
+				lastTickTimestamp: Number.isFinite(boundary) && serverClockOffsetMs !== null
+					? boundary - serverClockOffsetMs
+					: Date.now() - Math.max(0, sampled - boundary),
+			};
+			drawChart();
+			return;
+		}
 		if (!state || !Number.isFinite(state.balance_seconds)) return;
 		baseState = {
 			timeBank: Math.floor(state.balance_seconds),
@@ -90,10 +119,18 @@
 
 	async function syncFromServer() {
 		if (document.visibilityState === 'hidden' || !window.TimeBankAuth) return;
+		const requestStartedAt = Date.now();
 		try {
-			const response = await window.TimeBankAuth.api('/api/time-bank');
+			const response = await window.TimeBankAuth.api('/api/time-bank/v2');
+			if (response.status === 401) { signedIn = false; baseState = readState(); drawChart(); return; }
 			if (!response.ok) return;
 			const result = await response.json();
+			const receivedAt = Date.now();
+			const sampled = Date.parse(result.time_bank?.sampled_at || '');
+			if (Number.isFinite(sampled) && receivedAt - requestStartedAt <= 2000) {
+				serverClockOffsetMs = sampled - (requestStartedAt + receivedAt) / 2;
+			}
+			signedIn = true;
 			applyServerState(result.time_bank);
 			try {
 				const profileResponse = await window.TimeBankAuth.api('/api/me?include=stats');
@@ -111,7 +148,7 @@
 
 	function startEventStream() {
 		if (eventSource || !('EventSource' in window)) return;
-		eventSource = new EventSource('/api/time-bank/events');
+		eventSource = new EventSource('/api/time-bank/v2/events');
 		eventSource.addEventListener('state', event => {
 			try { applyServerState(JSON.parse(event.data)); } catch (_) {}
 		});
@@ -124,7 +161,7 @@
             current.timeBank += current.mode === 'working' ? elapsed : -elapsed;
             current.activityElapsed += elapsed;
         }
-        current.timeBank = Math.floor(current.timeBank);
+        current.timeBank = Math.trunc(current.timeBank);
         return current;
     }
 
@@ -586,14 +623,14 @@
     });
 
     window.addEventListener('storage', event => {
-        if (event.key === STORAGE_KEY) baseState = readState();
+        if ((event.key === STORAGE_KEY || event.key === GUEST_V2_KEY) && !signedIn) baseState = readState();
         if (event.key === HISTORY_KEY) history = readHistory();
         drawChart();
     });
 
     document.addEventListener('visibilitychange', () => {
         if (document.visibilityState === 'visible') {
-            baseState = readState();
+            if (!signedIn) baseState = readState();
             history = readHistory();
             drawChart();
 			syncFromServer();

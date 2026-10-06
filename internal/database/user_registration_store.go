@@ -11,6 +11,14 @@ import (
 )
 
 func (s *UserStore) Create(ctx context.Context, email, username, passwordHash string, initial user.TimeBankInitial) (user.User, error) {
+	balanceMilliseconds := initial.BalanceSeconds * 1000
+	if initial.BalanceMilliseconds != nil {
+		balanceMilliseconds = *initial.BalanceMilliseconds
+	}
+	activityMilliseconds := initial.ActivityElapsedSeconds * 1000
+	if initial.ActivityMilliseconds != nil {
+		activityMilliseconds = *initial.ActivityMilliseconds
+	}
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return user.User{}, fmt.Errorf("begin create user: %w", err)
@@ -37,23 +45,33 @@ func (s *UserStore) Create(ctx context.Context, email, username, passwordHash st
 		return user.User{}, fmt.Errorf("create user settings: %w", err)
 	}
 	if _, err := tx.Exec(ctx, `INSERT INTO time_bank_states
-		(user_id, balance_seconds, mode, activity_mode, activity_elapsed_seconds, activity_started_at)
-		VALUES ($1, $2, $3, NULLIF($4, ''), $5,
-			CASE WHEN $4 = '' THEN NULL ELSE NOW() - make_interval(secs => $6) END)`, value.ID, initial.BalanceSeconds,
-		initial.Mode, initial.ActivityMode, initial.ActivityElapsedSeconds, float64(initial.ActivityElapsedSeconds)); err != nil {
+		(user_id, balance_seconds, balance_milliseconds, mode, activity_mode,
+		 activity_elapsed_seconds, activity_elapsed_milliseconds, activity_started_at)
+		VALUES ($1, $2, $3, $4, NULLIF($5, ''), $6, $7,
+			CASE WHEN $5 = '' THEN NULL ELSE NOW() - make_interval(secs => $8) END)`, value.ID,
+		initial.BalanceSeconds, balanceMilliseconds, initial.Mode, initial.ActivityMode,
+		initial.ActivityElapsedSeconds, activityMilliseconds, float64(activityMilliseconds)/1000); err != nil {
 		return user.User{}, fmt.Errorf("create HabitReserve state: %w", err)
 	}
 	for _, session := range initial.Sessions {
+		durationMilliseconds := session.DurationMilliseconds
+		if durationMilliseconds == 0 {
+			durationMilliseconds = session.DurationSeconds * 1000
+		}
 		if _, err := tx.Exec(ctx, `INSERT INTO time_bank_sessions
-			(user_id, mode, started_at, ended_at, duration_seconds) VALUES ($1, $2, $3, $4, $5)`,
-			value.ID, session.Mode, session.StartedAt, session.EndedAt, session.DurationSeconds); err != nil {
+			(user_id, mode, started_at, ended_at, duration_seconds, duration_milliseconds)
+			VALUES ($1, $2, $3, $4, $5, $6)`,
+			value.ID, session.Mode, session.StartedAt, session.EndedAt, session.DurationSeconds, durationMilliseconds); err != nil {
 			return user.User{}, fmt.Errorf("import HabitReserve session: %w", err)
 		}
 	}
-	if _, err := tx.Exec(ctx, `INSERT INTO leaderboard_stats (user_id, work_seconds, play_seconds)
+	if _, err := tx.Exec(ctx, `INSERT INTO leaderboard_stats
+		(user_id, work_seconds, play_seconds, work_milliseconds, play_milliseconds)
 		SELECT $1,
-			COALESCE(SUM(duration_seconds) FILTER (WHERE mode='working'), 0),
-			COALESCE(SUM(duration_seconds) FILTER (WHERE mode='playing'), 0)
+			COALESCE(SUM(duration_milliseconds) FILTER (WHERE mode='working'), 0)/1000,
+			COALESCE(SUM(duration_milliseconds) FILTER (WHERE mode='playing'), 0)/1000,
+			COALESCE(SUM(duration_milliseconds) FILTER (WHERE mode='working'), 0),
+			COALESCE(SUM(duration_milliseconds) FILTER (WHERE mode='playing'), 0)
 		FROM time_bank_sessions WHERE user_id=$1`, value.ID); err != nil {
 		return user.User{}, fmt.Errorf("create leaderboard stats: %w", err)
 	}

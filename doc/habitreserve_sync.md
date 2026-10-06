@@ -6,18 +6,18 @@ This document covers the server side of TODO 3.6.1.
 
 Each account has one row in `time_bank_states`. It stores:
 
-- the balance at the last server action;
+- the millisecond balance at the last server action;
 - whether the timer is idle, working, or playing;
 - the current activity time;
 - an anchor timestamp and version number.
 
-The server does not update PostgreSQL every second. Instead, it calculates the
-elapsed seconds from the anchor timestamp whenever the state is read or changed.
+The server does not update PostgreSQL every second. Instead, it projects the
+elapsed milliseconds from the anchor timestamp whenever the state is read or changed.
 This keeps database traffic low.
 
 ## Changing the timer
 
-Authenticated clients send actions to `POST /api/time-bank`: `work`, `play`,
+Older authenticated clients send actions to `POST /api/time-bank`: `work`, `play`,
 `stop`, or `reset_activity`. Current clients include `expected_version`, the
 last canonical state they saw. After a short GET round trip establishes an
 approximate server clock offset, they include `client_action_at` translated
@@ -48,7 +48,28 @@ the full timer contract redesign is in
 [`habitreserve_timer_redesign.md`](habitreserve_timer_redesign.md).
 
 `GET /api/time-bank` returns the current calculated state. A new account's
-initial local state is saved when registration creates its database row.
+initial guest state, including millisecond balance, activity, and sessions, is
+saved when registration creates its database row.
+
+## V2 timer contract
+
+The browser home timer and Windows client now use `/api/time-bank/v2` and
+`/api/time-bank/v2/events`. A V2 state reports the stored balance and activity
+in milliseconds at `boundary_at`, plus `mode`, `activity_mode`, `version`, and
+`sampled_at`. GET, POST, and SSE use those fields with identical meanings.
+Clients project the immutable boundary on a monotonic local clock; repainting
+does not write to PostgreSQL. The legacy endpoint remains available for older
+clients and other pages.
+
+V2 actions require a UUID `action_id`, an `action`, and `expected_version`.
+The optional `client_action_at` is translated into server time from a short
+clock sample and the client's monotonic click time. The response repeats `action_id` and reports `received_at`,
+`accepted_at`, and `clamped`. A retry with the same ID returns the original
+receipt, even if the account version has since changed. The server locks the
+account state row and settles milliseconds, sessions, balance, and rankings in
+one transaction. Whole seconds are rounded only for legacy displays and
+ranking output. A new forward-only migration adds precision and receipts.
+The action response does not wait for the friend lookup and event fanout.
 
 ## Live updates
 

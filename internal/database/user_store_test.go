@@ -25,6 +25,21 @@ func TestCalculateTimeBankStats(t *testing.T) {
 	}
 }
 
+func TestTimeBankStatsCarriesPartialSecondsAcrossSessions(t *testing.T) {
+	now := time.Date(2026, time.October, 6, 12, 0, 0, 0, time.UTC)
+	sessions := []user.TimeBankSession{
+		{Mode: "working", StartedAt: now.Add(-2 * time.Second), EndedAt: now.Add(-1400 * time.Millisecond), DurationMilliseconds: 600},
+		{Mode: "working", StartedAt: now.Add(-time.Second), EndedAt: now.Add(-400 * time.Millisecond), DurationMilliseconds: 600},
+	}
+	stats := calculateTimeBankStats(1, sessions, now)
+	if stats.WorkSeconds != 1 || stats.Day.WorkSeconds != 1 || stats.History[len(stats.History)-1].BalanceSeconds != 1 {
+		t.Fatalf("partial sessions lost time: %+v", stats)
+	}
+	if wholeSecondsFromMilliseconds(-1) != 0 || wholeSecondsFromMilliseconds(-1001) != -1 {
+		t.Fatal("negative millisecond balances must count complete seconds")
+	}
+}
+
 func TestAcceptedTimeBankActionAt(t *testing.T) {
 	now := time.Date(2026, time.September, 24, 12, 0, 0, 0, time.UTC)
 	anchor := now.Add(-time.Hour)

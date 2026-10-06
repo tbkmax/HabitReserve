@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import threading
+import time
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
@@ -525,13 +526,13 @@ class MainWindow(QMainWindow):
     def set_display_name(self, name: str) -> None:
         self.display_name.setText(f"Signed in as {name}" if name else "")
 
-    def render(self, state: TimeBankState) -> None:
+    def render(self, state: TimeBankState, pending: bool = False) -> None:
         self.balance.setText(format_duration(state.live_balance(), signed=True))
         activity_mode = state.mode if state.mode in {"working", "playing"} else state.activity_mode
         self.activity.setText(format_duration(state.live_activity()))
         color = "#a0c3ec" if activity_mode == "working" else "#ffc285" if activity_mode == "playing" else "#ffffff"
         self.activity.setStyleSheet(f"color: {color};")
-        self.status.setText("Synced with HabitReserve")
+        self.status.setText("Saving timer change…" if pending else "Synced with HabitReserve")
 
     def closeEvent(self, event: QCloseEvent) -> None:
         event.ignore()
@@ -547,8 +548,9 @@ class TimeBankApplication:
         self.api = TimeBankAPI(configured_server_url, tls_ca_file(configured_server_url))
         self.state = TimeBankState()
         self.action_in_flight = False
-        self.queued_actions: list[tuple[str, datetime]] = []
+        self.queued_actions: list[tuple[str, datetime, float]] = []
         self.previous_action_state: TimeBankState | None = None
+        self.deferred_state: TimeBankState | None = None
         self.pending_action_anchor: datetime | None = None
         self.executor = ThreadPoolExecutor(max_workers=2, thread_name_prefix="time-bank")
         self.bridge = Bridge()
@@ -599,17 +601,19 @@ class TimeBankApplication:
         effective = "stop" if action in {"work", "play"} and self.state.mode == {"work": "working", "play": "playing"}[action] else action
         if self.action_in_flight:
             clicked_at = datetime.now(timezone.utc)
-            self.queued_actions.append((effective, clicked_at))
+            clicked_monotonic = time.monotonic()
+            self.queued_actions.append((effective, clicked_at, clicked_monotonic))
             self._apply_optimistic_action(effective, clicked_at)
             return
         expected_version = self.state.version
         self.previous_action_state = self.state
         self.action_in_flight = True
         clicked_at = datetime.now(timezone.utc)
+        clicked_monotonic = time.monotonic()
         self.pending_action_anchor = clicked_at
         self._apply_optimistic_action(effective, clicked_at)
         self._submit(
-            lambda: self.api.action(effective, clicked_at, expected_version),
+            lambda: self.api.action(effective, clicked_at, expected_version, clicked_monotonic),
             "action",
         )
 
@@ -687,11 +691,11 @@ class TimeBankApplication:
             self.refresh_state()
         elif kind == "action" and isinstance(result, TimeBankState):
             if self.queued_actions:
-                action, clicked_at = self.queued_actions.pop(0)
+                action, clicked_at, clicked_monotonic = self.queued_actions.pop(0)
                 self.previous_action_state = result
                 self.pending_action_anchor = clicked_at
                 self._submit(
-                    lambda: self.api.action(action, clicked_at, result.version),
+                    lambda: self.api.action(action, clicked_at, result.version, clicked_monotonic),
                     "action",
                 )
                 return
@@ -699,6 +703,10 @@ class TimeBankApplication:
             self.previous_action_state = None
             self.pending_action_anchor = None
             self._accept_state(result)
+            if self.deferred_state is not None:
+                deferred = self.deferred_state
+                self.deferred_state = None
+                self._accept_state(deferred)
         elif kind == "state" and isinstance(result, TimeBankState):
             self._accept_state(result)
         elif kind == "profile" and isinstance(result, str):
@@ -706,6 +714,8 @@ class TimeBankApplication:
 
     def _accept_state(self, state: TimeBankState) -> None:
         if self.action_in_flight:
+            if self.deferred_state is None or state.version > self.deferred_state.version:
+                self.deferred_state = state
             return
         if (
             state.version == self.state.version
@@ -748,6 +758,7 @@ class TimeBankApplication:
         if kind == "action":
             self.action_in_flight = False
             self.queued_actions.clear()
+            self.deferred_state = None
             self.pending_action_anchor = None
             previous = self.previous_action_state
             self.previous_action_state = None
@@ -771,7 +782,7 @@ class TimeBankApplication:
             self.window.show_logged_out(message)
 
     def _render(self) -> None:
-        self.window.render(self.state) if self.api.access_token else None
+        self.window.render(self.state, pending=self.action_in_flight) if self.api.access_token else None
         self.overlay.set_state(self.state)
 
     def _create_tray(self) -> None:

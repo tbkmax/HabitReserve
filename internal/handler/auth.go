@@ -72,9 +72,11 @@ type credentials struct {
 	PasswordConfirmation string `json:"password_confirmation"`
 	TimeBank             *struct {
 		BalanceSeconds         int64                  `json:"balance_seconds"`
+		BalanceMilliseconds    *int64                 `json:"balance_milliseconds,omitempty"`
 		Mode                   string                 `json:"mode"`
 		ActivityMode           string                 `json:"activity_mode"`
 		ActivityElapsedSeconds int64                  `json:"activity_elapsed_seconds"`
+		ActivityMilliseconds   *int64                 `json:"activity_elapsed_milliseconds,omitempty"`
 		Sessions               []user.TimeBankSession `json:"sessions,omitempty"`
 	} `json:"time_bank,omitempty"`
 }

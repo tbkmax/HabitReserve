@@ -62,6 +62,22 @@ class ModelTests(unittest.TestCase):
         self.assertEqual(state.live_activity(), 0)
         self.assertEqual(state.live_activity(local_now + timedelta(seconds=5)), 5)
 
+    def test_v2_delayed_start_ack_keeps_click_anchor(self):
+        clicked_at = datetime.now(timezone.utc) - timedelta(seconds=6)
+        server_boundary = clicked_at + timedelta(seconds=6)
+        state = TimeBankState.from_json({
+            "balance_ms_at_boundary": 123400,
+            "mode": "working",
+            "activity_mode": "working",
+            "activity_ms_at_boundary": 0,
+            "boundary_at": server_boundary.isoformat(),
+            "sampled_at": server_boundary.isoformat(),
+            "version": 8,
+        }, local_action_at=clicked_at)
+
+        self.assertEqual(state.live_activity(), 6)
+        self.assertEqual(state.live_balance(), 129)
+
     def test_stop_preview_freezes_at_click_while_server_response_is_pending(self):
         started = datetime.now(timezone.utc) - timedelta(seconds=20)
         clicked = started + timedelta(seconds=7)

@@ -35,6 +35,8 @@ func NewMux(authHandlers ...*AuthHandler) *http.ServeMux {
 		mux.Handle("/api/presence/leave", auth.Authenticate(http.HandlerFunc(auth.Presence)))
 		mux.Handle("/api/time-bank", auth.Authenticate(http.HandlerFunc(auth.TimeBank)))
 		mux.Handle("/api/time-bank/events", auth.Authenticate(http.HandlerFunc(auth.TimeBankEvents)))
+		mux.Handle("/api/time-bank/v2", auth.Authenticate(http.HandlerFunc(auth.TimeBankV2)))
+		mux.Handle("/api/time-bank/v2/events", auth.Authenticate(http.HandlerFunc(auth.TimeBankV2Events)))
 		mux.Handle("/api/friends", auth.Authenticate(http.HandlerFunc(auth.Friends)))
 		mux.Handle("/api/friends/", auth.Authenticate(http.HandlerFunc(auth.FriendAction)))
 		mux.Handle("/api/friend-events", auth.Authenticate(http.HandlerFunc(auth.FriendEvents)))

@@ -97,6 +97,11 @@ cd desktop
 python -m pytest
 ```
 
+Signed-in browser and desktop timers use `GET/POST /api/time-bank/v2` and
+`GET /api/time-bank/v2/events`. The V2 API returns one stored millisecond
+boundary for reads, actions, and live events; older `/api/time-bank` clients
+remain supported during migration.
+
 ## Documentation
 
 | Topic | Guide |

@@ -16,6 +16,23 @@
     function localTimeBank() {
 		const fallback = { balance_seconds: 0, mode: 'idle', activity_mode: '', activity_elapsed_seconds: 0 };
 		try {
+            const guestV2 = JSON.parse(localStorage.getItem('timeBankGuestData_v2') || 'null');
+            if (guestV2 && Number.isFinite(guestV2.balance_ms_at_boundary) &&
+                Number.isFinite(guestV2.activity_ms_at_boundary) && Number.isFinite(guestV2.boundary_at)) {
+                const mode = guestV2.mode === 'working' || guestV2.mode === 'playing' ? guestV2.mode : 'idle';
+                const elapsed = mode === 'idle' ? 0 : Math.max(0, Date.now() - guestV2.boundary_at);
+                const balanceMs = guestV2.balance_ms_at_boundary +
+                    (mode === 'working' ? elapsed : mode === 'playing' ? -elapsed : 0);
+                return {
+                    balance_seconds: Math.trunc(balanceMs / 1000),
+                    balance_milliseconds: Math.trunc(balanceMs),
+                    mode,
+                    activity_mode: guestV2.activity_mode || '',
+                    activity_elapsed_seconds: Math.floor((guestV2.activity_ms_at_boundary + elapsed) / 1000),
+                    activity_elapsed_milliseconds: Math.trunc(guestV2.activity_ms_at_boundary + elapsed),
+                    sessions: localSessions(),
+                };
+            }
             const saved = JSON.parse(localStorage.getItem('timeBankGuestData_v1'));
 			if (!saved || !Number.isFinite(saved.timeBank)) return fallback;
 			let balance = Math.floor(saved.timeBank);
@@ -47,8 +64,11 @@
 				const start = timeline[index];
 				const end = timeline[index + 1];
 				if (!start || !end || (start.m !== 'working' && start.m !== 'playing') || !Number.isFinite(start.t) || !Number.isFinite(end.t)) continue;
-				const duration = Math.floor((end.t - start.t) / 1000);
-				if (duration > 0) sessions.push({ mode: start.m, started_at: new Date(start.t).toISOString(), ended_at: new Date(end.t).toISOString(), duration_seconds: duration });
+				const durationMilliseconds = Math.trunc(end.t - start.t);
+				if (durationMilliseconds > 0) sessions.push({
+					mode: start.m, started_at: new Date(start.t).toISOString(), ended_at: new Date(end.t).toISOString(),
+					duration_seconds: Math.floor(durationMilliseconds / 1000), duration_milliseconds: durationMilliseconds,
+				});
 			}
 			return sessions.slice(-2000);
 		} catch (_) { return []; }

@@ -268,10 +268,13 @@ The client keeps the server's time-bank event stream open while signed in, so a
 change made in the website (including Stop) appears in the desktop timer without
 waiting for the periodic fallback refresh.
 
-The desktop client samples `server_now` during a short state request to estimate
+The desktop client samples `sampled_at` during a short V2 state request to estimate
 the difference between the server and device clocks. It converts the recorded
 click time before submitting Start or Stop and uses the same offset to display
-action responses without losing elapsed time during network delay. If no
+action responses without losing elapsed time during network delay. The
+acknowledgement for its own Start retains the local click as the display anchor,
+so a delayed response cannot restart the visible count. The window says
+“Saving timer change…” while an action is pending. If no
 reliable clock sample exists yet, it omits the click timestamp and the server
 uses receive time. The longer-term timing protocol is specified in
 [`habitreserve_timer_redesign.md`](habitreserve_timer_redesign.md).

@@ -3,8 +3,10 @@ from __future__ import annotations
 import json
 import ssl
 import threading
+import time
 import urllib.error
 import urllib.request
+import uuid
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 
@@ -31,6 +33,7 @@ class TimeBankAPI:
         self.ca_file = ca_file
         self.access_token = ""
         self.server_clock_offset: timedelta | None = None
+        self.server_clock_sample: tuple[datetime, float] | None = None
         self.ssl_context = ssl.create_default_context()
         if ca_file:
             try:
@@ -89,13 +92,16 @@ class TimeBankAPI:
 
     def state(self) -> TimeBankState:
         request_started = datetime.now(timezone.utc)
-        result = self._request("/api/time-bank")
+        request_started_mono = time.monotonic()
+        result = self._request("/api/time-bank/v2")
         received_at = datetime.now(timezone.utc)
+        received_mono = time.monotonic()
         sample = TimeBankState.from_json(result["time_bank"])
-        round_trip = received_at - request_started
+        round_trip = timedelta(seconds=received_mono - request_started_mono)
         if sample.server_now is not None and timedelta(0) <= round_trip <= timedelta(seconds=2):
             midpoint = request_started + round_trip / 2
             self.server_clock_offset = sample.server_now - midpoint
+            self.server_clock_sample = (sample.server_now, (request_started_mono + received_mono) / 2)
             return TimeBankState.from_json(result["time_bank"], self.server_clock_offset)
         return sample
 
@@ -103,20 +109,35 @@ class TimeBankAPI:
         result = self._request("/api/me")
         return str(result.get("profile", {}).get("display_name", ""))
 
-    def action(self, action: str, client_action_at: datetime, expected_version: int) -> TimeBankState:
+    def action(self, action: str, client_action_at: datetime, expected_version: int,
+               clicked_monotonic: float | None = None) -> TimeBankState:
         body = {
             "action": action,
+            "action_id": str(uuid.uuid4()),
             "expected_version": expected_version,
         }
-        if self.server_clock_offset is not None:
+        if self.server_clock_sample is not None and clicked_monotonic is not None:
+            sampled_at, sampled_mono = self.server_clock_sample
+            body["client_action_at"] = (sampled_at + timedelta(seconds=clicked_monotonic - sampled_mono)).isoformat()
+        elif self.server_clock_offset is not None:
             body["client_action_at"] = (client_action_at + self.server_clock_offset).isoformat()
-        result = self._request("/api/time-bank", "POST", body)
-        return TimeBankState.from_json(result["time_bank"], self.server_clock_offset)
+        try:
+            result = self._request("/api/time-bank/v2", "POST", body)
+        except APIError as error:
+            if error.status not in (0, 500, 502, 503, 504):
+                raise
+            # A lost acknowledgement may follow a committed write. Reusing
+            # the same action ID makes this retry safe.
+            result = self._request("/api/time-bank/v2", "POST", body)
+        return TimeBankState.from_json(
+            result["time_bank"], self.server_clock_offset,
+            local_action_at=client_action_at if action in {"work", "play"} and not result.get("clamped") else None,
+        )
 
     def events(self, stopped: threading.Event):
         """Yield authoritative time-bank states from the server's SSE stream."""
         request = urllib.request.Request(
-            self.server_url + "/api/time-bank/events",
+            self.server_url + "/api/time-bank/v2/events",
             headers={
                 "Accept": "text/event-stream",
                 "Authorization": f"Bearer {self.access_token}",

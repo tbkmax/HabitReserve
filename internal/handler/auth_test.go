@@ -23,16 +23,18 @@ import (
 )
 
 type memoryUsers struct {
-	nextID          int64
-	byID            map[int64]user.User
-	profiles        map[int64]user.Profile
-	timeBanks       map[int64]user.TimeBankState
-	lastSeen        map[int64]time.Time
-	presences       map[int64]map[string]time.Time
-	friendships     map[[2]int64]memoryFriendship
-	messages        []user.DirectMessage
-	announcements   []user.SystemAnnouncement
-	desktopSessions map[string]user.DesktopSession
+	nextID                 int64
+	byID                   map[int64]user.User
+	profiles               map[int64]user.Profile
+	timeBanks              map[int64]user.TimeBankState
+	timeBankReceipts       map[string]user.TimeBankV2Result
+	timeBankReceiptActions map[string]user.TimeBankV2Action
+	lastSeen               map[int64]time.Time
+	presences              map[int64]map[string]time.Time
+	friendships            map[[2]int64]memoryFriendship
+	messages               []user.DirectMessage
+	announcements          []user.SystemAnnouncement
+	desktopSessions        map[string]user.DesktopSession
 }
 
 type memoryFriendship struct {
@@ -41,7 +43,7 @@ type memoryFriendship struct {
 }
 
 func newMemoryUsers() *memoryUsers {
-	return &memoryUsers{nextID: 1, byID: make(map[int64]user.User), profiles: make(map[int64]user.Profile), timeBanks: make(map[int64]user.TimeBankState), lastSeen: make(map[int64]time.Time), presences: make(map[int64]map[string]time.Time), friendships: make(map[[2]int64]memoryFriendship), desktopSessions: make(map[string]user.DesktopSession)}
+	return &memoryUsers{nextID: 1, byID: make(map[int64]user.User), profiles: make(map[int64]user.Profile), timeBanks: make(map[int64]user.TimeBankState), timeBankReceipts: make(map[string]user.TimeBankV2Result), timeBankReceiptActions: make(map[string]user.TimeBankV2Action), lastSeen: make(map[int64]time.Time), presences: make(map[int64]map[string]time.Time), friendships: make(map[[2]int64]memoryFriendship), desktopSessions: make(map[string]user.DesktopSession)}
 }
 
 func (m *memoryUsers) Create(_ context.Context, email, username, passwordHash string, initial user.TimeBankInitial) (user.User, error) {
@@ -126,6 +128,51 @@ func (m *memoryUsers) TimeBank(_ context.Context, id int64) (user.TimeBankState,
 		return user.TimeBankState{}, user.ErrNotFound
 	}
 	return state, nil
+}
+
+func (m *memoryUsers) TimeBankV2(ctx context.Context, id int64) (user.TimeBankV2State, error) {
+	state, err := m.TimeBank(ctx, id)
+	if err != nil {
+		return user.TimeBankV2State{}, err
+	}
+	return user.TimeBankV2State{
+		BalanceMilliseconds:  state.BalanceSeconds * 1000,
+		ActivityMilliseconds: state.ActivityElapsedSeconds * 1000,
+		Mode:                 state.Mode, ActivityMode: state.ActivityMode,
+		BoundaryAt: state.AnchorAt, Version: state.Version, SampledAt: time.Now().UTC(),
+	}, nil
+}
+
+func (m *memoryUsers) ApplyTimeBankActionV2(ctx context.Context, id int64, action user.TimeBankV2Action) (user.TimeBankV2Result, error) {
+	receiptKey := strconv.FormatInt(id, 10) + ":" + action.ID
+	if receipt, ok := m.timeBankReceipts[receiptKey]; ok {
+		original := m.timeBankReceiptActions[receiptKey]
+		if original.Name != action.Name || original.ExpectedVersion == nil || action.ExpectedVersion == nil ||
+			*original.ExpectedVersion != *action.ExpectedVersion ||
+			(original.ClientActionAt == nil) != (action.ClientActionAt == nil) ||
+			(original.ClientActionAt != nil && !original.ClientActionAt.Equal(*action.ClientActionAt)) {
+			return user.TimeBankV2Result{}, user.ErrTimeBankConflict
+		}
+		if receipt.ActionID == action.ID {
+			return receipt, nil
+		}
+	}
+	state, err := m.ApplyTimeBankAction(ctx, id, user.TimeBankAction{
+		Name: action.Name, ClientActionAt: action.ClientActionAt, ExpectedVersion: action.ExpectedVersion,
+	})
+	if err != nil {
+		return user.TimeBankV2Result{}, err
+	}
+	v2, err := m.TimeBankV2(ctx, id)
+	if err != nil {
+		return user.TimeBankV2Result{}, err
+	}
+	result := user.TimeBankV2Result{
+		State: v2, ActionID: action.ID, ReceivedAt: state.ServerNow, AcceptedAt: state.AnchorAt,
+	}
+	m.timeBankReceipts[receiptKey] = result
+	m.timeBankReceiptActions[receiptKey] = action
+	return result, nil
 }
 
 func (m *memoryUsers) ApplyTimeBankAction(_ context.Context, id int64, action user.TimeBankAction) (user.TimeBankState, error) {
@@ -1387,6 +1434,85 @@ func TestRegistrationImportsLocalTimeBankAndActionsRequireAuthentication(t *test
 	}
 }
 
+func TestRegistrationValidatesPreciseGuestTimer(t *testing.T) {
+	mux := authMux()
+	endedAt := time.Now().UTC().Add(-time.Minute).Truncate(time.Millisecond)
+	startedAt := endedAt.Add(-600 * time.Millisecond)
+	registration := map[string]any{
+		"username": "Precise Timer", "email": "precise@example.com", "password": "correct horse", "password_confirmation": "correct horse",
+		"time_bank": map[string]any{
+			"balance_seconds": 0, "balance_milliseconds": -600,
+			"mode": "idle", "activity_mode": "playing",
+			"activity_elapsed_seconds": 0, "activity_elapsed_milliseconds": 600,
+			"sessions": []map[string]any{{
+				"mode": "playing", "started_at": startedAt, "ended_at": endedAt,
+				"duration_seconds": 0, "duration_milliseconds": 600,
+			}},
+		},
+	}
+	if response := requestJSON(t, mux, http.MethodPost, "/api/register", registration, ""); response.Code != http.StatusCreated {
+		t.Fatalf("precise guest register status=%d body=%s", response.Code, response.Body.String())
+	}
+	invalid := registration["time_bank"].(map[string]any)
+	invalid["balance_milliseconds"] = -1600
+	registration["email"] = "invalid-precise@example.com"
+	if response := requestJSON(t, mux, http.MethodPost, "/api/register", registration, ""); response.Code != http.StatusBadRequest {
+		t.Fatalf("inconsistent precise balance status=%d body=%s", response.Code, response.Body.String())
+	}
+}
+
+func TestTimeBankV2ContractAndIdempotentAction(t *testing.T) {
+	users := newMemoryUsers()
+	account, err := users.Create(context.Background(), "v2@example.com", "Timer V2", "hash", user.TimeBankInitial{Mode: "idle"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tokens := auth.NewTokenManager("unit-test-secret", time.Hour)
+	token, err := tokens.Create(account.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mux := handler.NewMux(handler.NewAuthHandler(users, tokens))
+	get := requestJSON(t, mux, http.MethodGet, "/api/time-bank/v2", nil, token)
+	if get.Code != http.StatusOK || !bytes.Contains(get.Body.Bytes(), []byte(`"balance_ms_at_boundary":0`)) ||
+		!bytes.Contains(get.Body.Bytes(), []byte(`"boundary_at"`)) {
+		t.Fatalf("v2 GET status=%d body=%s", get.Code, get.Body.String())
+	}
+	if response := requestJSON(t, mux, http.MethodPost, "/api/time-bank/v2", map[string]any{
+		"action": "work", "expected_version": 1,
+	}, token); response.Code != http.StatusBadRequest {
+		t.Fatalf("missing action ID status=%d", response.Code)
+	}
+	input := map[string]any{
+		"action": "work", "action_id": "550e8400-e29b-41d4-a716-446655440000", "expected_version": 1,
+	}
+	first := requestJSON(t, mux, http.MethodPost, "/api/time-bank/v2", input, token)
+	if first.Code != http.StatusOK || !bytes.Contains(first.Body.Bytes(), []byte(`"version":2`)) {
+		t.Fatalf("v2 action status=%d body=%s", first.Code, first.Body.String())
+	}
+	replay := requestJSON(t, mux, http.MethodPost, "/api/time-bank/v2", input, token)
+	if replay.Code != http.StatusOK || replay.Body.String() != first.Body.String() {
+		t.Fatalf("v2 replay status=%d body=%s", replay.Code, replay.Body.String())
+	}
+	if changed := requestJSON(t, mux, http.MethodPost, "/api/time-bank/v2", map[string]any{
+		"action": "work", "action_id": input["action_id"], "expected_version": 2,
+	}, token); changed.Code != http.StatusConflict {
+		t.Fatalf("same action ID with changed command status=%d", changed.Code)
+	}
+	conflict := requestJSON(t, mux, http.MethodPost, "/api/time-bank/v2", map[string]any{
+		"action": "stop", "action_id": "550e8400-e29b-41d4-a716-446655440001", "expected_version": 1,
+	}, token)
+	if conflict.Code != http.StatusConflict {
+		t.Fatalf("v2 stale version status=%d", conflict.Code)
+	}
+	if response := requestJSON(t, mux, http.MethodGet, "/api/time-bank/v2", nil, ""); response.Code != http.StatusUnauthorized {
+		t.Fatalf("v2 unauthenticated status=%d", response.Code)
+	}
+	if response := requestJSON(t, mux, http.MethodPut, "/api/time-bank/v2", nil, token); response.Code != http.StatusMethodNotAllowed || response.Header().Get("Allow") != "GET, POST" {
+		t.Fatalf("v2 method status=%d allow=%q", response.Code, response.Header().Get("Allow"))
+	}
+}
+
 func TestTimeBankEventStreamSendsInitialState(t *testing.T) {
 	mux := authMux()
 	registration := map[string]string{
@@ -1460,6 +1586,34 @@ func TestTimeBankEventStreamClosesDuringShutdown(t *testing.T) {
 	}
 	// Closing twice must be safe if shutdown cleanup is called more than once.
 	authHandler.CloseEventStreams()
+}
+
+func TestTimeBankV2EventStreamSendsBoundaryAndCloses(t *testing.T) {
+	users := newMemoryUsers()
+	account, _ := users.Create(context.Background(), "v2-stream@example.com", "V2 Stream", "hash", user.TimeBankInitial{Mode: "idle"})
+	tokens := auth.NewTokenManager("unit-test-secret", time.Hour)
+	token, _ := tokens.Create(account.ID)
+	authHandler := handler.NewAuthHandler(users, tokens)
+	mux := handler.NewMux(authHandler)
+	req := httptest.NewRequest(http.MethodGet, "/api/time-bank/v2/events", nil)
+	req.Header.Set("Authorization", "Bearer "+token)
+	recorder := &streamRecorder{ResponseRecorder: httptest.NewRecorder(), flushed: make(chan struct{}, 1)}
+	done := make(chan struct{})
+	go func() { mux.ServeHTTP(recorder, req); close(done) }()
+	select {
+	case <-recorder.flushed:
+	case <-time.After(time.Second):
+		t.Fatal("timed out waiting for V2 timer state")
+	}
+	authHandler.CloseEventStreams()
+	select {
+	case <-done:
+	case <-time.After(time.Second):
+		t.Fatal("V2 timer event stream did not close")
+	}
+	if !bytes.Contains(recorder.Body.Bytes(), []byte(`"balance_ms_at_boundary":0`)) {
+		t.Fatalf("V2 initial boundary missing: %s", recorder.Body.String())
+	}
 }
 
 func TestRegisterValidationAndDuplicateEmail(t *testing.T) {
