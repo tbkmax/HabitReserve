@@ -30,6 +30,7 @@
     let previousActionState = null;
     let stateVersion = 0;
     let lastServerNowTimestamp = 0;
+    let serverClockOffsetMs = null;
     let audioCtx = null;
     let toastTimeout = null;
 	let signedIn = false;
@@ -126,10 +127,13 @@
 		activityElapsed = Number.isFinite(state.activity_elapsed_seconds)
 			? Math.max(0, Math.floor(state.activity_elapsed_seconds)) : 0;
 		const serverAnchorTimestamp = Date.parse(state.anchor_at || '');
+		const projectedServerNow = serverClockOffsetMs === null
+			? serverNowTimestamp
+			: Math.max(serverNowTimestamp, Date.now() + serverClockOffsetMs);
 		const elapsedAtSnapshot = mode !== 'idle'
 			&& Number.isFinite(serverAnchorTimestamp)
-			&& Number.isFinite(serverNowTimestamp)
-			? Math.max(0, Math.floor((serverNowTimestamp - serverAnchorTimestamp) / 1000))
+			&& Number.isFinite(projectedServerNow)
+			? Math.max(0, Math.floor((projectedServerNow - serverAnchorTimestamp) / 1000))
 			: 0;
 		if (mode === 'working') timeBank += elapsedAtSnapshot;
 		if (mode === 'playing') timeBank -= elapsedAtSnapshot;
@@ -155,11 +159,20 @@
 	async function syncFromServer() {
 		if (syncInFlight || document.visibilityState === 'hidden') return;
 		syncInFlight = true;
+		const requestStartedAt = Date.now();
 		try {
 			const response = await window.TimeBankAuth.api('/api/time-bank');
 			if (response.status === 401) { signedIn = false; return; }
 			if (!response.ok) throw new Error('sync failed');
 			const result = await response.json();
+			const receivedAt = Date.now();
+			const serverNow = Date.parse(result.time_bank?.server_now || '');
+			const roundTripMs = receivedAt - requestStartedAt;
+			if (Number.isFinite(serverNow) && roundTripMs >= 0 && roundTripMs <= 2000) {
+				// Match the server's clock using a round-trip sample. A device's
+				// wall clock can differ by seconds even on the same local network.
+				serverClockOffsetMs = serverNow - (requestStartedAt + receivedAt) / 2;
+			}
 			signedIn = true;
 			applyServerState(result.time_bank, false);
 		} catch (_) {
@@ -193,9 +206,11 @@
 		const clickTimestamp = actionTimestamp;
 		const body = {
 			action,
-			client_action_at: new Date(clickTimestamp).toISOString(),
 			expected_version: stateVersion,
 		};
+		if (serverClockOffsetMs !== null) {
+			body.client_action_at = new Date(clickTimestamp + serverClockOffsetMs).toISOString();
+		}
 		pendingActionAnchorTimestamp = clickTimestamp;
 		previousActionState = previous;
 		actionInFlight = true;

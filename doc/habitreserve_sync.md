@@ -18,11 +18,15 @@ This keeps database traffic low.
 ## Changing the timer
 
 Authenticated clients send actions to `POST /api/time-bank`: `work`, `play`,
-`stop`, or `reset_activity`. Current clients include `client_action_at`, the
-UTC click boundary, and `expected_version`, the last canonical state they saw.
-The timestamp is only a latency hint: the server accepts it within a narrow
-window, clamps it to the current session and server receive time, and otherwise
-uses server time. A stale version is rejected with HTTP 409.
+`stop`, or `reset_activity`. Current clients include `expected_version`, the
+last canonical state they saw. After a short GET round trip establishes an
+approximate server clock offset, they include `client_action_at` translated
+from the click time into the server clock domain. Otherwise they omit the
+timestamp and the server uses receive time. This avoids backdating every
+action when the device clock differs from the server's. The timestamp remains
+a latency hint: the server accepts it within a narrow window, clamps it to the
+current session and server receive time, and otherwise uses server time. A
+stale version is rejected with HTTP 409.
 The deprecated `client_elapsed_seconds` field is temporarily accepted for
 rolling upgrades but is ignored; it can no longer replace server-owned time.
 
@@ -39,6 +43,9 @@ refresh or SSE reconnect safely rebases them onto the same server timeline.
 The browser also keeps elapsed progress if a response for the same running
 session arrives late. A click made while its initial account check is pending
 is queued with its original click time and sent after that check completes.
+The offset is an approximation, especially over a slow or asymmetric network;
+the full timer contract redesign is in
+[`habitreserve_timer_redesign.md`](habitreserve_timer_redesign.md).
 
 `GET /api/time-bank` returns the current calculated state. A new account's
 initial local state is saved when registration creates its database row.

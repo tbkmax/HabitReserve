@@ -6,7 +6,7 @@ import threading
 import urllib.error
 import urllib.request
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 
 from .models import TimeBankState
 
@@ -30,6 +30,7 @@ class TimeBankAPI:
         self.server_url = server_url.rstrip("/")
         self.ca_file = ca_file
         self.access_token = ""
+        self.server_clock_offset: timedelta | None = None
         self.ssl_context = ssl.create_default_context()
         if ca_file:
             try:
@@ -87,8 +88,16 @@ class TimeBankAPI:
         self._request("/api/desktop/logout", "POST", {"refresh_token": refresh_token}, authenticated=False)
 
     def state(self) -> TimeBankState:
+        request_started = datetime.now(timezone.utc)
         result = self._request("/api/time-bank")
-        return TimeBankState.from_json(result["time_bank"])
+        received_at = datetime.now(timezone.utc)
+        sample = TimeBankState.from_json(result["time_bank"])
+        round_trip = received_at - request_started
+        if sample.server_now is not None and timedelta(0) <= round_trip <= timedelta(seconds=2):
+            midpoint = request_started + round_trip / 2
+            self.server_clock_offset = sample.server_now - midpoint
+            return TimeBankState.from_json(result["time_bank"], self.server_clock_offset)
+        return sample
 
     def display_name(self) -> str:
         result = self._request("/api/me")
@@ -97,11 +106,12 @@ class TimeBankAPI:
     def action(self, action: str, client_action_at: datetime, expected_version: int) -> TimeBankState:
         body = {
             "action": action,
-            "client_action_at": client_action_at.isoformat(),
             "expected_version": expected_version,
         }
+        if self.server_clock_offset is not None:
+            body["client_action_at"] = (client_action_at + self.server_clock_offset).isoformat()
         result = self._request("/api/time-bank", "POST", body)
-        return TimeBankState.from_json(result["time_bank"])
+        return TimeBankState.from_json(result["time_bank"], self.server_clock_offset)
 
     def events(self, stopped: threading.Event):
         """Yield authoritative time-bank states from the server's SSE stream."""
@@ -114,14 +124,16 @@ class TimeBankAPI:
         )
         try:
             with urllib.request.urlopen(request, timeout=35, context=self.ssl_context) as response:
-                yield from self._state_events(response, stopped)
+                yield from self._state_events(response, stopped, self.server_clock_offset)
         except urllib.error.HTTPError as error:
             raise APIError("Live timer sync was rejected", error.code) from error
         except (urllib.error.URLError, TimeoutError) as error:
             raise APIError("Live timer sync disconnected") from error
 
     @staticmethod
-    def _state_events(lines, stopped: threading.Event):
+    def _state_events(
+        lines, stopped: threading.Event, clock_offset: timedelta | None = None
+    ):
         event_name = ""
         data_lines: list[str] = []
         for raw_line in lines:
@@ -132,7 +144,7 @@ class TimeBankAPI:
                 if event_name == "state" and data_lines:
                     try:
                         payload = json.loads("\n".join(data_lines))
-                        yield TimeBankState.from_json(payload)
+                        yield TimeBankState.from_json(payload, clock_offset)
                     except (KeyError, TypeError, ValueError):
                         # Ignore one malformed event without losing live sync.
                         pass

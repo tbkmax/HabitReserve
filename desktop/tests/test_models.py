@@ -45,6 +45,23 @@ class ModelTests(unittest.TestCase):
         self.assertIn(state.live_balance(), {107, 108})
         self.assertIn(state.live_activity(), {27, 28})
 
+    def test_clock_offset_keeps_delayed_action_response_at_click_boundary(self):
+        local_now = datetime.now(timezone.utc)
+        server_anchor = local_now + timedelta(seconds=6)
+        state = TimeBankState.from_json({
+            "balance_seconds": 100,
+            "mode": "working",
+            "activity_mode": "working",
+            "activity_elapsed_seconds": 0,
+            "anchor_at": server_anchor.isoformat(),
+            "server_now": server_anchor.isoformat(),
+            "version": 2,
+        }, timedelta(seconds=6))
+
+        self.assertEqual(state.live_balance(), 100)
+        self.assertEqual(state.live_activity(), 0)
+        self.assertEqual(state.live_activity(local_now + timedelta(seconds=5)), 5)
+
     def test_stop_preview_freezes_at_click_while_server_response_is_pending(self):
         started = datetime.now(timezone.utc) - timedelta(seconds=20)
         clicked = started + timedelta(seconds=7)

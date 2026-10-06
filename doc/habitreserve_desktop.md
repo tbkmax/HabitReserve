@@ -268,5 +268,13 @@ The client keeps the server's time-bank event stream open while signed in, so a
 change made in the website (including Stop) appears in the desktop timer without
 waiting for the periodic fallback refresh.
 
+The desktop client samples `server_now` during a short state request to estimate
+the difference between the server and device clocks. It converts the recorded
+click time before submitting Start or Stop and uses the same offset to display
+action responses without losing elapsed time during network delay. If no
+reliable clock sample exists yet, it omits the click timestamp and the server
+uses receive time. The longer-term timing protocol is specified in
+[`habitreserve_timer_redesign.md`](habitreserve_timer_redesign.md).
+
 Automatic application tracking and per-program totals are reserved for TODO
 9.1 and TODO 10 and are not part of this release.

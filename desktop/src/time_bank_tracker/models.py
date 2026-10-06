@@ -58,12 +58,14 @@ class TimeBankState:
         self._monotonic_anchor = time.monotonic() - wall_elapsed
 
     @classmethod
-    def from_json(cls, payload: dict[str, Any]) -> "TimeBankState":
+    def from_json(
+        cls, payload: dict[str, Any], clock_offset: timedelta | None = None
+    ) -> "TimeBankState":
         """Build a state from an API/SSE payload.
 
-        The server supplies one canonical anchor and snapshot time. Translate
-        their interval onto this process's monotonic clock so all clients use
-        the same running baseline without depending on matching wall clocks.
+        Translate the server anchor into this process's monotonic clock. Use
+        the measured server offset when available so response latency does not
+        erase elapsed time; otherwise use the snapshot age at receipt.
         """
         balance = payload["balance_seconds"]
         mode = payload.get("mode", "idle")
@@ -86,12 +88,16 @@ class TimeBankState:
         if server_anchor is not None and server_now is not None:
             elapsed_at_snapshot = max(0.0, (server_now - server_anchor).total_seconds())
 
+        local_anchor = received_at - timedelta(seconds=elapsed_at_snapshot)
+        if server_anchor is not None and clock_offset is not None:
+            local_anchor = server_anchor - clock_offset
+
         return cls(
             balance_seconds=math.floor(balance),
             mode=mode if isinstance(mode, str) else "idle",
             activity_mode=activity_mode if isinstance(activity_mode, str) else None,
             activity_elapsed_seconds=max(0, math.floor(activity_elapsed)),
-            anchor_at=received_at - timedelta(seconds=elapsed_at_snapshot),
+            anchor_at=local_anchor,
             version=math.floor(version),
             server_now=server_now,
         )

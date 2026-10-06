@@ -86,7 +86,7 @@ for (const [button, mode, expected] of [
     ['btnWork', 'working', '00:00:08'],
     ['btnPlay', 'playing', '-00:00:08'],
 ]) {
-    test(`${mode} survives delayed initial sync and action response`, async () => {
+    test(`${mode} survives delayed action response`, async () => {
         const initial = deferred();
         const action = deferred();
         let posted;
@@ -97,12 +97,13 @@ for (const [button, mode, expected] of [
             }
             return initial.promise;
         });
-        app.click(button);
-        app.advance(6000);
         initial.resolve({ ok: true, json: async () => ({ time_bank: state('idle', 0) }) });
         await new Promise(resolve => setImmediate(resolve));
+        app.click(button);
+        app.advance(6000);
         assert.equal(posted.action, mode === 'working' ? 'work' : 'play');
         assert.equal(Date.parse(posted.client_action_at), epoch);
+        app.tick();
         assert.equal(app.text('timeDisplay'), mode === 'working' ? '00:00:06' : '-00:00:06');
 
         app.advance(2000);
@@ -131,7 +132,7 @@ test('guest timer settles real elapsed time when a browser tick is delayed', asy
     assert.equal(app.text('timeDisplay'), '00:00:06');
 });
 
-test('start and stop clicks during initial sync retain both click times', async () => {
+test('start and stop during initial sync queue without an uncalibrated timestamp', async () => {
     const initial = deferred();
     const first = deferred();
     const second = deferred();
@@ -150,12 +151,50 @@ test('start and stop clicks during initial sync retain both click times', async 
     await new Promise(resolve => setImmediate(resolve));
     first.resolve({ ok: true, json: async () => ({ time_bank: state('working', 1) }) });
     await new Promise(resolve => setImmediate(resolve));
-    assert.deepEqual(posted.map(item => [item.action, Date.parse(item.client_action_at)]), [
-        ['work', epoch], ['stop', epoch + 3000],
+    assert.deepEqual(posted.map(item => [item.action, item.client_action_at]), [
+        ['work', undefined], ['stop', undefined],
     ]);
     second.resolve({ ok: true, json: async () => ({
         time_bank: { ...state('idle', 2), balance_seconds: 3 },
     }) });
     await new Promise(resolve => setImmediate(resolve));
     assert.equal(app.text('timeDisplay'), '00:00:03');
+});
+
+for (const [button, action, mode, balance] of [
+    ['btnWork', 'work', 'working', '00:00:05'],
+    ['btnPlay', 'play', 'playing', '-00:00:05'],
+]) test(`signed-in ${action} corrects a six-second server clock lead`, async () => {
+    const posted = [];
+    const serverTime = milliseconds => new Date(milliseconds + 6000).toISOString();
+    const app = timerHarness(async (_, options = {}) => {
+        if (options.method !== 'POST') return { ok: true, json: async () => ({
+            time_bank: { ...state('idle', 0),
+                anchor_at: serverTime(epoch), server_now: serverTime(epoch) },
+        }) };
+        const body = JSON.parse(options.body);
+        posted.push(body);
+        if (body.action === action) return { ok: true, json: async () => ({
+            time_bank: { ...state(mode, 1),
+                anchor_at: serverTime(epoch), server_now: serverTime(epoch) },
+        }) };
+        return { ok: true, json: async () => ({
+            time_bank: { ...state('idle', 2), balance_seconds: action === 'work' ? 5 : -5,
+                activity_mode: mode, activity_elapsed_seconds: 5,
+                anchor_at: serverTime(epoch + 5600), server_now: serverTime(epoch + 5600) },
+        }) };
+    });
+    await new Promise(resolve => setImmediate(resolve));
+
+    await app.click(button);
+    assert.equal(posted[0].action, action);
+    assert.equal(Date.parse(posted[0].client_action_at), epoch + 6000);
+    assert.equal(app.text('activityTimeDisplay'), '00:00:00');
+    app.advance(5600);
+    app.tick();
+    assert.equal(app.text('activityTimeDisplay'), '00:00:05');
+    await app.click('btnStop');
+    assert.equal(Date.parse(posted[1].client_action_at), epoch + 11600);
+    assert.equal(app.text('activityTimeDisplay'), '00:00:05');
+    assert.equal(app.text('timeDisplay'), balance);
 });

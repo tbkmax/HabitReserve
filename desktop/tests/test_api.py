@@ -4,7 +4,7 @@ import threading
 import unittest
 import urllib.error
 from email.message import Message
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from unittest.mock import patch
 
 from time_bank_tracker.api import APIError, TimeBankAPI
@@ -39,6 +39,7 @@ class APIEventTests(unittest.TestCase):
 
     def test_action_sends_click_boundary_and_expected_version(self):
         api = TimeBankAPI("http://127.0.0.1:8080")
+        api.server_clock_offset = timedelta(seconds=6)
         captured = {}
 
         def request(path, method="GET", body=None, authenticated=True):
@@ -59,10 +60,39 @@ class APIEventTests(unittest.TestCase):
         self.assertEqual(captured["method"], "POST")
         self.assertEqual(captured["body"], {
             "action": "stop",
-            "client_action_at": clicked_at.isoformat(),
+            "client_action_at": (clicked_at + timedelta(seconds=6)).isoformat(),
             "expected_version": 3,
         })
         self.assertEqual(state.version, 4)
+
+    def test_action_without_clock_sample_uses_server_receive_time(self):
+        api = TimeBankAPI("http://127.0.0.1:8080")
+        captured = {}
+
+        def request(path, method="GET", body=None, authenticated=True):
+            captured.update(body=body)
+            return {"time_bank": {"balance_seconds": 0, "mode": "idle", "version": 1}}
+
+        api._request = request
+        api.action("work", datetime.now(timezone.utc), 0)
+
+        self.assertEqual(captured["body"], {"action": "work", "expected_version": 0})
+
+    def test_state_samples_server_clock(self):
+        api = TimeBankAPI("http://127.0.0.1:8080")
+        server_now = datetime.now(timezone.utc) + timedelta(seconds=6)
+        api._request = lambda *_args, **_kwargs: {"time_bank": {
+            "balance_seconds": 0,
+            "mode": "idle",
+            "anchor_at": server_now.isoformat(),
+            "server_now": server_now.isoformat(),
+            "version": 0,
+        }}
+
+        api.state()
+
+        self.assertIsNotNone(api.server_clock_offset)
+        self.assertAlmostEqual(api.server_clock_offset.total_seconds(), 6, delta=1)
 
     def test_state_events_reads_state_and_ignores_keepalive(self):
         payload = {
