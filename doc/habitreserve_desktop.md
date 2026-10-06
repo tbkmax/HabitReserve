@@ -24,6 +24,10 @@ not collect or save the user's password.
 The server remains authoritative. The client reads and changes the same
 `/api/time-bank` state as the website. It calculates the display between server
 updates from the returned anchor, rather than writing once per second.
+Start and Stop update the window and overlay at the click boundary while the
+server request is pending; the server response then confirms the saved state.
+Clicks made while another timer action is pending are shown immediately and
+sent in order using their original click times.
 
 Desktop refresh sessions last 30 days, rotate whenever used, can be revoked by
 logging out, and are removed automatically when the owning account is deleted.

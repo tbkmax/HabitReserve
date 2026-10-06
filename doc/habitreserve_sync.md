@@ -36,6 +36,9 @@ Responses include `anchor_at`, `server_now`, and `version`. Browser and desktop
 clients immediately render optimistic Start/Stop feedback, then reconcile to
 that canonical snapshot. While running, they advance the snapshot locally; a
 refresh or SSE reconnect safely rebases them onto the same server timeline.
+The browser also keeps elapsed progress if a response for the same running
+session arrives late. A click made while its initial account check is pending
+is queued with its original click time and sent after that check completes.
 
 `GET /api/time-bank` returns the current calculated state. A new account's
 initial local state is saved when registration creates its database row.

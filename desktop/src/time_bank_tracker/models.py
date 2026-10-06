@@ -120,6 +120,26 @@ class TimeBankState:
             return self.activity_elapsed_seconds
         return self.activity_elapsed_seconds + self.elapsed_since_anchor(now)
 
+    def preview_action(self, action: str, clicked_at: datetime) -> "TimeBankState":
+        """Freeze or restart the display at the user's click boundary."""
+        balance = self.live_balance(clicked_at)
+        activity = self.live_activity(clicked_at)
+        activity_mode = self.activity_mode
+        mode = "idle"
+        if action in {"work", "play"}:
+            mode = "working" if action == "work" else "playing"
+            if activity_mode != mode:
+                activity_mode = mode
+                activity = 0
+        elif action == "reset_activity":
+            if activity_mode == "working":
+                balance -= activity
+            elif activity_mode == "playing":
+                balance += activity
+            activity_mode = None
+            activity = 0
+        return TimeBankState(balance, mode, activity_mode, activity, clicked_at, self.version)
+
 
 def format_duration(total_seconds: int | float, signed: bool = False) -> str:
     """Format seconds as the web timer does: ``HH:MM:SS``.

@@ -45,6 +45,28 @@ class ModelTests(unittest.TestCase):
         self.assertIn(state.live_balance(), {107, 108})
         self.assertIn(state.live_activity(), {27, 28})
 
+    def test_stop_preview_freezes_at_click_while_server_response_is_pending(self):
+        started = datetime.now(timezone.utc) - timedelta(seconds=20)
+        clicked = started + timedelta(seconds=7)
+        running = TimeBankState(100, "working", "working", 20, started, 4)
+        stopped = running.preview_action("stop", clicked)
+
+        self.assertEqual(stopped.mode, "idle")
+        self.assertEqual(stopped.live_balance(), 107)
+        self.assertEqual(stopped.live_activity(), 27)
+        self.assertEqual(stopped.live_balance(clicked + timedelta(seconds=10)), 107)
+        self.assertEqual(stopped.version, 4)
+
+    def test_stop_preview_after_pending_start_uses_stop_click_time(self):
+        clicked_start = datetime.now(timezone.utc) - timedelta(seconds=12)
+        waiting = TimeBankState(0, "idle", None, 0, clicked_start, 2)
+        started = waiting.preview_action("work", clicked_start)
+        stopped = started.preview_action("stop", clicked_start + timedelta(seconds=3))
+
+        self.assertEqual(stopped.mode, "idle")
+        self.assertEqual(stopped.live_balance(), 3)
+        self.assertEqual(stopped.live_activity(), 3)
+
     def test_duration_and_hotkey_parsing(self):
         self.assertEqual(format_duration(-3661, signed=True), "-01:01:01")
         modifiers, key = parse_hotkey("Ctrl+Alt+W")

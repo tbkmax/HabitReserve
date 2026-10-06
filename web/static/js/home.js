@@ -33,6 +33,8 @@
     let audioCtx = null;
     let toastTimeout = null;
 	let signedIn = false;
+	let initialSyncPending = true;
+	let queuedInitialActions = [];
 	let syncInFlight = false;
 	let syncInterval = null;
 	let eventSource = null;
@@ -111,6 +113,11 @@
 		if (incomingVersion < stateVersion) return;
 		if (incomingVersion === stateVersion && Number.isFinite(serverNowTimestamp)
 			&& serverNowTimestamp <= lastServerNowTimestamp) return;
+		if (mode !== 'idle') tick();
+		const keepLocalProgress = !initialSyncPending && mode === state.mode
+			&& (actionInFlight || incomingVersion === stateVersion);
+		const localBalance = timeBank;
+		const localActivityElapsed = activityElapsed;
 		stopInterval();
 		timeBank = Math.floor(state.balance_seconds);
 		mode = state.mode === 'working' || state.mode === 'playing' ? state.mode : 'idle';
@@ -127,6 +134,12 @@
 		if (mode === 'working') timeBank += elapsedAtSnapshot;
 		if (mode === 'playing') timeBank -= elapsedAtSnapshot;
 		if (mode !== 'idle') activityElapsed += elapsedAtSnapshot;
+		// A delayed response or refresh can describe an earlier instant than
+		// the one already displayed. Keep the locally elapsed part of the same
+		// running session; a different mode/version still uses server state.
+		if (keepLocalProgress && mode === 'working') timeBank = Math.max(timeBank, localBalance);
+		if (keepLocalProgress && mode === 'playing') timeBank = Math.min(timeBank, localBalance);
+		if (keepLocalProgress && mode !== 'idle') activityElapsed = Math.max(activityElapsed, localActivityElapsed);
 		stateVersion = incomingVersion;
 		if (Number.isFinite(serverNowTimestamp)) lastServerNowTimestamp = serverNowTimestamp;
 		lastTickTimestamp = mode === 'idle' ? null : Date.now();
@@ -165,7 +178,7 @@
 		// EventSource reconnects automatically after transient network failures.
 	}
 
-	async function serverAction(action) {
+	async function serverAction(action, actionTimestamp = Date.now()) {
 		if (actionInFlight) return false;
 		const previous = {
 			timeBank,
@@ -177,7 +190,7 @@
 			stateVersion,
 			lastServerNowTimestamp,
 		};
-		const clickTimestamp = Date.now();
+		const clickTimestamp = actionTimestamp;
 		const body = {
 			action,
 			client_action_at: new Date(clickTimestamp).toISOString(),
@@ -212,8 +225,8 @@
 				activeAnchorTimestamp = previousActionState.activeAnchorTimestamp;
 				stateVersion = previousActionState.stateVersion;
 				lastServerNowTimestamp = previousActionState.lastServerNowTimestamp;
-				const rollbackElapsed = Math.max(0,
-					Math.floor((Date.now() - clickTimestamp) / 1000));
+				const rollbackElapsed = mode !== 'idle' && lastTickTimestamp !== null
+					? Math.max(0, Math.floor((Date.now() - lastTickTimestamp) / 1000)) : 0;
 				if (mode === 'working') {
 					timeBank += rollbackElapsed;
 					activityElapsed += rollbackElapsed;
@@ -221,6 +234,7 @@
 					timeBank -= rollbackElapsed;
 					activityElapsed += rollbackElapsed;
 				}
+				if (lastTickTimestamp !== null) lastTickTimestamp += rollbackElapsed * 1000;
 				if (mode !== 'idle') startInterval();
 			}
 			previousActionState = null;
@@ -232,6 +246,7 @@
 	}
 
 	function applyOptimisticServerAction(action, clickTimestamp) {
+		if (mode !== 'idle') tick(clickTimestamp);
 		if (action === 'work' || action === 'play') {
 			stopInterval();
 			prepareActivity(action === 'work' ? 'working' : 'playing');
@@ -465,9 +480,10 @@
     // ─── Timer Logic ───
     function startInterval() {
         stopInterval();
-        lastTickTimestamp = Date.now();
+        if (lastTickTimestamp === null) lastTickTimestamp = Date.now();
         if (activeAnchorTimestamp === null) activeAnchorTimestamp = lastTickTimestamp;
         timerInterval = setInterval(tick, 1000);
+        tick();
     }
 
     function stopInterval() {
@@ -475,24 +491,28 @@
             clearInterval(timerInterval);
             timerInterval = null;
         }
-        lastTickTimestamp = null;
     }
 
-    function tick() {
+    function tick(now = Date.now()) {
+        if (lastTickTimestamp === null || mode === 'idle') return;
+        const elapsed = Math.max(0, Math.floor((now - lastTickTimestamp) / 1000));
+        if (!elapsed) return;
         if (mode === 'working') {
-            timeBank++;
-            activityElapsed++;
-            if (timeBank === 0) {
+            const clearedDebt = timeBank < 0 && timeBank + elapsed >= 0;
+            timeBank += elapsed;
+            activityElapsed += elapsed;
+            if (clearedDebt) {
                 showToast('🎉 Time Debt cleared! You are earning free time again.');
             }
         } else if (mode === 'playing') {
-            timeBank--;
-            activityElapsed++;
-            if (timeBank === 0) {
+            const crossedZero = timeBank > 0 && timeBank - elapsed <= 0;
+            timeBank -= elapsed;
+            activityElapsed += elapsed;
+            if (crossedZero) {
                 handleZeroCrossing();
             }
         }
-        lastTickTimestamp = Date.now();
+		lastTickTimestamp += elapsed * 1000;
 		if (!signedIn) saveState();
         updateDisplay();
     }
@@ -520,6 +540,14 @@
         }
     }
 
+	function queueDuringInitialSync(action) {
+		if (!initialSyncPending) return false;
+		const clickedAt = Date.now();
+		queuedInitialActions.push({ action, clickedAt });
+		applyOptimisticServerAction(action, clickedAt);
+		return true;
+	}
+
     function recordHistoryPoint(timestamp = Date.now()) {
         try {
             const raw = localStorage.getItem(HISTORY_KEY);
@@ -545,11 +573,13 @@
 
     async function startWorking() {
         requestNotificationPermission();
+		if (queueDuringInitialSync(mode === 'working' ? 'stop' : 'work')) return;
 		if (signedIn) {
 			await serverAction(mode === 'working' ? 'stop' : 'work');
 			return;
 		}
         if (mode === 'working') {
+            tick();
             stopInterval();
             mode = 'idle';
             saveState();
@@ -557,6 +587,7 @@
             updateDisplay();
             return;
         }
+        if (mode !== 'idle') tick();
         stopInterval();
         prepareActivity('working');
         mode = 'working';
@@ -570,11 +601,13 @@
 
     async function startPlaying() {
         requestNotificationPermission();
+		if (queueDuringInitialSync(mode === 'playing' ? 'stop' : 'play')) return;
 		if (signedIn) {
 			await serverAction(mode === 'playing' ? 'stop' : 'play');
 			return;
 		}
         if (mode === 'playing') {
+            tick();
             stopInterval();
             mode = 'idle';
             saveState();
@@ -585,6 +618,7 @@
         if (timeBank <= 0 && mode === 'idle') {
             showToast('⚠️ Playing below zero will borrow against your future work.', true);
         }
+        if (mode !== 'idle') tick();
         stopInterval();
         prepareActivity('playing');
         mode = 'playing';
@@ -597,10 +631,12 @@
     }
 
 	async function stopTimer() {
+		if (queueDuringInitialSync('stop')) return;
 		if (signedIn) {
 			await serverAction('stop');
 			return;
 		}
+        tick();
         stopInterval();
         mode = 'idle';
         activeAnchorTimestamp = null;
@@ -611,11 +647,13 @@
 
     async function resetActivity() {
         if (!activityMode || activityElapsed <= 0) return;
+		if (queueDuringInitialSync('reset_activity')) return;
 		if (signedIn) {
 			await serverAction('reset_activity');
 			return;
 		}
 
+        tick();
         stopInterval();
         const resetMode = activityMode;
         const resetSeconds = activityElapsed;
@@ -652,41 +690,11 @@
 
     document.addEventListener('visibilitychange', () => {
 		if (document.visibilityState === 'visible') syncFromServer();
-        if (document.visibilityState === 'visible' && mode !== 'idle') {
-            if (lastTickTimestamp) {
-                const elapsed = Math.floor((Date.now() - lastTickTimestamp) / 1000);
-                if (elapsed > 1) {
-                    if (mode === 'working') {
-                        timeBank += elapsed;
-                    } else if (mode === 'playing') {
-                        const crossedZero = timeBank > 0 && (timeBank - elapsed) <= 0;
-                        timeBank -= elapsed;
-                        if (crossedZero) {
-                            handleZeroCrossing();
-                        }
-                    }
-                    activityElapsed += elapsed;
-                    lastTickTimestamp = Date.now();
-					if (!signedIn) saveState();
-                    updateDisplay();
-                }
-            }
-        }
+        if (document.visibilityState === 'visible') tick();
     });
 
     window.addEventListener('beforeunload', () => {
-        if (mode !== 'idle' && lastTickTimestamp) {
-            const elapsed = Math.floor((Date.now() - lastTickTimestamp) / 1000);
-            if (elapsed > 0) {
-                if (mode === 'working') {
-                    timeBank += elapsed;
-                } else if (mode === 'playing') {
-                    timeBank -= elapsed;
-                }
-                activityElapsed += elapsed;
-            }
-            lastTickTimestamp = Date.now();
-        }
+		tick();
 		if (!signedIn) { saveState(); recordHistoryPoint(); }
         if (timerInterval) clearInterval(timerInterval);
 		if (syncInterval) clearInterval(syncInterval);
@@ -715,6 +723,7 @@
                     activityElapsed = typeof saved.activityElapsed === 'number'
                         ? Math.max(0, Math.floor(saved.activityElapsed))
                         : 0;
+                    lastTickTimestamp = mode === 'idle' ? null : Date.now();
                     updateDisplay();
                     if (mode !== 'idle') startInterval();
                 }
@@ -777,6 +786,17 @@
         updateDisplay();
         if (mode !== 'idle') startInterval();
 		await syncFromServer();
+		initialSyncPending = false;
+		const actions = queuedInitialActions;
+		queuedInitialActions = [];
+		if (signedIn) {
+			for (const { action, clickedAt } of actions) {
+				if (!await serverAction(action, clickedAt)) break;
+			}
+		} else if (actions.length) {
+			tick();
+			saveState();
+		}
 		startEventStream();
 		// A low-frequency fallback heals state if a proxy blocks event streams.
 		syncInterval = setInterval(syncFromServer, 300000);

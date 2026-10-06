@@ -547,6 +547,7 @@ class TimeBankApplication:
         self.api = TimeBankAPI(configured_server_url, tls_ca_file(configured_server_url))
         self.state = TimeBankState()
         self.action_in_flight = False
+        self.queued_actions: list[tuple[str, datetime]] = []
         self.previous_action_state: TimeBankState | None = None
         self.pending_action_anchor: datetime | None = None
         self.executor = ThreadPoolExecutor(max_workers=2, thread_name_prefix="time-bank")
@@ -595,48 +596,29 @@ class TimeBankApplication:
         if not self.api.access_token:
             self.browser_login()
             return
-        if self.action_in_flight:
-            return
         effective = "stop" if action in {"work", "play"} and self.state.mode == {"work": "working", "play": "playing"}[action] else action
+        if self.action_in_flight:
+            clicked_at = datetime.now(timezone.utc)
+            self.queued_actions.append((effective, clicked_at))
+            self._apply_optimistic_action(effective, clicked_at)
+            return
         expected_version = self.state.version
         self.previous_action_state = self.state
         self.action_in_flight = True
-        self.pending_action_anchor = datetime.now(timezone.utc)
-        self._apply_optimistic_action(effective)
+        clicked_at = datetime.now(timezone.utc)
+        self.pending_action_anchor = clicked_at
+        self._apply_optimistic_action(effective, clicked_at)
         self._submit(
-            lambda: self.api.action(effective, self.pending_action_anchor, expected_version),
+            lambda: self.api.action(effective, clicked_at, expected_version),
             "action",
         )
 
-    def _apply_optimistic_action(self, action: str) -> None:
-        now = datetime.now(timezone.utc)
-        balance = self.state.live_balance()
-        activity = self.state.live_activity()
-        activity_mode = self.state.activity_mode
-        mode = "idle"
-        display_anchor = now
-
-        if action in {"work", "play"}:
-            mode = "working" if action == "work" else "playing"
-            if activity_mode != mode:
-                activity_mode = mode
-                activity = 0
-        elif action == "reset_activity":
-            if activity_mode == "working":
-                balance -= activity
-            elif activity_mode == "playing":
-                balance += activity
-            activity_mode = None
-            activity = 0
-
-        self._accept_state(TimeBankState(
-            balance_seconds=balance,
-            mode=mode,
-            activity_mode=activity_mode,
-            activity_elapsed_seconds=activity,
-            anchor_at=display_anchor,
-            version=self.state.version,
-        ))
+    def _apply_optimistic_action(self, action: str, clicked_at: datetime) -> None:
+        # This local preview keeps the same version until the server replies.
+        # _accept_state rejects same-version updates during an action, so apply
+        # the preview directly to stop the visible timer at the click boundary.
+        self.state = self.state.preview_action(action, clicked_at)
+        self._render()
 
     def refresh_state(self) -> None:
         if not self.refresh_token or self.action_in_flight:
@@ -648,6 +630,7 @@ class TimeBankApplication:
 
     def logout(self) -> None:
         self.live_stop.set()
+        self.queued_actions.clear()
         token = self.refresh_token
         if token:
             self.executor.submit(lambda: self.api.logout(token))
@@ -703,6 +686,15 @@ class TimeBankApplication:
             self.set_overlay_visible(self.settings.value("overlay/enabled", True, bool))
             self.refresh_state()
         elif kind == "action" and isinstance(result, TimeBankState):
+            if self.queued_actions:
+                action, clicked_at = self.queued_actions.pop(0)
+                self.previous_action_state = result
+                self.pending_action_anchor = clicked_at
+                self._submit(
+                    lambda: self.api.action(action, clicked_at, result.version),
+                    "action",
+                )
+                return
             self.action_in_flight = False
             self.previous_action_state = None
             self.pending_action_anchor = None
@@ -713,7 +705,7 @@ class TimeBankApplication:
             self.window.set_display_name(result)
 
     def _accept_state(self, state: TimeBankState) -> None:
-        if self.action_in_flight and state.version <= self.state.version:
+        if self.action_in_flight:
             return
         if (
             state.version == self.state.version
@@ -755,6 +747,7 @@ class TimeBankApplication:
     def _task_failed(self, message: str, status: int, kind: str) -> None:
         if kind == "action":
             self.action_in_flight = False
+            self.queued_actions.clear()
             self.pending_action_anchor = None
             previous = self.previous_action_state
             self.previous_action_state = None
