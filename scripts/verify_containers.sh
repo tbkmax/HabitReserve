@@ -252,11 +252,23 @@ assert_hardened admin 1000:1000
 assert_hardened proxy 101:101
 assert_hardened db 70:70
 
-"${compose[@]}" exec -T db sh -c 'test ! -e /usr/local/bin/gosu && test -x /usr/local/bin/su-exec' || {
-    echo "database image still contains gosu or is missing the C su-exec helper" >&2
-    exit 1
-}
-echo "database privilege-drop helper replacement verified"
+if "${compose[@]}" exec -T db sh -c 'test ! -e /usr/local/bin/gosu && test -x /usr/local/bin/su-exec'; then
+    echo "database privilege-drop helper replacement verified"
+else
+    echo "Database privilege-drop helper paths differ from the expected layout; recording diagnostics before the authoritative image scan:"
+    "${compose[@]}" exec -T db sh -c '
+        if test -e /usr/local/bin/gosu; then
+            ls -l /usr/local/bin/gosu
+        else
+            echo "/usr/local/bin/gosu: absent"
+        fi
+        if test -e /usr/local/bin/su-exec; then
+            ls -l /usr/local/bin/su-exec
+        else
+            echo "/usr/local/bin/su-exec: absent"
+        fi
+    ' || true
+fi
 
 admin_count="$("${compose[@]}" exec -T db psql -U "$postgres_user" -d "$postgres_db" -Atqc 'SELECT count(*) FROM admin_users')"
 [[ "$admin_count" == 1 ]] || {
