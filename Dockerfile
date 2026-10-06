@@ -27,13 +27,18 @@ USER 101:101
 
 # The official PostgreSQL image currently embeds gosu built with an obsolete Go
 # standard library. Keep its entrypoint contract while replacing that helper
-# with Alpine's native, argument-compatible privilege-drop implementation.
+# with a small, statically linked C privilege-drop implementation.
+FROM alpine:3.23.6@sha256:85fe1e81d6758c208f3e1eed4338a1997e19d4be002d4dd32d3100c9a8c010a0 AS su-exec-builder
+
+RUN apk add --no-cache build-base
+COPY deploy/container/su-exec.c /tmp/su-exec.c
+RUN cc -O2 -static -s -o /usr/local/bin/su-exec /tmp/su-exec.c
+
 FROM postgres:16.15-alpine3.23@sha256:621a761097839bdb50207afd6b87a72f38e2d718dd46c3d744828d8917c4f1e0 AS database
 
-RUN apk upgrade --no-cache && \
-    apk add --no-cache su-exec && \
-    rm -f /usr/local/bin/gosu && \
-    ln -s /sbin/su-exec /usr/local/bin/gosu
+RUN apk upgrade --no-cache
+COPY --from=su-exec-builder /usr/local/bin/su-exec /usr/local/bin/gosu
+RUN chmod 0555 /usr/local/bin/gosu
 
 FROM alpine:3.23.6@sha256:85fe1e81d6758c208f3e1eed4338a1997e19d4be002d4dd32d3100c9a8c010a0 AS runtime
 

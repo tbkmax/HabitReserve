@@ -55,8 +55,9 @@ separate inputs.
 The proxy and database are repository-built images layered on those pinned
 bases. Their build targets apply current Alpine security updates. The database
 target also replaces the official image's vulnerable Go-based `gosu` helper
-with Alpine's native `su-exec` while retaining the entrypoint's command-line
-contract. Both derived images are included in the release vulnerability scan.
+with a statically linked C `su-exec` implementation while retaining the
+entrypoint's command-line contract. Both derived images are included in the
+release vulnerability scan.
 
 When updating an image, select a supported patch release, retrieve its
 multi-platform manifest digest from the publisher registry, update every
