@@ -155,9 +155,8 @@ WITH inserted_user AS (
     RETURNING id
 )
 INSERT INTO account_auto_delete_whitelist (user_id, reason)
-SELECT users.id, 'Recovery drill coverage'
-FROM users CROSS JOIN message
-WHERE users.email = 'recovery-user@example.invalid';
+SELECT inserted_user.id, 'Recovery drill coverage'
+FROM inserted_user CROSS JOIN message;
 
 WITH administrator AS (
     INSERT INTO admin_users (email, password_hash, role)

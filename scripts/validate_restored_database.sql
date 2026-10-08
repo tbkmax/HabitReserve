@@ -8,6 +8,7 @@ DECLARE
     missing_states bigint;
     missing_rankings bigint;
     ranking_mismatches bigint;
+    ranking_mismatch_example text;
     invalid_running_states bigint;
     sequence_item record;
     sequence_name text;
@@ -69,21 +70,36 @@ BEGIN
         RAISE EXCEPTION 'restore has % users without leaderboard state', missing_rankings;
     END IF;
 
-    SELECT count(*) INTO ranking_mismatches
-    FROM leaderboard_stats ranking
-    LEFT JOIN (
+    WITH sessions AS (
         SELECT user_id,
                COALESCE(sum(duration_milliseconds) FILTER (WHERE mode = 'working'), 0) AS work_milliseconds,
                COALESCE(sum(duration_milliseconds) FILTER (WHERE mode = 'playing'), 0) AS play_milliseconds
         FROM time_bank_sessions
         GROUP BY user_id
-    ) sessions ON sessions.user_id = ranking.user_id
-    WHERE ranking.work_milliseconds <> COALESCE(sessions.work_milliseconds, 0)
-       OR ranking.play_milliseconds <> COALESCE(sessions.play_milliseconds, 0)
-       OR ranking.work_seconds <> COALESCE(sessions.work_milliseconds, 0) / 1000
-       OR ranking.play_seconds <> COALESCE(sessions.play_milliseconds, 0) / 1000;
+    ), mismatches AS (
+        SELECT ranking.user_id,
+               ranking.work_milliseconds AS recorded_work_ms,
+               ranking.play_milliseconds AS recorded_play_ms,
+               ranking.work_seconds AS recorded_work_s,
+               ranking.play_seconds AS recorded_play_s,
+               COALESCE(sessions.work_milliseconds, 0) AS session_work_ms,
+               COALESCE(sessions.play_milliseconds, 0) AS session_play_ms
+        FROM leaderboard_stats ranking
+        LEFT JOIN sessions ON sessions.user_id = ranking.user_id
+        WHERE ranking.work_milliseconds <> COALESCE(sessions.work_milliseconds, 0)
+           OR ranking.play_milliseconds <> COALESCE(sessions.play_milliseconds, 0)
+           OR ranking.work_seconds <> COALESCE(sessions.work_milliseconds, 0) / 1000
+           OR ranking.play_seconds <> COALESCE(sessions.play_milliseconds, 0) / 1000
+    )
+    SELECT count(*), min(format(
+        'user_id=%s work_ms=%s/%s play_ms=%s/%s work_s=%s/%s play_s=%s/%s',
+        user_id, recorded_work_ms, session_work_ms, recorded_play_ms, session_play_ms,
+        recorded_work_s, session_work_ms / 1000, recorded_play_s, session_play_ms / 1000
+    )) INTO ranking_mismatches, ranking_mismatch_example
+    FROM mismatches;
     IF ranking_mismatches <> 0 THEN
-        RAISE EXCEPTION 'restore has % leaderboard/session mismatches', ranking_mismatches;
+        RAISE EXCEPTION 'restore has % leaderboard/session mismatches; example: %',
+            ranking_mismatches, ranking_mismatch_example;
     END IF;
 
     SELECT count(*) INTO invalid_running_states
