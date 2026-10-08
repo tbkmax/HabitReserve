@@ -168,7 +168,7 @@
 
 
 #### 9.3 Update system
-- [ ] create a system in HabitReserve program (local python client) that can check and update from server, (in this case should we build another server for this purpose or just create in main server? do what pro will do)
+- [ ] design a system in HabitReserve program (local python client) that can check and update from server, (in this case should we build another server for this purpose or just create in main server? do what pro will do)
 - [ ] create the necessary version system for this update system
 - [ ] add in system that user can allow auto update or not (default auto update is onm, and a button for user to manual check update, if there is newer ask user if they want to update or not)
 - [ ] This system also require to create a version system that also will use in 9.5

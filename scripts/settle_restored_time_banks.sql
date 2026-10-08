@@ -18,22 +18,27 @@ SELECT user_id,
            0,
            floor(extract(epoch FROM (
                GREATEST(anchor_at, LEAST(:'recovery_cutoff'::timestamptz, CURRENT_TIMESTAMP)) - anchor_at
-           )))::bigint
-       ) AS elapsed
+           )) * 1000)::bigint
+       ) AS elapsed_ms
 FROM time_bank_states
 WHERE mode IN ('working', 'playing');
 
-INSERT INTO time_bank_sessions (user_id, mode, started_at, ended_at, duration_seconds)
-SELECT user_id, mode, started_at, stopped_at, elapsed
+INSERT INTO time_bank_sessions
+    (user_id, mode, started_at, ended_at, duration_seconds, duration_milliseconds)
+SELECT user_id, mode, started_at, stopped_at, elapsed_ms / 1000, elapsed_ms
 FROM recovery_running_time_banks
-WHERE elapsed > 0;
+WHERE elapsed_ms > 0;
 
 UPDATE time_bank_states AS state
-SET balance_seconds = state.balance_seconds + CASE
-        WHEN running.mode = 'working' THEN running.elapsed
-        ELSE -running.elapsed
+SET balance_milliseconds = state.balance_milliseconds + CASE
+        WHEN running.mode = 'working' THEN running.elapsed_ms
+        ELSE -running.elapsed_ms
     END,
-    activity_elapsed_seconds = state.activity_elapsed_seconds + running.elapsed,
+    balance_seconds = (state.balance_milliseconds + CASE
+        WHEN running.mode = 'working' THEN running.elapsed_ms
+        ELSE -running.elapsed_ms END) / 1000,
+    activity_elapsed_milliseconds = state.activity_elapsed_milliseconds + running.elapsed_ms,
+    activity_elapsed_seconds = (state.activity_elapsed_milliseconds + running.elapsed_ms) / 1000,
     mode = 'idle',
     anchor_at = running.stopped_at,
     version = state.version + 1,
@@ -42,16 +47,26 @@ FROM recovery_running_time_banks AS running
 WHERE state.user_id = running.user_id;
 
 UPDATE leaderboard_stats AS ranking
-SET work_seconds = COALESCE((
-        SELECT sum(duration_seconds)
+SET work_milliseconds = COALESCE((
+        SELECT sum(duration_milliseconds)
         FROM time_bank_sessions
         WHERE user_id = ranking.user_id AND mode = 'working'
     ), 0),
-    play_seconds = COALESCE((
-        SELECT sum(duration_seconds)
+    play_milliseconds = COALESCE((
+        SELECT sum(duration_milliseconds)
         FROM time_bank_sessions
         WHERE user_id = ranking.user_id AND mode = 'playing'
     ), 0),
+    work_seconds = COALESCE((
+        SELECT sum(duration_milliseconds)
+        FROM time_bank_sessions
+        WHERE user_id = ranking.user_id AND mode = 'working'
+    ), 0) / 1000,
+    play_seconds = COALESCE((
+        SELECT sum(duration_milliseconds)
+        FROM time_bank_sessions
+        WHERE user_id = ranking.user_id AND mode = 'playing'
+    ), 0) / 1000,
     updated_at = CURRENT_TIMESTAMP
 WHERE ranking.user_id IN (SELECT user_id FROM recovery_running_time_banks);
 

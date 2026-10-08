@@ -222,8 +222,10 @@ psql ... \
 ```
 
 The transaction records only positive elapsed time through the approved
-cutoff, changes those timers to idle, and refreshes leaderboard totals. Validate
-the result before switching production traffic.
+cutoff in milliseconds, updates balances and activity time, changes those
+timers to idle, and refreshes leaderboard totals. The seconds columns are
+derived from the millisecond values. Validate the result before switching
+production traffic.
 
 ## Production recovery: manual checklist
 

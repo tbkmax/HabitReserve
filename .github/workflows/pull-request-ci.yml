@@ -64,6 +64,8 @@ jobs:
 
       - name: Install desktop test and audit dependencies
         run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y libegl1
           python -m pip install --disable-pip-version-check --upgrade pip
           python -m pip install --disable-pip-version-check "./desktop[dev]" "pip-audit==2.10.1"
 

@@ -73,13 +73,15 @@ BEGIN
     FROM leaderboard_stats ranking
     LEFT JOIN (
         SELECT user_id,
-               COALESCE(sum(duration_seconds) FILTER (WHERE mode = 'working'), 0) AS work_seconds,
-               COALESCE(sum(duration_seconds) FILTER (WHERE mode = 'playing'), 0) AS play_seconds
+               COALESCE(sum(duration_milliseconds) FILTER (WHERE mode = 'working'), 0) AS work_milliseconds,
+               COALESCE(sum(duration_milliseconds) FILTER (WHERE mode = 'playing'), 0) AS play_milliseconds
         FROM time_bank_sessions
         GROUP BY user_id
     ) sessions ON sessions.user_id = ranking.user_id
-    WHERE ranking.work_seconds <> COALESCE(sessions.work_seconds, 0)
-       OR ranking.play_seconds <> COALESCE(sessions.play_seconds, 0);
+    WHERE ranking.work_milliseconds <> COALESCE(sessions.work_milliseconds, 0)
+       OR ranking.play_milliseconds <> COALESCE(sessions.play_milliseconds, 0)
+       OR ranking.work_seconds <> COALESCE(sessions.work_milliseconds, 0) / 1000
+       OR ranking.play_seconds <> COALESCE(sessions.play_milliseconds, 0) / 1000;
     IF ranking_mismatches <> 0 THEN
         RAISE EXCEPTION 'restore has % leaderboard/session mismatches', ranking_mismatches;
     END IF;

@@ -96,19 +96,22 @@ WITH inserted_user AS (
     RETURNING user_id
 ), state AS (
     INSERT INTO time_bank_states
-        (user_id, balance_seconds, mode, activity_mode, activity_elapsed_seconds, anchor_at, activity_started_at)
-    SELECT user_id, 1800, 'working', 'working', 1800,
+        (user_id, balance_seconds, balance_milliseconds, mode, activity_mode,
+         activity_elapsed_seconds, activity_elapsed_milliseconds, anchor_at, activity_started_at)
+    SELECT user_id, 1800, 1800000, 'working', 'working', 1800, 1800000,
            CURRENT_TIMESTAMP - interval '5 minutes', CURRENT_TIMESTAMP - interval '35 minutes'
     FROM settings
     RETURNING user_id
 ), session AS (
-    INSERT INTO time_bank_sessions (user_id, mode, started_at, ended_at, duration_seconds)
+    INSERT INTO time_bank_sessions
+        (user_id, mode, started_at, ended_at, duration_seconds, duration_milliseconds)
     SELECT user_id, 'working', CURRENT_TIMESTAMP - interval '35 minutes',
-           CURRENT_TIMESTAMP - interval '5 minutes', 1800 FROM state
+           CURRENT_TIMESTAMP - interval '5 minutes', 1800, 1800000 FROM state
     RETURNING user_id
 ), ranking AS (
-    INSERT INTO leaderboard_stats (user_id, work_seconds, play_seconds)
-    SELECT user_id, 1800, 0 FROM session
+    INSERT INTO leaderboard_stats
+        (user_id, work_seconds, play_seconds, work_milliseconds, play_milliseconds)
+    SELECT user_id, 1800, 0, 1800000, 0 FROM session
     RETURNING user_id
 ), presence AS (
     INSERT INTO user_presence_sessions (user_id, client_id)
