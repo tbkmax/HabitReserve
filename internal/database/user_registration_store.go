@@ -68,8 +68,8 @@ func (s *UserStore) Create(ctx context.Context, email, username, passwordHash st
 	if _, err := tx.Exec(ctx, `INSERT INTO leaderboard_stats
 		(user_id, work_seconds, play_seconds, work_milliseconds, play_milliseconds)
 		SELECT $1,
-			COALESCE(SUM(duration_milliseconds) FILTER (WHERE mode='working'), 0)/1000,
-			COALESCE(SUM(duration_milliseconds) FILTER (WHERE mode='playing'), 0)/1000,
+			FLOOR(COALESCE(SUM(duration_milliseconds) FILTER (WHERE mode='working'), 0)/1000),
+			FLOOR(COALESCE(SUM(duration_milliseconds) FILTER (WHERE mode='playing'), 0)/1000),
 			COALESCE(SUM(duration_milliseconds) FILTER (WHERE mode='working'), 0),
 			COALESCE(SUM(duration_milliseconds) FILTER (WHERE mode='playing'), 0)
 		FROM time_bank_sessions WHERE user_id=$1`, value.ID); err != nil {

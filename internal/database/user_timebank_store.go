@@ -98,8 +98,8 @@ func (s *UserStore) StopAllTimeBanks(ctx context.Context) error {
 	if _, err := tx.Exec(ctx, `UPDATE leaderboard_stats AS ranking SET
 		work_milliseconds=COALESCE((SELECT SUM(duration_milliseconds) FROM time_bank_sessions WHERE user_id=ranking.user_id AND mode='working'), 0),
 		play_milliseconds=COALESCE((SELECT SUM(duration_milliseconds) FROM time_bank_sessions WHERE user_id=ranking.user_id AND mode='playing'), 0),
-		work_seconds=COALESCE((SELECT SUM(duration_milliseconds) FROM time_bank_sessions WHERE user_id=ranking.user_id AND mode='working'), 0)/1000,
-		play_seconds=COALESCE((SELECT SUM(duration_milliseconds) FROM time_bank_sessions WHERE user_id=ranking.user_id AND mode='playing'), 0)/1000,
+		work_seconds=FLOOR(COALESCE((SELECT SUM(duration_milliseconds) FROM time_bank_sessions WHERE user_id=ranking.user_id AND mode='working'), 0)/1000),
+		play_seconds=FLOOR(COALESCE((SELECT SUM(duration_milliseconds) FROM time_bank_sessions WHERE user_id=ranking.user_id AND mode='playing'), 0)/1000),
 		updated_at=CURRENT_TIMESTAMP`); err != nil {
 		return fmt.Errorf("refresh leaderboard stats: %w", err)
 	}

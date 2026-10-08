@@ -57,16 +57,16 @@ SET work_milliseconds = COALESCE((
         FROM time_bank_sessions
         WHERE user_id = ranking.user_id AND mode = 'playing'
     ), 0),
-    work_seconds = COALESCE((
+    work_seconds = floor(COALESCE((
         SELECT sum(duration_milliseconds)
         FROM time_bank_sessions
         WHERE user_id = ranking.user_id AND mode = 'working'
-    ), 0) / 1000,
-    play_seconds = COALESCE((
+    ), 0) / 1000),
+    play_seconds = floor(COALESCE((
         SELECT sum(duration_milliseconds)
         FROM time_bank_sessions
         WHERE user_id = ranking.user_id AND mode = 'playing'
-    ), 0) / 1000,
+    ), 0) / 1000),
     updated_at = CURRENT_TIMESTAMP
 WHERE ranking.user_id IN (SELECT user_id FROM recovery_running_time_banks);
 

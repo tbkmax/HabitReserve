@@ -88,13 +88,14 @@ BEGIN
         LEFT JOIN sessions ON sessions.user_id = ranking.user_id
         WHERE ranking.work_milliseconds <> COALESCE(sessions.work_milliseconds, 0)
            OR ranking.play_milliseconds <> COALESCE(sessions.play_milliseconds, 0)
-           OR ranking.work_seconds <> COALESCE(sessions.work_milliseconds, 0) / 1000
-           OR ranking.play_seconds <> COALESCE(sessions.play_milliseconds, 0) / 1000
+           OR ranking.work_seconds <> floor(COALESCE(sessions.work_milliseconds, 0) / 1000)
+           OR ranking.play_seconds <> floor(COALESCE(sessions.play_milliseconds, 0) / 1000)
     )
     SELECT count(*), min(format(
         'user_id=%s work_ms=%s/%s play_ms=%s/%s work_s=%s/%s play_s=%s/%s',
         user_id, recorded_work_ms, session_work_ms, recorded_play_ms, session_play_ms,
-        recorded_work_s, session_work_ms / 1000, recorded_play_s, session_play_ms / 1000
+        recorded_work_s, floor(session_work_ms / 1000),
+        recorded_play_s, floor(session_play_ms / 1000)
     )) INTO ranking_mismatches, ranking_mismatch_example
     FROM mismatches;
     IF ranking_mismatches <> 0 THEN

@@ -145,8 +145,8 @@ func (s *UserStore) ApplyTimeBankActionV2(ctx context.Context, id int64, action 
 		_, err = tx.Exec(ctx, `UPDATE leaderboard_stats SET
 			work_milliseconds=COALESCE((SELECT SUM(duration_milliseconds) FROM time_bank_sessions WHERE user_id=$1 AND mode='working'), 0),
 			play_milliseconds=COALESCE((SELECT SUM(duration_milliseconds) FROM time_bank_sessions WHERE user_id=$1 AND mode='playing'), 0),
-			work_seconds=COALESCE((SELECT SUM(duration_milliseconds) FROM time_bank_sessions WHERE user_id=$1 AND mode='working'), 0)/1000,
-			play_seconds=COALESCE((SELECT SUM(duration_milliseconds) FROM time_bank_sessions WHERE user_id=$1 AND mode='playing'), 0)/1000,
+			work_seconds=FLOOR(COALESCE((SELECT SUM(duration_milliseconds) FROM time_bank_sessions WHERE user_id=$1 AND mode='working'), 0)/1000),
+			play_seconds=FLOOR(COALESCE((SELECT SUM(duration_milliseconds) FROM time_bank_sessions WHERE user_id=$1 AND mode='playing'), 0)/1000),
 			updated_at=$2 WHERE user_id=$1`, id, receivedAt)
 		if err != nil {
 			return result, fmt.Errorf("reset HabitReserve v2 ranking: %w", err)

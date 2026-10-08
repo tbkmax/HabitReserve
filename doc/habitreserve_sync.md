@@ -67,8 +67,8 @@ clock sample and the client's monotonic click time. The response repeats `action
 `accepted_at`, and `clamped`. A retry with the same ID returns the original
 receipt, even if the account version has since changed. The server locks the
 account state row and settles milliseconds, sessions, balance, and rankings in
-one transaction. Whole seconds are rounded only for legacy displays and
-ranking output. A new forward-only migration adds precision and receipts.
+one transaction. Whole seconds are truncated from millisecond totals for
+legacy displays and ranking output. A new forward-only migration adds precision and receipts.
 The action response does not wait for the friend lookup and event fanout.
 
 ## Live updates
