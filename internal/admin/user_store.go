@@ -58,6 +58,35 @@ func (s *DatabaseStore) Users(ctx context.Context, search string, page, pageSize
 	return result, nil
 }
 
+func (s *DatabaseStore) UserDetail(ctx context.Context, id int64) (UserDetail, error) {
+	var value UserDetail
+	err := s.pool.QueryRow(ctx, `SELECT u.id,us.display_name,u.email,u.created_at,
+		GREATEST(u.created_at,u.last_seen_at,us.updated_at,
+			COALESCE(activity.last_session,u.created_at),COALESCE(messages.last_message,u.created_at)),
+		CASE WHEN u.is_demo OR w.user_id IS NOT NULL THEN 'protected' WHEN NOT p.enabled THEN 'auto_delete_off' ELSE 'active' END,
+		u.is_demo,COALESCE(ls.work_seconds,0),COALESCE(ls.play_seconds,0),
+		COALESCE(ls.work_seconds-ls.play_seconds,0),us.bio,COALESCE(us.country_code,''),
+		us.profile_visibility,COALESCE(t.mode,'idle'),w.user_id IS NOT NULL,COALESCE(w.reason,'')
+		FROM users u JOIN user_settings us ON us.user_id=u.id
+		LEFT JOIN leaderboard_stats ls ON ls.user_id=u.id
+		LEFT JOIN time_bank_states t ON t.user_id=u.id
+		LEFT JOIN account_auto_delete_whitelist w ON w.user_id=u.id
+		LEFT JOIN LATERAL (SELECT MAX(ended_at) AS last_session FROM time_bank_sessions WHERE user_id=u.id) activity ON TRUE
+		LEFT JOIN LATERAL (SELECT MAX(created_at) AS last_message FROM direct_messages WHERE sender_id=u.id OR recipient_id=u.id) messages ON TRUE
+		CROSS JOIN account_auto_delete_policy p WHERE u.id=$1`, id).Scan(
+		&value.User.ID, &value.User.Username, &value.User.Email, &value.User.CreatedAt,
+		&value.User.LastActivity, &value.User.Status, &value.User.IsDemo, &value.User.WorkSeconds,
+		&value.User.PlaySeconds, &value.User.TotalSeconds, &value.Bio, &value.CountryCode,
+		&value.Visibility, &value.TimerMode, &value.Whitelisted, &value.WhitelistReason)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return UserDetail{}, ErrNotFound
+	}
+	if err != nil {
+		return UserDetail{}, fmt.Errorf("query admin user detail: %w", err)
+	}
+	return value, nil
+}
+
 func (s *DatabaseStore) DeletionPreview(ctx context.Context, id int64) (DeletionPreview, error) {
 	var value DeletionPreview
 	err := s.pool.QueryRow(ctx, `SELECT u.id,us.display_name,u.email,u.created_at,

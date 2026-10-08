@@ -11,6 +11,12 @@
   let sortDirection = 'desc';
   let activeTarget = null;
   let dialogTrigger = null;
+  let detailTarget = null;
+  let detailTrigger = null;
+  let jobsPage = 1;
+  let jobsTotalPages = 1;
+  let auditPage = 1;
+  let auditTotalPages = 1;
 
   document.querySelectorAll('[data-page]').forEach(item => item.hidden = item.dataset.page !== view);
   document.querySelectorAll('[data-view]').forEach(item => { if (item.dataset.view === view) { item.classList.add('active'); item.setAttribute('aria-current', 'page'); } });
@@ -48,11 +54,29 @@
   }
 
   const formatDate = value => new Intl.DateTimeFormat(undefined, {dateStyle: 'medium'}).format(new Date(value));
+  const formatDateTime = value => value ? new Intl.DateTimeFormat(undefined, {dateStyle: 'medium', timeStyle: 'short'}).format(new Date(value)) : '—';
   const formatDuration = seconds => {
     const sign = seconds < 0 ? '−' : '';
     const totalMinutes = Math.floor(Math.abs(seconds) / 60);
     return `${sign}${Math.floor(totalMinutes / 60)}h ${totalMinutes % 60}m`;
   };
+  const formatDurationMs = milliseconds => formatDuration(Math.floor(milliseconds / 1000));
+
+  async function loadOverview() {
+    const status = document.getElementById('overviewStatus');
+    status.textContent = 'Loading overview…';
+    try {
+      const data = await jsonFetch('/api/overview');
+      const values = {overviewUsers: data.total_users, overviewActive: data.active_users, overviewInactive: data.inactive_users,
+        overviewFailedJobs: data.failed_job_count, overviewWork: formatDurationMs(data.completed_work_milliseconds),
+        overviewPlay: formatDurationMs(data.completed_play_milliseconds), overviewMessages: data.message_count,
+        overviewAnnouncements: data.announcement_count};
+      Object.entries(values).forEach(([id, value]) => { document.getElementById(id).textContent = value; });
+      document.getElementById('overviewActiveLabel').textContent = `Activity within ${data.inactivity_days} days`;
+      document.getElementById('overviewInactiveLabel').textContent = `No activity for ${data.inactivity_days} days`;
+      status.textContent = `Last refreshed ${formatDateTime(data.refreshed_at)}.`;
+    } catch (error) { status.textContent = `${error.message} Use Refresh to retry.`; }
+  }
 
   async function loadUsers() {
     const status = document.getElementById('userStatus');
@@ -81,10 +105,89 @@
         const state = document.createElement('td'); const badge = document.createElement('span'); const statusLabels = {active: 'Active', protected: 'Protected', auto_delete_off: 'Auto-delete off'}; badge.className = `status-badge status-${user.status}`; badge.textContent = statusLabels[user.status] || user.status; state.append(badge);
         const work = document.createElement('td'); work.textContent = formatDuration(user.work_seconds);
         const play = document.createElement('td'); play.textContent = formatDuration(user.play_seconds);
-        const actions = document.createElement('td'); const button = document.createElement('button'); button.className = 'row-action'; button.type = 'button'; button.textContent = 'Review'; button.disabled = user.is_demo || document.body.dataset.canDeleteUsers !== 'true'; button.addEventListener('click', () => openDelete(user, button)); actions.append(button);
+        const actions = document.createElement('td'); const button = document.createElement('button'); button.className = 'row-action'; button.type = 'button'; button.textContent = 'Details'; button.addEventListener('click', () => openDetail(user, button)); actions.append(button);
         row.append(id, identity, created, activity, state, work, play, actions); rows.append(row);
       }
     } catch (error) { status.hidden = false; status.textContent = `${error.message} Use Search to retry.`; }
+  }
+
+  async function openDetail(user, trigger) {
+    detailTarget = user;
+    detailTrigger = trigger;
+    const backdrop = document.getElementById('detailBackdrop');
+    const description = document.getElementById('detailDescription');
+    const grid = document.getElementById('detailGrid');
+    const deleteButton = document.getElementById('detailDelete');
+    document.getElementById('detailTitle').textContent = user.username;
+    description.textContent = 'Loading account…';
+    grid.hidden = true;
+    deleteButton.hidden = true;
+    backdrop.hidden = false;
+    document.body.classList.add('dialog-open');
+    document.getElementById('detailClose').focus();
+    try {
+      const detail = await jsonFetch(`/api/users/${user.id}`);
+      if (detailTarget?.id !== user.id || backdrop.hidden) return;
+      const fields = [['Email', detail.user.email], ['Account ID', `#${detail.user.id}`],
+        ['Created', formatDateTime(detail.user.created_at)], ['Last activity', formatDateTime(detail.user.last_activity)],
+        ['Cleanup status', detail.user.status.replaceAll('_', ' ')], ['Timer', detail.timer_mode],
+        ['Completed work', formatDuration(detail.user.work_seconds)], ['Completed play', formatDuration(detail.user.play_seconds)],
+        ['Profile visibility', detail.visibility], ['Country', detail.country_code || '—'],
+        ['Whitelist', detail.whitelisted ? detail.whitelist_reason : 'No'], ['Bio', detail.bio || '—']];
+      grid.replaceChildren();
+      fields.forEach(([label, value]) => { const cell = document.createElement('div'); const term = document.createElement('dt'); const result = document.createElement('dd'); term.textContent = label; result.textContent = value; cell.append(term, result); grid.append(cell); });
+      grid.hidden = false;
+      description.textContent = 'Account and profile summary. Cleanup status is separate from moderation status.';
+      deleteButton.hidden = detail.user.is_demo || document.body.dataset.canDeleteUsers !== 'true';
+    } catch (error) { description.textContent = `${error.message} Close and reopen this account to retry.`; }
+  }
+
+  function closeDetail() {
+    document.getElementById('detailBackdrop').hidden = true;
+    document.body.classList.remove('dialog-open');
+    detailTarget = null;
+    if (detailTrigger) detailTrigger.focus();
+  }
+
+  async function loadJobs() {
+    const status = document.getElementById('jobsStatus');
+    const rows = document.getElementById('jobRows');
+    status.textContent = 'Loading jobs…'; rows.replaceChildren();
+    try {
+      const state = document.getElementById('jobState').value;
+      const data = await jsonFetch(`/api/jobs?page=${jobsPage}&page_size=20&state=${encodeURIComponent(state)}`);
+      jobsTotalPages = Math.max(1, data.total_pages);
+      document.getElementById('jobsPageLabel').textContent = `Page ${data.page} of ${jobsTotalPages}`;
+      document.getElementById('jobsPrevious').disabled = data.page <= 1;
+      document.getElementById('jobsNext').disabled = data.page >= jobsTotalPages;
+      if (!data.jobs.length) { status.textContent = 'No recorded jobs match this filter.'; return; }
+      status.textContent = `${data.total} recorded job${data.total === 1 ? '' : 's'}.`;
+      data.jobs.forEach(job => { const row = document.createElement('tr');
+        [job.job_type.replaceAll('_', ' '), job.state, `${job.progress}%`, formatDateTime(job.created_at),
+          formatDateTime(job.started_at), formatDateTime(job.finished_at), job.retry_count, job.error_summary || '—']
+          .forEach(value => { const cell = document.createElement('td'); cell.textContent = value; row.append(cell); }); rows.append(row); });
+    } catch (error) { status.textContent = `${error.message} Use Refresh to retry.`; }
+  }
+
+  async function loadAudit() {
+    const status = document.getElementById('auditStatus');
+    const rows = document.getElementById('auditRows');
+    status.textContent = 'Loading audit log…'; rows.replaceChildren();
+    try {
+      const params = new URLSearchParams(new FormData(document.getElementById('auditFilters')));
+      params.set('page', auditPage); params.set('page_size', '20');
+      const data = await jsonFetch(`/api/audit?${params}`);
+      auditTotalPages = Math.max(1, data.total_pages);
+      document.getElementById('auditPageLabel').textContent = `Page ${data.page} of ${auditTotalPages}`;
+      document.getElementById('auditPrevious').disabled = data.page <= 1;
+      document.getElementById('auditNext').disabled = data.page >= auditTotalPages;
+      if (!data.events.length) { status.textContent = 'No audit events match these filters.'; return; }
+      status.textContent = `${data.total} matching audit event${data.total === 1 ? '' : 's'}.`;
+      data.events.forEach(event => { const row = document.createElement('tr');
+        [formatDateTime(event.created_at), event.actor_label, event.action,
+          `${event.target_type} ${event.target_label || event.target_id || ''}`.trim(), event.result,
+          event.request_id, event.reason || '—'].forEach(value => { const cell = document.createElement('td'); cell.textContent = value; row.append(cell); }); rows.append(row); });
+    } catch (error) { status.textContent = `${error.message} Apply filters to retry.`; }
   }
 
   async function openDelete(user, trigger) {
@@ -167,6 +270,22 @@
   document.querySelectorAll('.table-sort').forEach(button => button.addEventListener('click', () => { if (sortField === button.dataset.sort) sortDirection = sortDirection === 'asc' ? 'desc' : 'asc'; else { sortField = button.dataset.sort; sortDirection = button.dataset.sort === 'status' ? 'asc' : 'desc'; } page = 1; loadUsers(); }));
   document.getElementById('previousPage').addEventListener('click', () => { if (page > 1) { page--; loadUsers(); } });
   document.getElementById('nextPage').addEventListener('click', () => { if (page < totalPages) { page++; loadUsers(); } });
+  document.getElementById('refreshOverview').addEventListener('click', loadOverview);
+  document.getElementById('jobState').addEventListener('change', () => { jobsPage = 1; loadJobs(); });
+  document.getElementById('refreshJobs').addEventListener('click', loadJobs);
+  document.getElementById('jobsPrevious').addEventListener('click', () => { if (jobsPage > 1) { jobsPage--; loadJobs(); } });
+  document.getElementById('jobsNext').addEventListener('click', () => { if (jobsPage < jobsTotalPages) { jobsPage++; loadJobs(); } });
+  document.getElementById('auditFilters').addEventListener('submit', event => { event.preventDefault(); auditPage = 1; loadAudit(); });
+  document.getElementById('auditPrevious').addEventListener('click', () => { if (auditPage > 1) { auditPage--; loadAudit(); } });
+  document.getElementById('auditNext').addEventListener('click', () => { if (auditPage < auditTotalPages) { auditPage++; loadAudit(); } });
+  document.getElementById('detailClose').addEventListener('click', closeDetail);
+  document.getElementById('detailDone').addEventListener('click', closeDetail);
+  document.getElementById('detailBackdrop').addEventListener('click', event => { if (event.target === event.currentTarget) closeDetail(); });
+  document.getElementById('detailDelete').addEventListener('click', () => {
+    const user = detailTarget, trigger = detailTrigger;
+    closeDetail();
+    if (user) openDelete(user, trigger);
+  });
   document.getElementById('deleteClose').addEventListener('click', closeDelete);
   document.getElementById('deleteCancel').addEventListener('click', closeDelete);
   document.getElementById('deleteBackdrop').addEventListener('click', event => { if (event.target === event.currentTarget) closeDelete(); });
@@ -182,10 +301,13 @@
     finally { button.textContent = 'Delete account permanently'; }
   });
   document.addEventListener('keydown', event => {
-    const dialog = document.querySelector('.dialog'); if (document.getElementById('deleteBackdrop').hidden) return;
-    if (event.key === 'Escape') { event.preventDefault(); closeDelete(); return; }
+    const deleting = !document.getElementById('deleteBackdrop').hidden;
+    const detailing = !document.getElementById('detailBackdrop').hidden;
+    if (!deleting && !detailing) return;
+    const dialog = document.querySelector(`#${deleting ? 'deleteBackdrop' : 'detailBackdrop'} .dialog`);
+    if (event.key === 'Escape') { event.preventDefault(); deleting ? closeDelete() : closeDetail(); return; }
     if (event.key === 'Tab') { const focusable = [...dialog.querySelectorAll('button:not([disabled]),input:not([disabled]),textarea:not([disabled])')].filter(node => !node.closest('[hidden]')); if (!focusable.length) return; const first = focusable[0], last = focusable[focusable.length - 1]; if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); } else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); } }
   });
 
-  loadSession().then(() => { if (view === 'users') loadUsers(); if(view==='policies')loadCleanupPolicy(); if(view==='announcements'){const allowed=document.body.dataset.canManageAnnouncements==='true';announcementForm.querySelectorAll('textarea,input,select,button').forEach(control=>control.disabled=!allowed);if(!allowed)document.getElementById('announcementStatusMessage').textContent='Your role has read-only announcement access.';loadAnnouncements();updateAnnouncementEditor();} setInterval(updateSessionClock, 30000); }).catch(() => {});
+  loadSession().then(() => { if (view === 'overview') loadOverview(); if (view === 'users') loadUsers(); if (view === 'jobs') loadJobs(); if (view === 'audit') loadAudit(); if(view==='policies')loadCleanupPolicy(); if(view==='announcements'){const allowed=document.body.dataset.canManageAnnouncements==='true';announcementForm.querySelectorAll('textarea,input,select,button').forEach(control=>control.disabled=!allowed);if(!allowed)document.getElementById('announcementStatusMessage').textContent='Your role has read-only announcement access.';loadAnnouncements();updateAnnouncementEditor();} setInterval(updateSessionClock, 30000); }).catch(() => {});
 })();

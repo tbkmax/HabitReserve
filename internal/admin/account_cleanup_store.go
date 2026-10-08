@@ -98,17 +98,24 @@ func (s *DatabaseStore) RemoveWhitelist(ctx context.Context, actor Administrator
 	if !actor.CanDeleteUsers() {
 		return ErrForbidden
 	}
-	command, err := s.pool.Exec(ctx, `DELETE FROM account_auto_delete_whitelist WHERE user_id=$1 AND EXISTS (SELECT 1 FROM users WHERE id=$1 AND NOT is_demo)`, userID)
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("begin whitelist removal: %w", err)
+	}
+	defer tx.Rollback(ctx)
+	command, err := tx.Exec(ctx, `DELETE FROM account_auto_delete_whitelist WHERE user_id=$1 AND EXISTS (SELECT 1 FROM users WHERE id=$1 AND NOT is_demo)`, userID)
 	if err != nil {
 		return err
 	}
 	if command.RowsAffected() == 0 {
 		return ErrNotFound
 	}
-	if err := s.RecordAudit(ctx, AuditEvent{ActorID: &actor.ID, ActorLabel: actor.Email, Action: "account_cleanup.whitelist_remove", TargetType: "user", TargetID: &userID, Result: "success", RequestID: requestID}); err != nil {
-		return err
+	if _, err := tx.Exec(ctx, `INSERT INTO admin_audit_events
+		(actor_admin_id,actor_label,action,target_type,target_id,result,request_id)
+		VALUES ($1,$2,'account_cleanup.whitelist_remove','user',$3,'success',$4)`, actor.ID, actor.Email, userID, requestID); err != nil {
+		return fmt.Errorf("audit whitelist removal: %w", err)
 	}
-	return nil
+	return tx.Commit(ctx)
 }
 
 func (s *DatabaseStore) AccountCleanupPreview(ctx context.Context) (accountcleanup.Report, error) {

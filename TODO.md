@@ -33,20 +33,21 @@
 - [ ] CI/CD: GitHub Actions
 
 #### 8. Admin and operations control plan
-- [ ] Use a hybrid administration model: keep product/user operations in a private web dashboard, while infrastructure, secrets, database credentials, TLS, backups, and deployment settings remain outside the application in environment variables and reviewed deployment configuration
-- [ ] For the initial Docker deployment, use one host rather than requiring a second server: run the public app, PostgreSQL, and a separate admin service/container on a private Docker network
-- [ ] Expose only the public app through the public reverse proxy; bind the admin service to localhost or a private network and use an SSH tunnel for the locally testable/default access path
-- [ ] Do not rely on an unlinked or hard-to-guess `/admin` URL for protection, and do not publish the admin port directly to the internet
+- [x] Use a hybrid administration model: keep product/user operations in a private web dashboard, while infrastructure, secrets, database credentials, TLS, backups, and deployment settings remain outside the application in environment variables and reviewed deployment configuration
+- [x] For the initial Docker deployment, use one host rather than requiring a second server: run the public app, PostgreSQL, and a separate admin service/container on a private Docker network
+- [x] Expose only the public app through the public reverse proxy; bind the admin service to localhost or a private network and use an SSH tunnel for the locally testable/default access path
+- [x] Do not rely on an unlinked or hard-to-guess `/admin` URL for protection, and do not publish the admin port directly to the internet
 - [ ] Reuse the Go domain/store layer where practical, but give the admin service a separate entry point, route table, authentication policy, and narrowly scoped database access so public-route mistakes cannot expose admin handlers
 
 ##### 8.1 Admin identity and authorization
-- [ ] Create admin identities out of band; never allow public admin registration or promotion from ordinary account settings
+- [x] Create admin identities out of band; never allow public admin registration or promotion from ordinary account settings
 - [ ] Add explicit admin roles/permissions (for example support read-only, moderator, and owner) and deny every admin action by default unless the role permits it
 - [ ] Require a separate short-lived admin session, secure HTTP-only cookies, CSRF protection, login rate limits, and password re-authentication for destructive actions; keep this flow fully testable without an external identity service
 - [ ] Record an append-only audit event for every admin login and action, including actor, action, target, time, result, request/correlation ID, and a reason; never store passwords, tokens, or message contents unnecessarily in the audit record
 
 ##### 8.2 Dashboard scope
 - [ ] Add read-only operational summaries first: user count, active/inactive account count, total completed work/play time, message counts, and recent job failures; use aggregate queries and pagination rather than loading all users
+- [x] Connect Overview to aggregate account, settled work/play, message, announcement, and failed-job counts with a manual refresh timestamp; show recent cleanup failures in the paginated Jobs view
 - [ ] Add user lookup and account status controls; prefer suspend/restore and a deletion grace period over immediate permanent deletion
 - [ ] Make permanent deletion an explicit, re-authenticated action with a typed confirmation, recorded reason, preview of affected data, and asynchronous cleanup that keeps related rows and uploaded objects consistent
 - [x] Add durable system announcements stored in PostgreSQL with draft, scheduled/published, expired, and cancelled states; the public Updates feed periodically reloads authoritative data and any future SSE event must only invalidate that data
@@ -57,7 +58,7 @@
 - [ ] Treat account inactivity/auto-delete as a product policy that may be managed in the dashboard, but validate safe bounds, audit every change, and show the number of accounts currently affected before activation
 - [ ] Implement inactivity cleanup as a scheduled, idempotent background job with warning and grace periods, dry-run/report mode, retry tracking, and protection for admins, legal holds, and recently active sessions
 - [ ] Add separately scoped, safe anti-cheat policy settings for suspicious-duration thresholds, overlap detection, clock-drift tolerance, excessive-activity thresholds, automatic lock behavior, and review expiry; show an impact preview before enabling automatic locks
-- [ ] Keep security- and infrastructure-critical settings outside the dashboard, including JWT/session secrets, database URL, admin network exposure, TLS, backup retention, cloud credentials, and Docker resource/network configuration; changing these requires a reviewed deployment
+- [x] Keep security- and infrastructure-critical settings outside the dashboard, including JWT/session secrets, database URL, admin network exposure, TLS, backup retention, cloud credentials, and Docker resource/network configuration; changing these requires a reviewed deployment
 - [ ] Document which settings are live-reloaded and which require restart; do not store secrets in the general application-settings table
 
 ##### 8.4 Docker and production rollout
@@ -87,16 +88,17 @@
 - [x] Use secure HTTP-only admin cookies, same-origin requests, and the server-provided CSRF mechanism for every state-changing request
 - [ ] Handle loading, empty, success, validation, forbidden, expired-session, network-error, and retry states consistently; redirect to admin sign-in on an expired session without losing an unsaved form without warning
 - [ ] Add an accessible confirmation dialog component that traps focus, closes safely with Escape, restores focus to its trigger, and clearly identifies the exact target and effect
-- [ ] Escape user and announcement content when rendering, avoid unsafe HTML insertion, and keep the admin Content Security Policy narrow
+- [x] Escape user and announcement content when rendering, avoid unsafe HTML insertion, and keep the admin Content Security Policy narrow
 
 ###### 8.5.2 Overview
 - [ ] Add summary cards for total users, active/inactive users, completed work/play/total time, system announcements, and failed jobs; label completed-time totals so they are not confused with currently running timers
-- [ ] Show when dashboard data was last refreshed, provide manual refresh, and avoid second-by-second polling; later use a private event stream only for invalidation followed by an authoritative reload
+- [x] Show when dashboard data was last refreshed, provide manual refresh, and avoid second-by-second polling; later use a private event stream only for invalidation followed by an authoritative reload
 - [ ] Make every summary useful without a chart first; add small accessible charts only where they clarify a trend and always provide the same values as text
 
 ###### 8.5.3 Users and account actions
 - [ ] Add a paginated user table with server-side search, status filters, and columns for username, email, created time, last activity, account status, and completed HabitReserve totals
 - [ ] Add a user detail page or side panel showing account state, relevant profile/settings, activity summary, deletion/whitelist state, and recent admin actions without exposing password hashes, tokens, or unnecessary private-message content
+- [x] Add a read-only user detail dialog with profile, cleanup status, timer mode, completed totals, and whitelist state; keep permanent deletion as a separate owner-only review action
 - [ ] Add suspend and restore controls that require a reason, show a review step, prevent duplicate submission, and display the authoritative server result
 - [ ] Add a deletion flow that first loads an impact preview, then requires the administrator's re-authentication, reason, and typed target username; show the grace-period deadline and job status, and allow cancellation when policy permits
 - [ ] Never remove a user row optimistically after a destructive request; show pending, completed, cancelled, or failed status returned by the server
@@ -105,20 +107,23 @@
 - [ ] Add an announcement list with status and audience filters plus clear draft, scheduled, published, expired, and cancelled labels
 - [ ] Add an editor for message content, audience, publish time, and expiry time with validation, character limits, saved-draft state, and an accurate escaped preview matching the user-facing Updates display
 - [ ] Require a final confirmation for publish-to-all, show the affected audience estimate, and prevent editing a published record in ways that would hide its audit history; use a new revision when necessary
-- [ ] Show delivery/publish status without claiming every user has read the message unless the backend provides authoritative receipt data
+- [x] Show delivery/publish status without claiming every user has read the message unless the backend provides authoritative receipt data
 
 ###### 8.5.5 Policies, whitelist, jobs, and audit log
 - [ ] Add an inactive-account policy form for warning, grace, and deletion periods, showing the current saved policy, safe allowed range, whether it is active, and whether a restart is required
 - [ ] Add a searchable auto-delete whitelist with add/remove reason and confirmation; clearly mark protected demo/system/admin identities and prevent controls the current role cannot use
 - [ ] Before saving a policy change, run and display the backend impact preview/dry run, including affected account count and next execution time, then require re-authentication for enabling deletion or making it more aggressive
 - [ ] Add a jobs page showing job type, state, progress, created/started/finished times, retry count, and safe error summary, with permission-controlled retry or cancel actions
+- [x] Record hourly cleanup runs as durable jobs and show their type, state, progress, timestamps, retry count, and safe error summary in a paginated read-only Jobs page
 - [ ] Add a read-only, paginated audit table filterable by administrator, action, target, result, request ID, and time range; provide a detail view but no browser control to edit or delete audit records
+- [x] Add a read-only, paginated Audit table with administrator, action, target, result, request ID, and UTC date filters
 
 ###### 8.5.6 Frontend verification
-- [ ] Test admin page/static-file serving separately and verify that the public server cannot serve admin pages or assets
+- [x] Test admin page/static-file serving separately and verify that the public server cannot serve admin pages or assets
 - [ ] Add browser-JavaScript tests for permission-based rendering, pagination/filter state, output escaping, CSRF submission, expired sessions, confirmation dialogs, duplicate-submit prevention, and non-optimistic destructive actions
+- [x] Add browser-JavaScript tests for the new Overview, Jobs, Audit, and user-detail rendering, including text-only output for user-controlled fields and read-only support permissions
 - [ ] Manually verify keyboard-only use, screen-reader labels/status announcements, focus behavior, narrow mobile layout, large tables, slow requests, failed requests, and all read-only/disabled permission states
-- [ ] Keep a separate admin frontend cache version and update it when admin assets change; do not couple it to the public `frontendVersion` unless both asset sets changed
+- [x] Keep a separate admin frontend cache version and update it when admin assets change; do not couple it to the public `frontendVersion` unless both asset sets changed
 
 ###### 8.5.7 User activity, integrity, and reports
 - [ ] In the existing user detail view, add an `Activity & integrity` sub-tab beside the existing account/remove-user controls; keep the destructive remove-user action separate and clearly labeled
@@ -171,6 +176,7 @@
 - [ ] let user possible to choose the folder they want to install, and all the files include the saving files should store in that folder
 - [ ] add a uninstaller for that, like any other complete windows program which user can uninstaller from windows side
 - [ ] also include correct icon
+- [ ] in web client, add a tab call Download, which allow user to download the windows installer, should follow DESIGN.txt in doc folder
 
 #### 10 Add new big feature "Program"
 - [ ] which make the timer that only use web timer as default time

@@ -2,9 +2,12 @@
 
 This document describes the production structure for admin controls. The first
 dashboard slice is implemented: a separate service, administrator sessions,
-role-aware navigation, user lookup, deletion impact preview, and guarded
-permanent account deletion. Overview, suspension, announcements, policies,
-jobs, and the audit-log viewer remain planned.
+role-aware navigation, user lookup and details, deletion impact preview, and
+guarded permanent account deletion. Overview, announcements, policies, a
+read-only jobs view, and the audit-log viewer are connected. Suspension,
+deletion grace periods, job retry controls, and integrity reports remain
+planned. See [`admin_dashboard_read_only.md`](admin_dashboard_read_only.md)
+for the current read-only API and metric definitions.
 
 ## For Testing
 
@@ -176,10 +179,12 @@ must be safely escaped when displayed.
 
 ## Failure and incident expectations
 
-Failed deletion, policy, and announcement jobs remain visible and retryable.
-Repeated admin login failures and failed admin jobs must appear in local logs
-and the dashboard. External alert delivery may be added later as an optional
-production integration. If an admin account may be compromised, operators
+Account-cleanup runs now have durable status records visible in the Jobs view.
+Failures also appear in server logs; retry and cancellation controls are not
+implemented. Repeated admin login failures are audited and can be filtered in
+the Audit view, but are not yet summarized on Overview. External alert delivery
+may be added later as an optional production integration. If an admin account
+may be compromised, operators
 should be able to disable it, revoke its sessions, review the audit trail, and
 rotate affected secrets from outside the dashboard.
 

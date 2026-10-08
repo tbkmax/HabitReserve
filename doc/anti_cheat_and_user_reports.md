@@ -4,6 +4,13 @@ This is a planned admin and moderation feature. It is intended to help the
 administrator investigate unusual HabitReserve activity without treating every
 unusual measurement as proof of cheating.
 
+The current v2 timer already records action IDs, client-reported action times,
+accepted boundaries, and retry receipts. Those receipts are pruned after 30
+days and are not an append-only integrity history. The new admin user detail
+view is an account summary; it does not yet include an Activity & integrity
+sub-tab or a Reports workspace. Cleanup-status badges must remain separate from
+the moderation states described below.
+
 ## What is recorded
 
 The server should keep an append-only integrity log for relevant timer actions.

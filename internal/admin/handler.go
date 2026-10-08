@@ -19,6 +19,7 @@ type Handler struct {
 	userStore               UserAdministrationStore
 	announcementStore       AnnouncementStore
 	auditStore              AuditStore
+	operationsStore         OperationsStore
 	cleanupStore            AccountCleanupStore
 	sessionTTL              time.Duration
 	deletionEnabled         bool
@@ -32,7 +33,7 @@ func NewHandler(store Store, sessionTTL time.Duration, deletionEnabled, cleanupE
 	config.MaxEntries = 10_000
 	policy := abuse.Limit{Name: "admin.login.ip", Requests: 5, Window: 5 * time.Minute, Burst: 5}
 	return &Handler{
-		sessionStore: store, userStore: store, announcementStore: store, auditStore: store, cleanupStore: store,
+		sessionStore: store, userStore: store, announcementStore: store, auditStore: store, operationsStore: store, cleanupStore: store,
 		sessionTTL: sessionTTL, deletionEnabled: deletionEnabled, cleanupExecutionEnabled: cleanupExecutionEnabled,
 		loginLimiter: abuse.New(config), loginPolicy: policy,
 	}
@@ -49,6 +50,10 @@ func (h *Handler) Mux() *http.ServeMux {
 	mux.Handle("GET /api/session", h.authenticateAPI(http.HandlerFunc(h.currentSession)))
 	mux.Handle("DELETE /api/session", h.authenticateAPI(h.requireCSRF(http.HandlerFunc(h.logout))))
 	mux.Handle("GET /api/users", h.authenticateAPI(http.HandlerFunc(h.users)))
+	mux.Handle("GET /api/users/{id}", h.authenticateAPI(http.HandlerFunc(h.userDetail)))
+	mux.Handle("GET /api/overview", h.authenticateAPI(http.HandlerFunc(h.overview)))
+	mux.Handle("GET /api/jobs", h.authenticateAPI(http.HandlerFunc(h.jobs)))
+	mux.Handle("GET /api/audit", h.authenticateAPI(http.HandlerFunc(h.auditEvents)))
 	mux.Handle("GET /api/users/{id}/deletion-preview", h.authenticateAPI(http.HandlerFunc(h.deletionPreview)))
 	mux.Handle("DELETE /api/users/{id}", h.authenticateAPI(h.requireCSRF(http.HandlerFunc(h.deleteUser))))
 	mux.Handle("GET /api/announcements", h.authenticateAPI(http.HandlerFunc(h.announcements)))

@@ -12,12 +12,15 @@ defaults to false and must remain false until backup and restore are tested.
 Every built-in demo account is protected automatically. Owners can also add
 ordinary accounts to `account_auto_delete_whitelist` with a reason. Whitelisted
 accounts are skipped even when they are older than the threshold. Removing an
-entry is an explicit owner action and is audited.
+entry is an explicit owner action and is audited in the same transaction.
 
 Cleanup runs in one PostgreSQL transaction, re-checks the policy and whitelist,
 deletes only eligible non-demo users, and writes an audit event for each
 deleted account. Re-running the job is safe because deleted rows no longer
-match. The admin preview endpoint reports the current eligible count without
+match. When the runner starts, it records a durable `account_cleanup` job with
+running, succeeded, or failed state. The admin Jobs page can display this
+history, but cannot yet retry or cancel a run. The admin preview endpoint
+reports the current eligible count without
 deleting anything. The Policies page separately reports whether deployment
 configuration permits execution, so an enabled product policy cannot hide a
 deployment lock.
@@ -31,6 +34,11 @@ The admin Users page shows each user ID and supports sorting by ID, creation
 date, and status. The Policies page shows protected accounts and provides a
 Remove button for ordinary whitelist entries; built-in demo accounts cannot be
 removed from protection.
+
+The current execution path has no warning or grace period: once both gates are
+enabled, an eligible account is deleted on the next hourly run. The future
+warning, grace, legal-hold, and recently-active-session protections in TODO 8.3
+must be implemented before treating this as the complete planned policy.
 
 Before the deployment execution flag is enabled, complete the off-host backup
 and isolated restore drill in

@@ -15,15 +15,27 @@ import (
 )
 
 type memoryStore struct {
-	administrator Administrator
-	session       Session
-	page          UserPage
-	preview       DeletionPreview
-	deleted       bool
-	audits        []AuditEvent
-	announcements []Announcement
-	policy        accountcleanup.Policy
-	whitelist     []accountcleanup.WhitelistEntry
+	administrator   Administrator
+	session         Session
+	page            UserPage
+	preview         DeletionPreview
+	deleted         bool
+	audits          []AuditEvent
+	announcements   []Announcement
+	policy          accountcleanup.Policy
+	whitelist       []accountcleanup.WhitelistEntry
+	overview        Overview
+	jobs            JobPage
+	lastAuditFilter AuditFilter
+}
+
+func (m *memoryStore) Overview(context.Context) (Overview, error) { return m.overview, nil }
+func (m *memoryStore) Jobs(context.Context, int, int, string) (JobPage, error) {
+	return m.jobs, nil
+}
+func (m *memoryStore) AuditEvents(_ context.Context, filter AuditFilter) (AuditPage, error) {
+	m.lastAuditFilter = filter
+	return AuditPage{Events: m.audits, Page: filter.Page, PageSize: filter.PageSize, Total: int64(len(m.audits)), TotalPages: 1}, nil
 }
 
 func (m *memoryStore) AccountPolicy(context.Context) (accountcleanup.Policy, error) {
@@ -76,6 +88,12 @@ func (m *memoryStore) SessionByToken(context.Context, string) (Session, error) {
 func (m *memoryStore) DeleteSession(context.Context, string) error             { return nil }
 func (m *memoryStore) Users(context.Context, string, int, int, string, string) (UserPage, error) {
 	return m.page, nil
+}
+func (m *memoryStore) UserDetail(_ context.Context, id int64) (UserDetail, error) {
+	if id != m.preview.User.ID {
+		return UserDetail{}, ErrNotFound
+	}
+	return UserDetail{User: m.preview.User, TimerMode: "idle"}, nil
 }
 func (m *memoryStore) DeletionPreview(context.Context, int64) (DeletionPreview, error) {
 	return m.preview, nil
@@ -304,5 +322,54 @@ func TestAnnouncementPublishingRequiresPermissionCSRFAndConfirmation(t *testing.
 	support.Mux().ServeHTTP(response, req)
 	if response.Code != http.StatusForbidden {
 		t.Fatalf("support publish=%d", response.Code)
+	}
+}
+
+func TestAdminOperationalReadEndpoints(t *testing.T) {
+	handler, store := newMemoryHandler(t, "support", false)
+	store.overview = Overview{TotalUsers: 1, ActiveUsers: 1, InactivityDays: 30, RefreshedAt: time.Now().UTC()}
+	store.jobs = JobPage{Jobs: []JobSummary{{ID: 7, JobType: "account_cleanup", State: "failed"}}, Page: 1, PageSize: 20, Total: 1, TotalPages: 1}
+	store.audits = []AuditEvent{{ID: 3, ActorLabel: "owner@example.test", Action: "admin.login", Result: "success", RequestID: "request-3"}}
+	mux := handler.Mux()
+	request := func(path string, authenticated bool) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodGet, path, nil)
+		if authenticated {
+			req.AddCookie(&http.Cookie{Name: adminCookieName, Value: "session"})
+		}
+		response := httptest.NewRecorder()
+		mux.ServeHTTP(response, req)
+		return response
+	}
+	if got := request("/api/overview", false); got.Code != http.StatusUnauthorized {
+		t.Fatalf("unauthenticated overview = %d", got.Code)
+	}
+	if got := request("/api/overview", true); got.Code != http.StatusOK || !bytes.Contains(got.Body.Bytes(), []byte(`"total_users":1`)) {
+		t.Fatalf("overview = %d: %s", got.Code, got.Body.String())
+	}
+	if got := request("/api/users/2", true); got.Code != http.StatusOK || bytes.Contains(got.Body.Bytes(), []byte("password_hash")) {
+		t.Fatalf("user detail = %d: %s", got.Code, got.Body.String())
+	}
+	if got := request("/api/users/999", true); got.Code != http.StatusNotFound {
+		t.Fatalf("missing user detail = %d", got.Code)
+	}
+	if got := request("/api/jobs?state=failed", true); got.Code != http.StatusOK || !bytes.Contains(got.Body.Bytes(), []byte(`"job_type":"account_cleanup"`)) {
+		t.Fatalf("jobs = %d: %s", got.Code, got.Body.String())
+	}
+	if got := request("/api/jobs?state=other", true); got.Code != http.StatusBadRequest {
+		t.Fatalf("invalid job state = %d", got.Code)
+	}
+	if got := request("/api/audit?result=other", true); got.Code != http.StatusBadRequest {
+		t.Fatalf("invalid audit result = %d", got.Code)
+	}
+	if got := request("/api/audit?from=tomorrow", true); got.Code != http.StatusBadRequest {
+		t.Fatalf("invalid audit date = %d", got.Code)
+	}
+	if got := request("/api/audit?from=2026-10-01&to=2026-10-07&page=2&page_size=150", true); got.Code != http.StatusOK {
+		t.Fatalf("audit page = %d: %s", got.Code, got.Body.String())
+	}
+	if store.lastAuditFilter.Page != 2 || store.lastAuditFilter.PageSize != 100 ||
+		store.lastAuditFilter.From == nil || store.lastAuditFilter.To == nil ||
+		store.lastAuditFilter.To.Format("2006-01-02") != "2026-10-08" {
+		t.Fatalf("audit filter = %#v", store.lastAuditFilter)
 	}
 }

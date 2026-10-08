@@ -3,6 +3,7 @@ package database
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"time"
 
 	"app/internal/accountcleanup"
@@ -14,9 +15,25 @@ func (s *UserStore) AccountCleanupPolicy(ctx context.Context) (accountcleanup.Po
 	return value, err
 }
 
-func (s *UserStore) RunAccountCleanup(ctx context.Context, now time.Time) (accountcleanup.Report, error) {
-	var report accountcleanup.Report
+func (s *UserStore) RunAccountCleanup(ctx context.Context, now time.Time) (report accountcleanup.Report, runErr error) {
 	report.RanAt = now
+	var jobID int64
+	if err := s.pool.QueryRow(ctx, `INSERT INTO admin_jobs (job_type,state,started_at)
+		VALUES ('account_cleanup','running',$1) RETURNING id`, now).Scan(&jobID); err != nil {
+		return report, fmt.Errorf("record account cleanup job: %w", err)
+	}
+	defer func() {
+		finishCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		state, progress, summary := "succeeded", 100, ""
+		if runErr != nil {
+			state, progress, summary = "failed", 0, "Account cleanup failed; inspect server logs"
+		}
+		if _, err := s.pool.Exec(finishCtx, `UPDATE admin_jobs SET state=$2,progress=$3,error_summary=$4,finished_at=NOW() WHERE id=$1`,
+			jobID, state, progress, summary); err != nil {
+			slog.Error("could not finish account cleanup job record", "job_id", jobID, "error", err)
+		}
+	}()
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return report, fmt.Errorf("begin account cleanup: %w", err)
