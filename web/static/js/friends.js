@@ -24,6 +24,10 @@
 	const dmError = document.getElementById('dmError');
 	const dmTyping = document.getElementById('dmTyping');
 	const dmTypingName = document.getElementById('dmTypingName');
+	const dmPanel = dmBackdrop.querySelector('.dm-panel');
+	const dmClose = document.getElementById('dmClose');
+	let focusBeforeDM = null;
+	let dmReturnUserID = null;
 
     function formatTime(value) {
         const negative = value < 0;
@@ -154,8 +158,13 @@
 	}
 
 	async function openDM(userID) {
+		if (dmBackdrop.hidden) {
+			focusBeforeDM = document.activeElement;
+			dmReturnUserID = Number(userID);
+		}
 		activeDM = Number(userID); typingSentAt = 0; typingActive = false; dmError.textContent = ''; hideTyping(); dmBackdrop.hidden = false; document.body.classList.add('dm-open');
-		window.HabitReserveMotion?.openDialog(dmBackdrop.querySelector('.dm-panel'));
+		window.HabitReserveMotion?.openDialog(dmPanel);
+		dmClose.focus();
 		try {
 			await refreshDM(activeDM, true);
 		} catch (error) { dmError.textContent = error.message; }
@@ -171,7 +180,7 @@
 		dmInput.disabled = !result.can_message; dmForm.querySelector('button').disabled = !result.can_message;
 		dmInput.placeholder = result.can_message ? 'Write a message' : 'This person’s privacy setting does not allow messages';
 		await markVisibleMessagesRead();
-		if (focusInput && result.can_message) dmInput.focus();
+		if (focusInput && result.can_message && activeDM === conversationID) dmInput.focus();
 	}
 
 	function hideTyping() { clearTimeout(typingTimer); dmTyping.hidden = true; dmTypingName.textContent = ''; }
@@ -181,10 +190,30 @@
 		dmTypingName.textContent = `${dmTitle.textContent} is typing`; dmTyping.hidden = false;
 		clearTimeout(typingTimer); typingTimer = setTimeout(hideTyping, duration);
 	}
-	function closeDM() { stopTyping(); activeDM = null; currentMessages = []; hideTyping(); dmBackdrop.hidden = true; document.body.classList.remove('dm-open'); }
-	document.getElementById('dmClose').addEventListener('click', closeDM);
+	function closeDM() {
+		stopTyping(); activeDM = null; currentMessages = []; hideTyping();
+		window.HabitReserveMotion?.closeDialog(dmPanel);
+		dmBackdrop.hidden = true; document.body.classList.remove('dm-open');
+		const returnTarget = focusBeforeDM?.isConnected ? focusBeforeDM :
+			grid.querySelector(`[data-user-id="${dmReturnUserID}"] [data-action="message"]`);
+		(returnTarget || search).focus();
+		focusBeforeDM = null; dmReturnUserID = null;
+	}
+	dmClose.addEventListener('click', closeDM);
 	dmBackdrop.addEventListener('click', event => { if (event.target === dmBackdrop) closeDM(); });
-	document.addEventListener('keydown', event => { if (event.key === 'Escape' && activeDM) closeDM(); });
+	document.addEventListener('keydown', event => {
+		if (!activeDM) return;
+		if (event.key === 'Escape') { closeDM(); return; }
+		if (event.key !== 'Tab') return;
+		const focusable = Array.from(dmPanel.querySelectorAll('a[href], button:not([disabled]), input:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'))
+			.filter(element => element.getClientRects().length);
+		if (!focusable.length) { event.preventDefault(); dmClose.focus(); return; }
+		const first = focusable[0];
+		const last = focusable[focusable.length - 1];
+		if (!dmPanel.contains(document.activeElement)) { event.preventDefault(); first.focus(); return; }
+		if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+		else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+	});
 
 	dmForm.addEventListener('submit', async event => {
 		event.preventDefault(); const body = dmInput.value.trim(); if (!body || !activeDM) return;

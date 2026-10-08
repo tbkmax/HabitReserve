@@ -8,6 +8,7 @@
     let direction = 'desc';
     let page = 1;
     let totalPages = 1;
+    let requestVersion = 0;
 
     function escapeHTML(value) {
         const node = document.createElement('span'); node.textContent = value; return node.innerHTML;
@@ -31,23 +32,27 @@
         return `<span class="rank-member locked">${content}<span class="privacy-mark">${escapeHTML(entry.visibility.replace('_', ' '))}</span></span>`;
     }
     async function load(animateRows = false) {
+        const version = ++requestVersion;
         status.textContent = 'Updating standings…';
         try {
             const response = await fetch(`/api/leaderboard?metric=${metric}&direction=${direction}&page=${page}`, { cache: 'no-store' });
             const result = await response.json();
+            if (version !== requestVersion) return;
             if (!response.ok) throw new Error(result.error || 'Could not load leaderboard.');
             totalPages = Math.max(1, result.total_pages || 1);
             rows.innerHTML = result.entries.map(entry => `<tr><td class="rank-number">#${entry.rank}</td><td>${member(entry)}</td>${timeCell(entry.work_seconds)}${timeCell(entry.play_seconds)}${timeCell(entry.total_seconds)}</tr>`).join('');
             if (!result.entries.length) rows.innerHTML = '<tr><td colspan="5">No members on this page.</td></tr>';
-            if (animateRows) window.HabitReserveMotion?.revealItems(rows.querySelectorAll('tr'));
+            if (animateRows && result.entries.length) window.HabitReserveMotion?.revealItems(rows.querySelectorAll('tr'));
             status.textContent = `${Number(result.total_users).toLocaleString()} ranked member${result.total_users === 1 ? '' : 's'} · completed sessions only`;
             pageLabel.textContent = `Page ${page} of ${totalPages}`; previous.disabled = page <= 1; next.disabled = page >= totalPages;
-        } catch (error) { status.textContent = error.message; }
+        } catch (error) { if (version === requestVersion) status.textContent = error.message; }
     }
     document.querySelectorAll('.ranking-tab').forEach(tab => tab.addEventListener('click', () => {
+        if (metric === tab.dataset.metric) return;
         metric = tab.dataset.metric; page = 1; document.querySelectorAll('.ranking-tab').forEach(item => item.classList.toggle('active', item === tab)); load(true);
     }));
     document.querySelectorAll('.ranking-order-button').forEach(button => button.addEventListener('click', () => {
+        if (direction === button.dataset.direction) return;
         direction = button.dataset.direction;
         page = 1;
         document.querySelectorAll('.ranking-order-button').forEach(item => {

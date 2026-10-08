@@ -22,6 +22,7 @@ test:
 	node --test web/static/js/account-nav.test.js
 	node --test web/static/js/direct-messages.test.js
 	node --test web/static/js/home.test.js
+	node --test web/static/js/site-motion.test.js
 
 build:
 	go build -o bin/server ./cmd/server
