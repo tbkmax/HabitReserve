@@ -447,6 +447,14 @@ The brand uses no shadows. Hairline borders carry all elevation cues.
 - Properties: `backgroundColor`, `rounded`, `padding`, `typography`
 
 
+## Motion
+
+- Keep movement brief and tied to orientation or a completed state change. Page sections enter with a 10 px rise and fade over 420 ms; freshly loaded list items fade over 280 ms.
+- Timer mode changes use a 4 px rise and fade on the mode indicator. Do not animate the balance digits on each clock tick or replay list animation for background live updates.
+- Dialogs rise 8 px and fade over 280 ms when opened. Keep focus and keyboard behavior unchanged.
+- Preserve the dark canvas, hairline borders, and existing color roles during motion. Avoid large parallax effects, looping decoration, and new shadows.
+- Respect `prefers-reduced-motion`: skip JavaScript entrance and state animations, and disable nonessential CSS pulses. Content must remain visible if the animation library fails to load.
+
 ## Do's and Don'ts
 
 ### Do

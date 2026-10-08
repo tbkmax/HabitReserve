@@ -30,7 +30,7 @@
         if (entry.visibility === 'public') return `<a class="rank-member" href="/profile/${entry.user_id}">${content}</a>`;
         return `<span class="rank-member locked">${content}<span class="privacy-mark">${escapeHTML(entry.visibility.replace('_', ' '))}</span></span>`;
     }
-    async function load() {
+    async function load(animateRows = false) {
         status.textContent = 'Updating standings…';
         try {
             const response = await fetch(`/api/leaderboard?metric=${metric}&direction=${direction}&page=${page}`, { cache: 'no-store' });
@@ -39,12 +39,13 @@
             totalPages = Math.max(1, result.total_pages || 1);
             rows.innerHTML = result.entries.map(entry => `<tr><td class="rank-number">#${entry.rank}</td><td>${member(entry)}</td>${timeCell(entry.work_seconds)}${timeCell(entry.play_seconds)}${timeCell(entry.total_seconds)}</tr>`).join('');
             if (!result.entries.length) rows.innerHTML = '<tr><td colspan="5">No members on this page.</td></tr>';
+            if (animateRows) window.HabitReserveMotion?.revealItems(rows.querySelectorAll('tr'));
             status.textContent = `${Number(result.total_users).toLocaleString()} ranked member${result.total_users === 1 ? '' : 's'} · completed sessions only`;
             pageLabel.textContent = `Page ${page} of ${totalPages}`; previous.disabled = page <= 1; next.disabled = page >= totalPages;
         } catch (error) { status.textContent = error.message; }
     }
     document.querySelectorAll('.ranking-tab').forEach(tab => tab.addEventListener('click', () => {
-        metric = tab.dataset.metric; page = 1; document.querySelectorAll('.ranking-tab').forEach(item => item.classList.toggle('active', item === tab)); load();
+        metric = tab.dataset.metric; page = 1; document.querySelectorAll('.ranking-tab').forEach(item => item.classList.toggle('active', item === tab)); load(true);
     }));
     document.querySelectorAll('.ranking-order-button').forEach(button => button.addEventListener('click', () => {
         direction = button.dataset.direction;
@@ -54,10 +55,10 @@
             item.classList.toggle('active', active);
             item.setAttribute('aria-pressed', String(active));
         });
-        load();
+        load(true);
     }));
-    previous.addEventListener('click', () => { if (page > 1) { page--; load(); } });
-    next.addEventListener('click', () => { if (page < totalPages) { page++; load(); } });
-    const events = new EventSource('/api/ranking/events'); events.addEventListener('ranking', load);
-    load();
+    previous.addEventListener('click', () => { if (page > 1) { page--; load(true); } });
+    next.addEventListener('click', () => { if (page < totalPages) { page++; load(true); } });
+    const events = new EventSource('/api/ranking/events'); events.addEventListener('ranking', () => load());
+    load(true);
 })();

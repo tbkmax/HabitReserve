@@ -155,6 +155,7 @@
 
 	async function openDM(userID) {
 		activeDM = Number(userID); typingSentAt = 0; typingActive = false; dmError.textContent = ''; hideTyping(); dmBackdrop.hidden = false; document.body.classList.add('dm-open');
+		window.HabitReserveMotion?.openDialog(dmBackdrop.querySelector('.dm-panel'));
 		try {
 			await refreshDM(activeDM, true);
 		} catch (error) { dmError.textContent = error.message; }

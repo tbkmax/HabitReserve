@@ -4,6 +4,7 @@
     const loadMore = document.getElementById('loadMoreUpdates');
     let oldestID = 0;
     let loading = false;
+    let loadedOnce = false;
 
     function formatDate(value) {
         const date = new Date(value);
@@ -55,7 +56,10 @@
             if (!response.ok) throw new Error(result.error || 'Could not load updates.');
             const values = result.announcements || [];
             if (!append) feed.replaceChildren();
-            values.slice().reverse().forEach(value => feed.append(updateCard(value)));
+            const newCards = values.slice().reverse().map(updateCard);
+            newCards.forEach(card => feed.append(card));
+            if (append || !loadedOnce) window.HabitReserveMotion?.revealItems(newCards);
+            loadedOnce = true;
             if (values.length) oldestID = Math.min(...values.map(value => Number(value.id)));
             loadMore.hidden = values.length < 50;
             status.textContent = result.unread_count ? `${result.unread_count} unread update${result.unread_count === 1 ? '' : 's'}` : 'You are up to date';

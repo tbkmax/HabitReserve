@@ -13,7 +13,7 @@ function deferred() {
     return { promise, resolve };
 }
 
-function timerHarness(api) {
+function timerHarness(api, motion) {
     let now = epoch;
     let mono = 0;
     const elements = new Map();
@@ -42,7 +42,7 @@ function timerHarness(api) {
         constructor(...args) { super(...(args.length ? args : [now])); }
         static now() { return now; }
     }
-    const window = { TimeBankAuth: { api }, performance: { now: () => mono }, addEventListener() {} };
+    const window = { TimeBankAuth: { api }, HabitReserveMotion: motion, performance: { now: () => mono }, addEventListener() {} };
     const context = {
         Date: ClockDate, document, window,
         localStorage: {
@@ -138,6 +138,22 @@ test('guest timer settles real elapsed time when a browser tick is delayed', asy
     app.advance(5000);
     app.tick();
     assert.equal(app.text('timeDisplay'), '00:00:06');
+});
+
+test('timer motion runs on mode changes, not on every repaint', async () => {
+    let modeChanges = 0;
+    const app = timerHarness(async () => ({ status: 401 }), {
+        modeChange() { modeChanges++; },
+    });
+    await new Promise(resolve => setImmediate(resolve));
+    app.click('btnWork');
+    assert.equal(modeChanges, 1);
+    app.advance(3000);
+    app.tick();
+    app.tick();
+    assert.equal(modeChanges, 1);
+    app.click('btnStop');
+    assert.equal(modeChanges, 2);
 });
 
 test('guest V2 storage changes on actions, not repaints', async () => {

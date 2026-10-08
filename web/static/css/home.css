@@ -463,3 +463,12 @@ body {
         max-width: 200px;
     }
 }
+
+@media (prefers-reduced-motion: reduce) {
+    .timer-card.alarm-flash,
+    .time-display.warning-pulse,
+    .mode-dot.working,
+    .mode-dot.playing {
+        animation: none;
+    }
+}

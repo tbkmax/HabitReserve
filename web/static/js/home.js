@@ -21,6 +21,7 @@
     const HISTORY_LIMIT = 2000;
     let timeBank = 0; // total banked seconds (can be negative)
     let mode = 'idle'; // 'idle' | 'working' | 'playing'
+    let displayedMode = null;
     let activityMode = null; // last activity whose elapsed time is displayed
     let activityElapsed = 0; // elapsed seconds for the displayed activity
     let timerInterval = null;
@@ -598,6 +599,10 @@
         }
 
         updateModeUI();
+        if (displayedMode !== null && displayedMode !== mode) {
+            window.HabitReserveMotion?.modeChange(modeIndicator);
+        }
+        displayedMode = mode;
         updateButtonStates();
         updatePageTitle();
     }

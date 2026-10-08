@@ -200,7 +200,7 @@ func TestUpdatesPageUsesDedicatedAssets(t *testing.T) {
 	if response.Code != http.StatusOK {
 		t.Fatalf("updates page status=%d", response.Code)
 	}
-	for _, fragment := range [][]byte{[]byte(`data-nav-key="updates"`), []byte(`announcements.css?v=20260916.1`), []byte(`announcements.js?v=20260916.1`), []byte("Read-only archive")} {
+	for _, fragment := range [][]byte{[]byte(`data-nav-key="updates"`), []byte(`announcements.css?v=20260916.1`), []byte(`announcements.js?v=20261007.1`), []byte(`site-motion.js?v=20261007.1`), []byte(`vendor/motion-14.0.0.js`), []byte("Read-only archive")} {
 		if !bytes.Contains(response.Body.Bytes(), fragment) {
 			t.Errorf("updates page missing %q", fragment)
 		}
