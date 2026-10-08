@@ -162,7 +162,7 @@ backup_database() {
     active_compose=("${compose[@]}")
 
     local db_container db_owner backup_user db_name timestamp backup_id root partial final
-    local started_at started_epoch finished_at finished_epoch server_version git_revision
+    local started_at started_epoch finished_at finished_epoch server_version git_revision clock_query
     local app_image_id admin_image_id dump_bytes
     db_container="$("${compose[@]}" ps -q db)"
     [[ -n "$db_container" ]] || die "the Compose db service is not running"
@@ -183,7 +183,10 @@ backup_database() {
     partial_backup_dir="$partial"
     trap 'if [[ -n "${partial_backup_dir:-}" && -d "$partial_backup_dir" ]]; then rm -rf -- "$partial_backup_dir"; fi' EXIT
 
-    started_at="$(source_database_exec psql -X -U "$backup_user" -d "$db_name" -Atqc "SELECT to_char(clock_timestamp() AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"'), extract(epoch from clock_timestamp())::bigint")"
+    clock_query="WITH sample AS MATERIALIZED (SELECT clock_timestamp() AS sampled_at)
+        SELECT to_char(sampled_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"'),
+               floor(extract(epoch from sampled_at))::bigint FROM sample"
+    started_at="$(source_database_exec psql -X -U "$backup_user" -d "$db_name" -Atqc "$clock_query")"
     started_epoch="${started_at#*|}"
     started_at="${started_at%%|*}"
     echo "Creating consistent PostgreSQL backup $backup_id..."
@@ -197,7 +200,7 @@ backup_database() {
         >"$partial/migrations.tsv"
     "${compose[@]}" exec -T db pg_restore --list <"$partial/database.dump" >"$partial/restore.list"
 
-    finished_at="$(source_database_exec psql -X -U "$backup_user" -d "$db_name" -Atqc "SELECT to_char(clock_timestamp() AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"'), extract(epoch from clock_timestamp())::bigint")"
+    finished_at="$(source_database_exec psql -X -U "$backup_user" -d "$db_name" -Atqc "$clock_query")"
     finished_epoch="${finished_at#*|}"
     finished_at="${finished_at%%|*}"
     server_version="$(source_database_exec psql -X -U "$backup_user" -d "$db_name" -Atqc 'SHOW server_version')"

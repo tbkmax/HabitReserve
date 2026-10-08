@@ -29,7 +29,29 @@ random_hex() {
     od -An -N "${1:?byte count required}" -tx1 /dev/urandom | tr -d ' \n'
 }
 
+select_public_network() {
+    local third_octet candidate probe_name
+    probe_name="${project_name}-subnet-probe"
+    for ((third_octet = 250; third_octet >= 200; third_octet--)); do
+        candidate="10.253.${third_octet}.0/24"
+        if docker network create --driver bridge --subnet "$candidate" "$probe_name" >/dev/null 2>&1; then
+            docker network rm "$probe_name" >/dev/null
+            public_network_subnet="$candidate"
+            public_proxy_ip="10.253.${third_octet}.2"
+            public_app_ip="10.253.${third_octet}.3"
+            return 0
+        fi
+    done
+    echo "could not find a non-overlapping Docker subnet for the recovery test" >&2
+    return 1
+}
+
+select_public_network
+
 cat >"$env_file" <<EOF
+PUBLIC_NETWORK_SUBNET=$public_network_subnet
+PUBLIC_PROXY_IP=$public_proxy_ip
+PUBLIC_APP_IP=$public_app_ip
 POSTGRES_USER=recovery_test
 POSTGRES_PASSWORD=$(random_hex 24)
 POSTGRES_DB=recovery_test
@@ -170,6 +192,16 @@ echo "Creating and validating a backup set..."
 bash ./scripts/database_recovery.sh backup --backup-dir "$backup_dir" --env-file "$env_file" --project-name "$project_name"
 backup_set="$(find "$backup_dir" -mindepth 1 -maxdepth 1 -type d -name 'timebank-*' | head -n 1)"
 [[ -n "$backup_set" ]] || { echo "backup set was not created" >&2; exit 1; }
+manifest_created_at="$(sed -n 's/^created_at_utc=//p' "$backup_set/manifest.txt")"
+manifest_created_epoch="$(sed -n 's/^created_epoch=//p' "$backup_set/manifest.txt")"
+[[ -n "$manifest_created_at" && -n "$manifest_created_epoch" ]] || {
+    echo "backup manifest is missing its creation timestamp" >&2
+    exit 1
+}
+[[ "$(date -u -d "$manifest_created_at" +%s)" == "$manifest_created_epoch" ]] || {
+    echo "backup manifest UTC timestamp and epoch disagree" >&2
+    exit 1
+}
 bash ./scripts/database_recovery.sh status --backup-dir "$backup_dir" --max-age-hours 1
 
 "${compose[@]}" exec -T db psql -X -v ON_ERROR_STOP=1 -U "$db_user" -d "$db_name" \

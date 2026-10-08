@@ -191,7 +191,9 @@ make database-recovery-test
 
 It creates an isolated Compose project with representative public/admin data,
 backs it up, deletes source data, restores the backup, runs application smoke
-checks, proves corrupted data fails closed, and removes the test project.
+checks, proves corrupted data fails closed, and removes the test project. It
+probes an available Docker subnet for its public network so it can run beside
+an existing deployment.
 
 Operators can inspect the newest local drill result and its age with:
 
