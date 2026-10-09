@@ -20,7 +20,7 @@ func (h *Handler) accountPolicy(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) updateAccountPolicy(w http.ResponseWriter, r *http.Request) {
 	actor := administratorFromContext(r.Context())
-	if !actor.CanDeleteUsers() {
+	if !Can(actor.Role, CapPolicyManage) {
 		writeError(w, http.StatusForbidden, "permission denied")
 		return
 	}
@@ -79,7 +79,7 @@ func (h *Handler) whitelist(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) addWhitelist(w http.ResponseWriter, r *http.Request) {
 	actor := administratorFromContext(r.Context())
-	if !actor.CanDeleteUsers() {
+	if !Can(actor.Role, CapWhitelistManage) {
 		writeError(w, http.StatusForbidden, "permission denied")
 		return
 	}
@@ -112,7 +112,7 @@ func (h *Handler) addWhitelist(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) removeWhitelist(w http.ResponseWriter, r *http.Request) {
 	actor := administratorFromContext(r.Context())
-	if !actor.CanDeleteUsers() {
+	if !Can(actor.Role, CapWhitelistManage) {
 		writeError(w, http.StatusForbidden, "permission denied")
 		return
 	}

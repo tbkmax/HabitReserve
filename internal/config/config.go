@@ -26,6 +26,7 @@ type Config struct {
 	AdminBootstrapEmail            string
 	AdminBootstrapPassword         string
 	AdminEnablePermanentDelete     bool
+	AdminAllowInsecureLocalHTTP    bool
 	AccountCleanupExecutionEnabled bool
 	TrustedProxyCIDRs              string
 	RateLimits                     abuse.Config
@@ -54,6 +55,15 @@ func LoadPublic() (*Config, error) {
 // server-side and do not use the public token signer.
 func LoadAdmin() (*Config, error) {
 	cfg := load()
+	var err error
+	cfg.AdminSessionTTL, err = adminSessionTTL(os.Getenv("ADMIN_SESSION_TTL"))
+	if err != nil {
+		return nil, err
+	}
+	cfg.AdminAllowInsecureLocalHTTP, err = getEnvBool("ADMIN_ALLOW_INSECURE_LOCAL_HTTP", false)
+	if err != nil {
+		return nil, err
+	}
 	adminDelete, err := getEnvBool("ADMIN_ENABLE_PERMANENT_DELETE", false)
 	if err != nil {
 		return nil, err
@@ -68,6 +78,17 @@ func LoadAdmin() (*Config, error) {
 		return nil, err
 	}
 	return cfg, nil
+}
+
+func adminSessionTTL(raw string) (time.Duration, error) {
+	if strings.TrimSpace(raw) == "" {
+		return 30 * time.Minute, nil
+	}
+	duration, err := time.ParseDuration(raw)
+	if err != nil || duration < 5*time.Minute || duration > 60*time.Minute {
+		return 0, errors.New("ADMIN_SESSION_TTL must be between 5m and 60m")
+	}
+	return duration, nil
 }
 
 func load() *Config {

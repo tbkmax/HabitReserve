@@ -99,12 +99,20 @@ func (s *DatabaseStore) AdministratorByEmail(ctx context.Context, email string) 
 	return value, nil
 }
 
-func (s *DatabaseStore) CreateSession(ctx context.Context, adminID int64, tokenHash, csrfToken string, expiresAt time.Time) error {
-	_, err := s.pool.Exec(ctx, `INSERT INTO admin_sessions (token_hash, admin_id, csrf_token, expires_at) VALUES ($1,$2,$3,$4)`, tokenHash, adminID, csrfToken, expiresAt)
+func (s *DatabaseStore) CreateSessionWithAudit(ctx context.Context, adminID int64, tokenHash, csrfToken string, expiresAt time.Time, event AuditEvent) error {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	_, err = tx.Exec(ctx, `INSERT INTO admin_sessions (token_hash, admin_id, csrf_token, expires_at) VALUES ($1,$2,$3,$4)`, tokenHash, adminID, csrfToken, expiresAt)
 	if err != nil {
 		return fmt.Errorf("create admin session: %w", err)
 	}
-	return nil
+	if err := recordAudit(ctx, tx, event); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
 }
 
 func (s *DatabaseStore) SessionByToken(ctx context.Context, tokenHash string) (Session, error) {
@@ -123,10 +131,18 @@ func (s *DatabaseStore) SessionByToken(ctx context.Context, tokenHash string) (S
 	return value, nil
 }
 
-func (s *DatabaseStore) DeleteSession(ctx context.Context, tokenHash string) error {
-	_, err := s.pool.Exec(ctx, `DELETE FROM admin_sessions WHERE token_hash=$1`, tokenHash)
+func (s *DatabaseStore) DeleteSessionWithAudit(ctx context.Context, tokenHash string, event AuditEvent) error {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	_, err = tx.Exec(ctx, `DELETE FROM admin_sessions WHERE token_hash=$1`, tokenHash)
 	if err != nil {
 		return fmt.Errorf("delete admin session: %w", err)
 	}
-	return nil
+	if err := recordAudit(ctx, tx, event); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
 }

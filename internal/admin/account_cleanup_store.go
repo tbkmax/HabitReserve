@@ -25,7 +25,7 @@ func (s *DatabaseStore) AccountPolicy(ctx context.Context) (accountcleanup.Polic
 }
 
 func (s *DatabaseStore) UpdateAccountPolicy(ctx context.Context, actor Administrator, policy accountcleanup.Policy, requestID string) error {
-	if !actor.CanDeleteUsers() {
+	if !Can(actor.Role, CapPolicyManage) {
 		return ErrForbidden
 	}
 	if policy.InactivityDays < 30 || policy.InactivityDays > 3650 {
@@ -63,7 +63,7 @@ func (s *DatabaseStore) Whitelist(ctx context.Context) ([]accountcleanup.Whiteli
 }
 
 func (s *DatabaseStore) AddWhitelist(ctx context.Context, actor Administrator, userID int64, reason, requestID string) error {
-	if !actor.CanDeleteUsers() {
+	if !Can(actor.Role, CapWhitelistManage) {
 		return ErrForbidden
 	}
 	reason = strings.TrimSpace(reason)
@@ -95,7 +95,7 @@ func (s *DatabaseStore) AddWhitelist(ctx context.Context, actor Administrator, u
 }
 
 func (s *DatabaseStore) RemoveWhitelist(ctx context.Context, actor Administrator, userID int64, requestID string) error {
-	if !actor.CanDeleteUsers() {
+	if !Can(actor.Role, CapWhitelistManage) {
 		return ErrForbidden
 	}
 	tx, err := s.pool.Begin(ctx)

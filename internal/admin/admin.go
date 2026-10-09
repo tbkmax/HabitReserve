@@ -24,9 +24,9 @@ type Administrator struct {
 	CreatedAt    time.Time `json:"created_at"`
 }
 
-func (a Administrator) CanDeleteUsers() bool { return a.Role == "owner" }
+func (a Administrator) CanDeleteUsers() bool { return Can(a.Role, CapUsersDelete) }
 func (a Administrator) CanManageAnnouncements() bool {
-	return a.Role == "moderator" || a.Role == "owner"
+	return Can(a.Role, CapAnnouncementsManage)
 }
 
 type Session struct {
@@ -164,9 +164,9 @@ type AnnouncementInput struct {
 
 type SessionStore interface {
 	AdministratorByEmail(context.Context, string) (Administrator, error)
-	CreateSession(context.Context, int64, string, string, time.Time) error
+	CreateSessionWithAudit(context.Context, int64, string, string, time.Time, AuditEvent) error
 	SessionByToken(context.Context, string) (Session, error)
-	DeleteSession(context.Context, string) error
+	DeleteSessionWithAudit(context.Context, string, AuditEvent) error
 }
 
 type UserAdministrationStore interface {

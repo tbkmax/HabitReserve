@@ -3,7 +3,7 @@
 ### 5. Deployment (when you want to put it online)
 - [x] Create a `Dockerfile`
 - [x] Learn how to run it with Docker
-- [ ] Later: deploy to a free/cheap platform (Railway, Fly.io, Render, VPS…)
+- [ ] Later: deploy to a free/cheap platform (oracle free tier)
 
 #### 5.1. Production avatar and profile-banner CDN
 - [ ] Create a private object-storage bucket (Amazon S3, Cloudflare R2, or equivalent) and put a CDN in front of its read path
@@ -20,7 +20,6 @@
 
 #### 6.6 change language
 - [ ] add change language in left of top right's user icon, now only English option
-- [ ] 
 - [ ] write a extremely simple and backend server relate documentation that require to now into doc folder relate to this task
 
 #### 6.15 Forgot password feature
@@ -30,7 +29,8 @@
 #### 7.0 Deploy Plan
 - [ ] for: Terraform + Free Cloud Provider + Python (for generate variable and verify)
 - [ ] use Python + boto3 for monitor and devops (check EC2, CloudWatch, auto reboot services), health check and warning
-- [ ] CI/CD: GitHub Actions
+- [x] CI: GitHub Actions, in PR
+- [ ] CD
 
 #### 8. Admin and operations control plan
 - [x] Use a hybrid administration model: keep product/user operations in a private web dashboard, while infrastructure, secrets, database credentials, TLS, backups, and deployment settings remain outside the application in environment variables and reviewed deployment configuration
@@ -45,10 +45,10 @@
 - [x] Use the existing `support`, `moderator`, and `owner` roles for current writes: support is read-only, moderator/owner can manage announcements, and owner can delete users and manage the inactivity policy/whitelist; enforce these checks on the server as well as in the browser
 - [x] Use a separate admin cookie session (default 30 minutes), HTTP-only and SameSite Strict cookies, CSRF checks for state-changing routes, IP login rate limits, and password re-authentication for the current permanent-delete action; keep local sign-in independent of external identity services
 - [x] Store audit events with actor, action, target, result, reason, request ID, and timestamp; audit bootstrap/reset and current successful database mutations in the same transaction, and record login success/failure and failed deletion attempts
-- [ ] Define a central capability matrix for every existing admin read and write route and planned suspend, job, and integrity actions; deny unknown roles/capabilities by default, use the same capabilities in `/api/session` and navigation, and test every role/action combination
-- [ ] Set safe bounds for `ADMIN_SESSION_TTL` and complete the HTTPS access contract for the SSH-tunnel/browser path: the cookie currently sets `Secure` only on HTTPS requests; require an HTTPS origin and `Secure` cookie for deployed access, with any local HTTP exception explicitly scoped and tested
-- [ ] Define which sensitive reads, denied attempts, logout/reauthentication, and mutations require audit records; make successful sign-in fail closed if its audit write fails, keep each successful mutation and its audit write atomic, and never record passwords, tokens, or private-message bodies
-- [ ] Extend handler/store tests for unknown roles, permission denials, cookie flags over HTTP/HTTPS, expiry and revocation, CSRF, login limits, re-authentication, audit-write failures, and audit completeness before adding more privileged actions
+- [x] Define a central capability matrix for every existing admin read and write route and planned suspend, job, and integrity actions; deny unknown roles/capabilities by default, use the same capabilities in `/api/session` and navigation, and test every role/action combination
+- [x] Set safe bounds for `ADMIN_SESSION_TTL` and complete the HTTPS access contract for the SSH-tunnel/browser path: the cookie currently sets `Secure` only on HTTPS requests; require an HTTPS origin and `Secure` cookie for deployed access, with any local HTTP exception explicitly scoped and tested
+- [x] Define which sensitive reads, denied attempts, logout/reauthentication, and mutations require audit records; make successful sign-in fail closed if its audit write fails, keep each successful mutation and its audit write atomic, and never record passwords, tokens, or private-message bodies
+- [x] Extend handler/store tests for unknown roles, permission denials, cookie flags over HTTP/HTTPS, expiry and revocation, CSRF, login limits, re-authentication, audit-write failures, and audit completeness before adding more privileged actions
 
 ##### 8.2 Dashboard scope
 - [ ] Add read-only operational summaries first: user count, active/inactive account count, total completed work/play time, message counts, and recent job failures; use aggregate queries and pagination rather than loading all users
@@ -166,7 +166,6 @@
 - [ ] This is a tab in installable HabitReserve program
 - [ ] 
 
-
 #### 9.3 Update system
 - [ ] design a system in HabitReserve program (local python client) that can check and update from server, (in this case should we build another server for this purpose or just create in main server? do what pro will do)
 - [ ] create the necessary version system for this update system
@@ -213,98 +212,8 @@
 #### 13 Cache
 - [ ]
 
-#### 14 rate limiting
-- [x] Add rate limiting and abuse controls for registration, login, desktop authorization-code exchange, refresh-token use, and expensive search or message endpoints. Include account lockout or progressive delay without making user enumeration easier.
-- [x] Implement this for the current single-public-server architecture with bounded in-memory limiter state, automatic stale-entry cleanup, and progressive login cooldowns rather than permanent account lockout
-- [x] Until TODO 16 was complete, derive the client IP only from the direct socket address and do not trust forwarded client-IP headers; TODO 16 replaced this with explicit trusted-proxy resolution
-- [x] Keep `/api/` rate-limit failures as JSON with status `429` and `Retry-After`; when a browser page request is rate limited, serve a simple accessible error page that follows `doc/DESIGN.txt`, including the near-black canvas, regular-weight type, mono uppercase label, hairline card, pill action, responsive layout, and clear focus state
-- [x] This should achieve a production level settings
-- [x] write a short documents about this in doc folder
 
-#### 15 CSRF strategy
-- [x] Add a deliberate CSRF strategy for every cookie-authenticated public state change. SameSite cookies help, but they are not a complete documented application-level CSRF policy. Keep Bearer-token desktop/API behavior separate from browser-cookie behavior. See `doc/csrf.md`.
-
-#### 16 Reverse Proxy
-- [x] Put the application behind HTTPS and a trusted reverse proxy. Define which proxy headers are trusted before using `X-Forwarded-Proto` to decide cookie security. Add forwarded-host and proxy trust documentation. The repository implementation uses Docker/Nginx; real-domain acceptance remains TODO 21.
-- [x] Integrate TODO 14 rate limiting with the reverse proxy: accept a forwarded client IP only when the direct socket peer is in an explicitly configured trusted-proxy CIDR, reject or ignore malformed forwarding chains, and test that untrusted clients cannot spoof an address to bypass a limit
-
-#### 17 Remove insecure production fallbacks
-- [x] Remove insecure production fallbacks or fail closed when required values are missing
-- [x] database credentials
-- [x] JWT secret
-- [x] admin bootstrap settings
-- [x] destructive-operation flags
-- [x] check the architecture related to this TODO is build for deploy ready level
-- [x] write the TODO that can't complete in current stage into TODO 21
-- [x] write the simple understandable documentation into doc folder
-
-#### 18 Verify Docker images
-- [x] Verify Docker images and Compose with a clean host
-- [x] pin important image versions
-- [x] run a vulnerability scan
-- [x] add a non-root/read-only runtime posture where compatible
-
-#### 19 Rollback and recovery procedures
-
-##### 19.1 Define the recovery contract and scope
-- [x] Inventory everything needed to recover the service: PostgreSQL data, the exact public/admin image versions, deployment configuration, secret references, TLS/domain dependencies, and any future avatar/banner object storage. Treat in-memory SSE/typing state as disposable and do not put secrets inside database backup archives.
-- [x] Define the required owner, recovery point objective (maximum acceptable data loss), recovery time objective (maximum acceptable outage), backup frequency, retention periods, restore-drill frequency, and restore authorization fields. Record their real production values in TODO 21 once the host/provider is selected.
-- [x] State that the current recovery unit is the complete PostgreSQL database. A full restore must not be presented as a safe per-user undelete because it would replace changes made by every user after the backup time.
-- [x] Resolve the current deletion-policy mismatch by narrowing the operator release gate: `DELETE /api/me/account` remains immediate and individually irreversible, while admin permanent deletion and automatic cleanup remain interlocked until production recovery proof succeeds.
-- [x] Define which incidents the runbook covers: database/volume loss, database corruption, accidental deletion or cleanup, a failed migration or incompatible release, compromised database/admin credentials, a lost host, and missing/corrupt/stale backups.
-
-##### 19.2 Build a safe, portable backup path
-- [x] Add a version-controlled backup command/script and Make target that create a transactionally consistent PostgreSQL logical backup without exposing the database publicly. Use the PostgreSQL 16 client compatible with the pinned database image and a format that `pg_restore` can inspect and selectively validate.
-- [x] Make the backup output location explicit and separate from the `pgdata` volume. Refuse unsafe/ambiguous paths, create files with restrictive permissions, clean partial output on failure, and never print database passwords or complete connection URLs.
-- [x] Give every backup a UTC timestamp and manifest containing the backup format, PostgreSQL version, database name, creation time, application/image or Git revision when known, applied `schema_migrations`, and archive size. Generate a SHA-256 checksum and verify the archive can be listed before reporting success.
-- [x] Account for database roles needed by the chosen deployment without copying reusable credentials into the repository or ordinary logs. Support a dedicated read-only backup identity and keep restore/destructive credentials separate.
-- [x] Document that a backup stored only on the database host or Docker volume is not sufficient. Define encrypted off-host storage, access control, key recovery, immutability/versioning where available, and protection against an attacker deleting both the database and its backups; configure the selected provider in TODO 21.
-- [x] Add a retention/pruning procedure with recent/daily/weekly/monthly classes. Make pruning operate only on the configured backup location, preserve the newest known-good backup, log what it removes, and default to a dry run.
-- [x] Add scheduler guidance and status monitoring for last successful backup time, age, size, checksum/list validation, upload result, and repeated failures. Backup failure must be visible to an operator and must not silently enable destructive features.
-
-##### 19.3 Build the restore and rollback path
-- [x] Add a restore-drill command/script that defaults to a new isolated database/volume and refuses to overwrite the configured live database. A production overwrite requires the separate, explicit break-glass procedure rather than a convenient default flag.
-- [x] Add restore preflight checks for manifest/checksum validity, supported PostgreSQL major version, minimum available space, generated credentials, isolated database identity, recorded service images, and the migration set needed to read the restored schema.
-- [x] Document the production restore sequence: declare the incident, disable public/admin writes and cleanup, preserve logs/audit evidence, take a last-chance backup when safe, select and verify the restore point, restore while services are stopped, validate data, then reopen traffic deliberately.
-- [x] Document and implement the isolated-drill path for settling running HabitReserve intervals at an operator-approved cutoff so outage time is not accidentally counted.
-- [x] Treat migrations as forward-only. Never edit an applied migration or delete/falsify `schema_migrations`; each migration remains transactional, but a committed migration is recovered by a compatible application rollback, a new fix-forward migration, or a full pre-migration database restore.
-- [x] Before every release containing migrations, require backward-compatibility classification, a verified backup, migration testing against a restored production-like copy, and a rollback decision point. Do not automatically start an older binary against a schema it was not tested to support.
-- [x] Document the data-loss tradeoff of restoring a pre-release backup: all valid writes after that recovery point are lost unless a reviewed reconciliation/PITR method can preserve them. Require operator approval and record the chosen cutoff.
-- [x] After suspected compromise, include separate containment steps for revoking admin/public sessions, rotating affected credentials and signing secrets, and reviewing audit records; do not assume restoring data removes an attacker's access.
-
-##### 19.4 Verify recovery rather than only creating archives
-- [x] Create representative integration-test data covering users/settings, password hashes, HabitReserve state and completed sessions, leaderboard totals, friendships, direct messages/read state, presence rows, desktop sessions, administrators/sessions/audit events, announcements/reads, and cleanup policy/whitelist data.
-- [x] Add an automated local drill that backs up the representative database, restores it into an isolated clean database, and verifies the migration list, key row counts, constraints, sequences, and application-level invariants. The drill never uses the normal development or production database as its restore target.
-- [x] Start the public and admin services against the restored database and smoke-test health, public/admin authentication, safe reads/writes, timer state, rankings, messages, announcements, and cleanup preview while destructive execution remains disabled.
-- [x] Test negative paths: a corrupted archive or checksum mismatch is rejected, a failed restore does not report success, missing credentials fail closed, and cleanup is restricted to named recovery services and timestamped backup sets.
-- [x] Record backup duration, archive size, restore/validation duration, and the restored-data cutoff so the production drill can compare them with the approved RPO/RTO and assign follow-ups.
-- [x] Generate non-secret drill evidence containing date, source/target identifiers, backup/checksum identifiers, application and PostgreSQL versions, validation results, duration, reviewer/RPO/RTO placeholders, and next-due placeholder. Ignore archives/evidence by default and never commit real production data or credentials.
-
-##### 19.5 Incident response and operator documentation
-- [x] Write `doc/database_backup_and_recovery.md` in simple operator-focused language with prerequisites, normal backup, safe isolated restore drill, production recovery, validation, rollback decision tree, retention, troubleshooting, and warnings for destructive commands.
-- [x] Add an incident checklist covering detection, severity/owner assignment, write freeze and cleanup interlocks, evidence preservation, containment, internal/user communication, recovery choice, validation, controlled reopening, monitoring, and a blameless post-incident review.
-- [x] Define incident-specific decision trees for accidental account deletion/cleanup, failed deployment or migration, database corruption/unavailability, credential compromise, and total host/volume loss. Include clear stop/escalation conditions instead of encouraging repeated destructive retries.
-- [x] Cross-link the runbook from `README.md`, `doc/admin_operations.md`, `doc/account_deletion.md`, `doc/account_auto_delete.md`, `doc/production_configuration.md`, and the release/migration guidance. Keep the short user-facing explanation separate from the detailed operator procedure.
-- [x] Add automated backup/restore, manifest, corruption, retention-dry-run, database-invariant, and application smoke checks. Expose them as `make database-recovery-test`; wiring that target into pull-request CI remains in TODO 20.
-
-##### 19.6 Deployment-readiness gate
-- [x] Review the finished design against the private-network Compose topology: backup/restore tooling does not publish PostgreSQL, weaken the read-only/non-root application containers, store archives inside `pgdata`, or give the safe drill a live-database overwrite mode.
-- [x] Preserve `ADMIN_ENABLE_PERMANENT_DELETE=false` and `ACCOUNT_CLEANUP_EXECUTION_ENABLED=false` as defaults, and document that they remain false until off-host checksum proof, an isolated production-like restore, accepted RPO/RTO, and owner approval are recorded in TODO 21.
-- [x] Make latest-backup age/checksum status and restore-drill evidence visible through operator commands without exposing storage credentials or backup contents. Stale/corrupt backups fail the status command; the real deployment must decide in TODO 21 whether that also blocks later destructive jobs automatically.
-- [x] Move provider-, domain-, credential-, alert-delivery, and real-host-only proof to the TODO 21 subsection below; TODO 19 completion represents the implemented safe tooling/runbook, not production recovery sign-off.
-
-#### 20 CI on every pull request
-- [x] formatting,
-- [x] tests,
-- [x] vet,
-- [x] JavaScript tests,
-- [x] desktop tests,
-- [x] Docker build/config validation,
-- [x] isolated PostgreSQL backup/restore integration test (`make database-recovery-test`),
-- [x] dependency checks,
-- [x] secret scanning.
-
-#### 21 Final step before deploy (do later, before deploy)
+#### 21 Final step before deploy (do later, before deploy) (check TODO 14 to 20 if require more detail about what already done and relate to this in completed TODO)
 - [ ] Do not mark this section complete from local Docker testing. Run it later on the real public hostname after DNS, the publicly trusted TLS certificate, firewall rules, and certificate renewal are configured.
 - [ ] Configure and verify every production network layer: give the host an intentional public route/address, allow inbound TCP 80 and 443 in the cloud firewall/security group and the VM operating-system firewall, restrict management access such as SSH to an operator IP or managed access service, and keep public inbound access to 8080, 8081, and 5432 closed. Test the result externally rather than only from inside the VM.
 - [ ] SSH port 22 should either be restricted to current operator IP or replaced by the provider’s managed access mechanism. Admin access should continue through an SSH tunnel or private network.
@@ -341,9 +250,3 @@
 - [ ] This is in settings page
 - [ ] This is only for export time to local, in case some user want to switch to local or web end of services
 - [ ] 
-
-#### 32 Local only version of HabitReserve
-- [ ] create a local only version that should backend is a go program that can run in single execution files (not matter linux, mac, windows)
-- [ ] only left home page, setting (the setting that will needed), charts
-- [ ] 
-

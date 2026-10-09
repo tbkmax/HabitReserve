@@ -130,6 +130,38 @@ func TestLoadAdmin_DoesNotRequireJWTSecret(t *testing.T) {
 	}
 }
 
+func TestLoadAdminSessionBoundsAndHTTPException(t *testing.T) {
+	setRequiredPublicEnvironment(t)
+	for _, value := range []string{"invalid", "0", "4m", "61m", "-5m"} {
+		t.Run(value, func(t *testing.T) {
+			t.Setenv("ADMIN_SESSION_TTL", value)
+			if _, err := LoadAdmin(); err == nil || !strings.Contains(err.Error(), "ADMIN_SESSION_TTL") {
+				t.Fatalf("TTL %q error = %v", value, err)
+			}
+		})
+	}
+	for _, value := range []string{"5m", "60m"} {
+		t.Run(value, func(t *testing.T) {
+			t.Setenv("ADMIN_SESSION_TTL", value)
+			cfg, err := LoadAdmin()
+			want, _ := time.ParseDuration(value)
+			if err != nil || cfg.AdminSessionTTL != want {
+				t.Fatalf("TTL %q: %#v %v", value, cfg, err)
+			}
+		})
+	}
+	t.Setenv("ADMIN_SESSION_TTL", "")
+	t.Setenv("ADMIN_ALLOW_INSECURE_LOCAL_HTTP", "yes")
+	if _, err := LoadAdmin(); err == nil || !strings.Contains(err.Error(), "ADMIN_ALLOW_INSECURE_LOCAL_HTTP") {
+		t.Fatalf("insecure HTTP flag error = %v", err)
+	}
+	t.Setenv("ADMIN_ALLOW_INSECURE_LOCAL_HTTP", "true")
+	cfg, err := LoadAdmin()
+	if err != nil || !cfg.AdminAllowInsecureLocalHTTP {
+		t.Fatalf("insecure HTTP flag = %#v %v", cfg, err)
+	}
+}
+
 func TestLoad_StrictDestructiveFlags(t *testing.T) {
 	setRequiredPublicEnvironment(t)
 	for _, key := range []string{"ADMIN_ENABLE_PERMANENT_DELETE", "ACCOUNT_CLEANUP_EXECUTION_ENABLED"} {

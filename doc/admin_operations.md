@@ -50,6 +50,62 @@ path uses an SSH tunnel. A managed VPN can be evaluated later as an optional
 production integration. The admin port should never be published directly to
 the internet.
 
+The admin browser origin must use HTTPS in deployed operation. The service
+rejects non-HTTPS requests before sign-in and sets `Secure`, HTTP-only,
+SameSite Strict session cookies. A trusted reverse proxy may terminate TLS;
+configure `TRUSTED_PROXY_CIDRS` narrowly so its normalized HTTPS metadata is
+accepted. A direct local or SSH-tunneled browser using `http://localhost:8081`
+needs the explicit `ADMIN_ALLOW_INSECURE_LOCAL_HTTP=true` exception. That
+exception accepts only a loopback browser host (`localhost`, `127.0.0.1`, or
+`[::1]`), and its cookie cannot have `Secure`. Keep the admin port bound to host
+loopback. Leave the exception false for HTTPS access. `/health` remains usable
+over HTTP for private container health checks.
+
+`ADMIN_SESSION_TTL` defaults to 30 minutes and must be between 5 and 60
+minutes. Invalid values stop admin startup rather than silently reverting to
+the default.
+
+## Capability matrix
+
+The route wrapper, `/api/session` permission map, and dashboard navigation use
+the capability names below. The server checks capabilities on every protected
+route; the browser uses them only to present available controls. Unknown roles
+and capabilities are denied.
+
+| Capability | Protected routes | Support | Moderator | Owner |
+| --- | --- | :---: | :---: | :---: |
+| `session.read`, `session.logout` | GET, DELETE `/api/session` | ✓ | ✓ | ✓ |
+| `overview.read` | `/overview`, GET `/api/overview` | ✓ | ✓ | ✓ |
+| `users.read`, `users.detail.read` | `/users`, GET `/api/users`, GET `/api/users/{id}` | ✓ | ✓ | ✓ |
+| `users.deletion_preview.read`, `users.delete` | GET `/api/users/{id}/deletion-preview`, DELETE `/api/users/{id}` |  |  | ✓ |
+| `announcements.read` | `/announcements`, GET `/api/announcements` | ✓ | ✓ | ✓ |
+| `announcements.manage` | POST `/api/announcements`, POST `/api/announcements/{id}/publish`, DELETE `/api/announcements/{id}` |  | ✓ | ✓ |
+| `policy.read`, `cleanup.preview.read` | `/policies`, GET `/api/account-cleanup/policy`, GET `/api/account-cleanup/preview` | ✓ | ✓ | ✓ |
+| `policy.manage` | PUT `/api/account-cleanup/policy` |  |  | ✓ |
+| `whitelist.read` | GET `/api/account-cleanup/whitelist` | ✓ | ✓ | ✓ |
+| `whitelist.manage` | POST `/api/account-cleanup/whitelist`, DELETE `/api/account-cleanup/whitelist/{id}` |  |  | ✓ |
+| `jobs.read`, `audit.read` | `/jobs`, `/audit`, GET `/api/jobs`, GET `/api/audit` | ✓ | ✓ | ✓ |
+
+Future `users.suspend`, `users.restore`, `jobs.retry`, `jobs.cancel`,
+`integrity.read`, and `integrity.run` are named but grant no access until their
+feature contracts and routes are implemented.
+
+## Audit policy
+
+Audit sign-in success and failure, rate-limited sign-in attempts, logout,
+permission and CSRF denials, user-list and detail reads, deletion previews,
+audit-log reads, deletion re-authentication, failed deletion attempts, and all
+successful admin mutations. Ordinary dashboard overview, job, policy,
+whitelist, and announcement reads do not create audit records. A successful
+sign-in and its session insert share a transaction; an audit failure prevents
+the session from being issued. Logout and session revocation also share a
+transaction. Sensitive reads fail closed if their audit write fails. Each
+successful mutation and its audit event commit together in the store. Failed
+sign-in and denied-attempt audit writes are best effort; their failures are
+logged without granting access. Audit rows contain IDs, labels, results,
+reasons, and request IDs, never passwords, session/CSRF tokens, or message
+bodies.
+
 ## What belongs in the dashboard
 
 The dashboard manages application data and policies:

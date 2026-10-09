@@ -7,7 +7,7 @@ import (
 	"strings"
 )
 
-const adminFrontendVersion = "20261007.1"
+const adminFrontendVersion = "20261008.1"
 
 func adminWebDir() string {
 	for _, root := range []string{"web/admin", filepath.Join("..", "web", "admin"), filepath.Join("..", "..", "web", "admin")} {

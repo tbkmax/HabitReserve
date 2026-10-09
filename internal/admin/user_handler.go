@@ -92,8 +92,17 @@ func (h *Handler) deleteUser(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "username, administrator password, and a reason of 8 to 500 characters are required")
 		return
 	}
-	if !appauth.CheckPassword(administrator.PasswordHash, input.Password) {
-		h.auditDeletionFailure(r.Context(), administrator, &id, input.Username, input.Reason, requestID)
+	passwordValid := appauth.CheckPassword(administrator.PasswordHash, input.Password)
+	reauthResult := "failure"
+	if passwordValid {
+		reauthResult = "success"
+	}
+	if err := h.auditStore.RecordAudit(r.Context(), AuditEvent{ActorID: &administrator.ID, ActorLabel: administrator.Email, Action: "admin.reauthentication", TargetType: "user", TargetID: &id, TargetLabel: input.Username, Result: reauthResult, RequestID: requestID}); err != nil {
+		writeError(w, http.StatusInternalServerError, "could not record re-authentication")
+		return
+	}
+	if !passwordValid {
+		h.auditDeletionFailure(r.Context(), administrator, &id, input.Username, "reauthentication failed", requestID)
 		writeError(w, http.StatusUnauthorized, "administrator password is incorrect")
 		return
 	}

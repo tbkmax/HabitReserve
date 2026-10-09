@@ -81,6 +81,9 @@ func main() {
 	}
 
 	handler := admin.NewHandler(store, cfg.AdminSessionTTL, cfg.AdminEnablePermanentDelete, cfg.AccountCleanupExecutionEnabled)
+	if cfg.AdminAllowInsecureLocalHTTP {
+		handler.AllowInsecureLocalHTTP()
+	}
 	srv := server.New(cfg, middleware.Chain(handler.Mux(), requestResolver.Middleware, middleware.Logger, middleware.Recover))
 	srv.Start()
 

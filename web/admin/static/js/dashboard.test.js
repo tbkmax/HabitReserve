@@ -32,6 +32,9 @@ class Element {
 
 function boot(view, responses) {
   const elements = new Map();
+  const nav = ['overview', 'users', 'announcements', 'policies', 'jobs', 'audit'].map(name => {
+    const item = new Element('a'); item.dataset.view = name; return item;
+  });
   const get = id => {
     if (!elements.has(id)) elements.set(id, new Element());
     return elements.get(id);
@@ -40,7 +43,7 @@ function boot(view, responses) {
     body: new Element('body'),
     getElementById: get,
     createElement: tag => new Element(tag),
-    querySelectorAll: () => [],
+    querySelectorAll: selector => selector === '[data-view]' ? nav : [],
     addEventListener() {},
   };
   const requests = [];
@@ -59,13 +62,15 @@ function boot(view, responses) {
     Intl, Date, Math, setInterval() {}, setTimeout() {},
   };
   vm.runInNewContext(source, context, {filename: 'dashboard.js'});
-  return {get, requests};
+  return {get, requests, nav};
 }
 
 const session = {
   csrf_token: 'csrf', expires_at: '2026-10-08T12:00:00Z',
   administrator: {email: 'support@example.test', role: 'support'},
-  permissions: {delete_users: false, manage_announcements: false},
+  permissions: {'session.read': true, 'overview.read': true, 'users.read': true,
+    'users.detail.read': true, 'announcements.read': true, 'policy.read': true,
+    'jobs.read': true, 'audit.read': true},
 };
 
 const settle = () => new Promise(resolve => setImmediate(resolve));
@@ -122,4 +127,17 @@ test('jobs and audit display backend records', async () => {
   await settle();
   assert.match(audit.get('auditRows').textContent, /request-3/);
   assert.match(audit.get('auditRows').textContent, /Account owner request/);
+});
+
+test('navigation and actions use session capabilities', async () => {
+  const app = boot('overview', {'/api/session': {...session,
+    permissions: {'overview.read': true, 'users.read': false, 'announcements.read': false,
+      'policy.read': false, 'jobs.read': false, 'audit.read': false}},
+    '/api/overview': {total_users: 0, active_users: 0, inactive_users: 0,
+      inactivity_days: 30, completed_work_milliseconds: 0, completed_play_milliseconds: 0,
+      message_count: 0, announcement_count: 0, failed_job_count: 0,
+      refreshed_at: '2026-10-07T12:00:00Z'}});
+  await settle();
+  assert.equal(app.nav[0].hidden, false);
+  assert.ok(app.nav.slice(1).every(item => item.hidden));
 });

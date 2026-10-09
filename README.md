@@ -57,7 +57,7 @@ go run ./scripts/generate_dev_tls.go
 docker compose up --build -d proxy
 ```
 
-Open **https://localhost**. The generated certificate is development-only, so your browser may ask you to trust it. To add the private admin service, follow the [admin operations guide](doc/admin_operations.md).
+Open **https://localhost**. The generated certificate is development-only, so your browser may ask you to trust it. To add the private admin service, follow the [admin operations guide](doc/admin_operations.md). Admin browser access requires HTTPS by default; local HTTP through a loopback SSH tunnel requires the explicit `ADMIN_ALLOW_INSECURE_LOCAL_HTTP=true` setting.
 
 ### Local Go development
 
