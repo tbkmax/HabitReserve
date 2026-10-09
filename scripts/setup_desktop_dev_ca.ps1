@@ -64,7 +64,7 @@ if ($Untrust) {
 }
 
 if ([string]::IsNullOrWhiteSpace($RemoteHost)) {
-    throw "RemoteHost is required, for example maxtc@server1."
+    throw "RemoteHost is required, for example user@server1."
 }
 if ($RemoteHost -notmatch '^[A-Za-z0-9._@-]+$') {
     throw "RemoteHost may contain only a user, hostname, dots, underscores, @, and hyphens."

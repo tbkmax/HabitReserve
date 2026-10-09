@@ -2,13 +2,15 @@
 
 The Docker Compose topology has one public entry point: host ports 80 and 443
 map to an unprivileged Nginx process on container ports 8080 and 8443. The
-public Go service listens on port 8080 only inside the Compose
-network. PostgreSQL remains on the private database network, and the admin
-service remains bound to host loopback on port 8081.
+public Go service listens on port 8080 only inside the Compose network.
+PostgreSQL remains on the private database network. A separate unprivileged
+Nginx container serves admin HTTPS on host loopback port 8444; the admin Go
+service still binds to host loopback port 8081 for health and explicit direct
+access.
 
 ```text
 browser/desktop -> Nginx :80/:443 -> public Go service :8080 -> PostgreSQL
-operator        -> 127.0.0.1:8081 -> admin service       -> PostgreSQL
+operator        -> 127.0.0.1:8444 -> admin Nginx -> admin service -> PostgreSQL
 ```
 
 Port 80 redirects to HTTPS. Nginx terminates TLS, overwrites forwarding
@@ -30,6 +32,13 @@ Compose derives `TRUSTED_PROXY_CIDRS` from `PUBLIC_PROXY_IP`; a mismatch
 intentionally makes forwarded metadata untrusted. The clean-host verification
 script probes for an unused temporary subnet automatically, so it can run
 beside the normal Compose project without reusing `172.30.0.0/24`.
+
+The admin proxy and Go service use a separate `admin-access` bridge with fixed
+addresses `172.31.0.2` and `172.31.0.3`. The admin service trusts forwarded
+HTTPS metadata only from `172.31.0.2/32`. If that bridge conflicts with a
+host network, change `ADMIN_NETWORK_SUBNET`, `ADMIN_PROXY_IP`, and
+`ADMIN_APP_IP` together. The clean-host verification uses a separate temporary
+admin subnet.
 
 Nginx runs as UID/GID 101 with a read-only root filesystem. Its generated
 configuration and request temporary files use bounded `tmpfs` mounts. A
@@ -54,9 +63,9 @@ See [`production_configuration.md`](production_configuration.md) for secret
 generation and the one-shot owner bootstrap procedure.
 
 If the development certificate is regenerated while Compose is already
-running, re-import the certificate and recreate the proxy with
-`docker compose up -d --force-recreate tls-init proxy`. Nginx loads
-certificates at startup and otherwise continues serving the previous
+running, re-import the certificate and recreate both proxies with
+`docker compose up -d --force-recreate tls-init proxy admin-proxy`. Nginx
+loads certificates at startup and otherwise continues serving the previous
 certificate from its private volume and memory.
 
 Open `https://localhost`. The development CA is self-signed, so a browser or
@@ -64,6 +73,12 @@ API client will report the server certificate as untrusted until
 `deploy/nginx/certs/dev-ca.crt` is deliberately trusted locally. The generated
 CA, server certificate, and private key are ignored by Git. Never use these
 development certificates for a public deployment.
+
+For the admin dashboard, bootstrap an owner as described in
+[`admin_operations.md`](admin_operations.md), start `docker compose up -d
+--build admin-proxy`, and open `https://localhost:8444/login`. The admin proxy
+uses the same local certificate. Port 8444 is bound to host loopback only and
+must be forwarded through an SSH tunnel when Docker runs on another host.
 
 The public container is intentionally unavailable at `localhost:8080` in the
 Compose topology. Run `go run ./cmd/server` separately only when a focused,
@@ -104,7 +119,7 @@ From the Windows repository root, the automated copy-and-verification target
 is:
 
 ```powershell
-make desktop-dev-ca VM_SSH=maxtc@server1 VM_PROJECT_PATH=~/projects/go_server_template
+make desktop-dev-ca VM_SSH=user@server1 VM_PROJECT_PATH=~/projects/go_server_template
 ```
 
 Use `desktop-dev-ca-trust` with the same arguments to additionally import the

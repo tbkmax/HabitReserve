@@ -155,7 +155,7 @@ Add-WindowsCapability -Online -Name OpenSSH.Client~~~~0.0.1.0
 Then copy and verify the public VM CA:
 
 ```powershell
-make desktop-dev-ca VM_SSH=maxtc@server1 VM_PROJECT_PATH=~/projects/go_server_template
+make desktop-dev-ca VM_SSH=user@server1 VM_PROJECT_PATH=~/projects/go_server_template
 ```
 
 The script uses the normal SSH host-key check, downloads
@@ -167,14 +167,14 @@ To also trust that CA in the current Windows user's certificate store for
 Edge/Chrome browser login, use the explicit trust target:
 
 ```powershell
-make desktop-dev-ca-trust VM_SSH=maxtc@server1 VM_PROJECT_PATH=~/projects/go_server_template
+make desktop-dev-ca-trust VM_SSH=user@server1 VM_PROJECT_PATH=~/projects/go_server_template
 ```
 
 To perform the copy, current-user trust, tests, and development executable
 build in one command, use:
 
 ```powershell
-make desktop-dev-setup VM_SSH=maxtc@server1 VM_PROJECT_PATH=~/projects/go_server_template
+make desktop-dev-setup VM_SSH=user@server1 VM_PROJECT_PATH=~/projects/go_server_template
 ```
 
 Only use the trust target for a VM you control and after accepting its expected

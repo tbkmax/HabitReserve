@@ -23,6 +23,7 @@ capabilities, and enables `no-new-privileges`.
 | Public Go service | `1000:1000` | None |
 | Admin Go service | `1000:1000` | None |
 | Nginx proxy | `101:101` | Bounded `/tmp` and generated-config `tmpfs` mounts |
+| Admin Nginx proxy | `101:101` | Bounded `/tmp` and generated-config `tmpfs` mounts |
 | PostgreSQL | `70:70` | `pgdata`, `/var/run/postgresql` and `/tmp` |
 
 The short-lived `tls-init` helper is the only root container. It has no
@@ -72,7 +73,7 @@ silently on the production host.
 The host needs Git, Bash, Docker Engine, the Docker Compose v2 plugin, internet
 access to the pinned registries and Trivy vulnerability database, and enough
 free disk space for uncached builds and image archives. Host ports 80, 443,
-and 8081 must be unused. Go, Node, Python, OpenSSL, and Trivy do not need to be
+8081, and 8444 must be unused. Go, Node, Python, OpenSSL, and Trivy do not need to be
 installed on the VM.
 
 From a fresh repository checkout:
@@ -91,11 +92,11 @@ The script performs these checks:
    digests.
 3. Generates an isolated development certificate through the pinned Docker
    build, starts PostgreSQL, the public service and Nginx, and waits for health.
-4. Bootstraps one temporary owner, starts the admin service, verifies the
-   public HTTPS and loopback-only admin health paths, and checks the HTTP to
+4. Bootstraps one temporary owner, starts the admin service and its separate
+   HTTPS proxy, verifies public and loopback-only admin HTTPS health paths, and checks the HTTP to
    configured-host HTTPS redirect.
-5. Proves the app and database ports are not published and the admin binding
-   is `127.0.0.1` only.
+5. Proves the app and database ports are not published and both admin bindings
+   are `127.0.0.1` only.
 6. Inspects every long-running container for the expected user, read-only root
    filesystem, dropped capabilities, and `no-new-privileges`, then confirms a
    root-filesystem write fails.

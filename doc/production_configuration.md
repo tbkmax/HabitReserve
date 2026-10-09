@@ -52,13 +52,19 @@ least 16 characters to the command through the current shell:
 ```text
 docker compose up -d proxy
 docker compose run --rm -e ADMIN_BOOTSTRAP_EMAIL -e ADMIN_BOOTSTRAP_PASSWORD admin bootstrap-owner
-docker compose up -d admin
+docker compose up -d admin-proxy
 ```
 
 Set `ADMIN_BOOTSTRAP_EMAIL` and `ADMIN_BOOTSTRAP_PASSWORD` in the shell running
 the second command. Avoid putting the password directly in the command line.
 Bootstrap succeeds only while the database has no administrator. It creates
-one owner and an audit record. Later recovery uses the separate command:
+one owner and an audit record. The admin dashboard is then available through
+the loopback-only HTTPS gateway at `https://localhost:8444/login`. It uses the
+same certificate as the public local site. When Docker runs on another host,
+forward local port 8444 through an SSH tunnel to that host's
+`127.0.0.1:8444`.
+
+Later recovery uses the separate command:
 
 ```text
 docker compose run --rm -e ADMIN_BOOTSTRAP_EMAIL -e ADMIN_BOOTSTRAP_PASSWORD admin reset-password

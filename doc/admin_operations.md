@@ -13,7 +13,7 @@ for the current read-only API and metric definitions.
 
 use 
 ```bash
-ssh -N -L 8081:127.0.0.1:8081 username@serverIp
+ssh -N -L 8444:127.0.0.1:8444 username@serverIp
 ```
 
 ## Simple deployment
@@ -24,7 +24,7 @@ Docker containers:
 ```text
 Internet -> reverse proxy -> public HabitReserve app
 
-Administrator -> SSH tunnel -> private admin service
+Administrator -> SSH tunnel -> loopback HTTPS admin proxy -> private admin service
 
 Public app ---------+
                      +-> PostgreSQL on the private Docker network
@@ -46,20 +46,21 @@ have its own entry point, routes, login policy, and database permissions. This
 reduces the chance that a public routing mistake exposes an admin operation.
 
 A hidden `/admin` URL is not security. The initial, locally testable access
-path uses an SSH tunnel. A managed VPN can be evaluated later as an optional
-production integration. The admin port should never be published directly to
-the internet.
+path uses an SSH tunnel to the loopback-only HTTPS admin gateway on port 8444.
+A managed VPN can be evaluated later as an optional production integration.
+Neither admin port should be published directly to the internet.
 
-The admin browser origin must use HTTPS in deployed operation. The service
-rejects non-HTTPS requests before sign-in and sets `Secure`, HTTP-only,
-SameSite Strict session cookies. A trusted reverse proxy may terminate TLS;
-configure `TRUSTED_PROXY_CIDRS` narrowly so its normalized HTTPS metadata is
-accepted. A direct local or SSH-tunneled browser using `http://localhost:8081`
-needs the explicit `ADMIN_ALLOW_INSECURE_LOCAL_HTTP=true` exception. That
-exception accepts only a loopback browser host (`localhost`, `127.0.0.1`, or
-`[::1]`), and its cookie cannot have `Secure`. Keep the admin port bound to host
-loopback. Leave the exception false for HTTPS access. `/health` remains usable
-over HTTP for private container health checks.
+The admin browser origin uses HTTPS through a separate Nginx container at
+`https://localhost:8444/login`. It reuses the public proxy's local certificate
+and TLS volume but joins only the admin access network. The Go service trusts
+forwarded HTTPS metadata only from that proxy's fixed address. It rejects
+non-HTTPS requests before sign-in and sets `Secure`, HTTP-only, SameSite Strict
+session cookies. The legacy direct `http://localhost:8081` path requires the
+explicit `ADMIN_ALLOW_INSECURE_LOCAL_HTTP=true` exception. That exception
+accepts only a loopback browser host (`localhost`, `127.0.0.1`, or `[::1]`), and
+its cookie cannot have `Secure`. Leave the exception false for normal local
+HTTPS access. `/health` remains usable over HTTP for private container health
+checks.
 
 `ADMIN_SESSION_TTL` defaults to 30 minutes and must be between 5 and 60
 minutes. Invalid values stop admin startup rather than silently reverting to
@@ -189,19 +190,23 @@ record and user deletion commit in the same database transaction.
 ## Local access
 
 After generating the local TLS certificate described in
-[`reverse_proxy.md`](reverse_proxy.md), `docker compose up --build proxy` exposes the
-public app only through Nginx on ports 80 and 443 and binds the admin service
-only to `127.0.0.1:8081`. The public Go port 8080 and PostgreSQL are reachable
-only inside their Compose networks. The admin container joins that internal database
-network and a separate bridge used only for its host-loopback port; this keeps
-the database isolated while allowing an SSH tunnel to reach the dashboard. The
-initial owner is created once with `docker compose run --rm -e
+[`reverse_proxy.md`](reverse_proxy.md), `docker compose up --build proxy` exposes
+the public app through Nginx on ports 80 and 443. The admin service binds to
+host loopback on port 8081 for health and explicit direct access, while the
+separate admin HTTPS proxy binds only to `127.0.0.1:8444`. The public Go port
+8080 and PostgreSQL remain inside their Compose networks. The admin container
+joins the private database network and a separate admin access bridge; the
+admin proxy joins only the latter. The initial owner is created once with
+`docker compose run --rm -e
 ADMIN_BOOTSTRAP_EMAIL -e ADMIN_BOOTSTRAP_PASSWORD admin bootstrap-owner`.
 Bootstrap refuses to run after any administrator exists, and those credentials
 are not passed to the long-running admin container. An operator can
 deliberately apply a new password with `docker compose run --rm -e
 ADMIN_BOOTSTRAP_EMAIL -e ADMIN_BOOTSTRAP_PASSWORD admin reset-password`; this
 revokes that administrator's existing sessions and appends an audit event.
+Then run `docker compose up -d --build admin-proxy` and open
+`https://localhost:8444/login`. Trust the local development CA or accept the
+browser's certificate warning as described in the reverse proxy guide.
 
 Immediate administrator deletion additionally requires the deployment flag
 `ADMIN_ENABLE_PERMANENT_DELETE=true`. Automatic inactivity deletion has a
@@ -209,9 +214,9 @@ separate deployment interlock, `ACCOUNT_CLEANUP_EXECUTION_ENABLED=true`, in
 addition to the stored dashboard policy. Both flags default to false and use
 strict boolean parsing.
 
-For a remote single-host deployment, do not open port 8081 in the firewall.
-Reach it through an SSH tunnel, for example by forwarding a local port to
-`127.0.0.1:8081` on the host. TLS termination, secrets, backups, and database
+For a remote single-host deployment, do not open ports 8081 or 8444 in the
+firewall. Reach the HTTPS gateway through an SSH tunnel, forwarding local
+port 8444 to `127.0.0.1:8444` on the host. TLS termination, secrets, backups, and database
 credentials remain deployment concerns outside the dashboard.
 
 ## System announcements

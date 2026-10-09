@@ -66,6 +66,25 @@ select_public_network() {
 
 select_public_network
 
+select_admin_network() {
+    local third_octet candidate probe_name
+    probe_name="${project_name}-admin-subnet-probe"
+    for ((third_octet = 250; third_octet >= 200; third_octet--)); do
+        candidate="10.252.${third_octet}.0/24"
+        if docker network create --driver bridge --subnet "$candidate" "$probe_name" >/dev/null 2>&1; then
+            docker network rm "$probe_name" >/dev/null
+            admin_network_subnet="$candidate"
+            admin_proxy_ip="10.252.${third_octet}.2"
+            admin_app_ip="10.252.${third_octet}.3"
+            return 0
+        fi
+    done
+    echo "could not reserve a non-overlapping admin Docker subnet" >&2
+    return 1
+}
+
+select_admin_network
+
 postgres_user=timebank_verify
 postgres_db=timebank_verify
 postgres_password="$(random_hex 24)"
@@ -79,6 +98,9 @@ PUBLIC_HOST=localhost
 PUBLIC_NETWORK_SUBNET=$public_network_subnet
 PUBLIC_PROXY_IP=$public_proxy_ip
 PUBLIC_APP_IP=$public_app_ip
+ADMIN_NETWORK_SUBNET=$admin_network_subnet
+ADMIN_PROXY_IP=$admin_proxy_ip
+ADMIN_APP_IP=$admin_app_ip
 TLS_CERTS_DIR="$tls_dir"
 HABITRESERVE_IMAGE_TAG=$image_tag
 POSTGRES_USER=$postgres_user
@@ -193,7 +215,7 @@ docker version
 docker compose version
 
 "${compose[@]}" config --quiet
-"${compose[@]}" build --pull --no-cache app admin proxy db tls-init certgen
+"${compose[@]}" build --pull --no-cache app admin proxy admin-proxy db tls-init certgen
 "${compose[@]}" run --rm --no-deps --user "$(id -u):$(id -g)" certgen -out /output
 
 "${compose[@]}" up -d proxy
@@ -208,8 +230,9 @@ export ADMIN_BOOTSTRAP_PASSWORD="$admin_password"
     -e ADMIN_BOOTSTRAP_PASSWORD \
     admin bootstrap-owner
 unset ADMIN_BOOTSTRAP_EMAIL ADMIN_BOOTSTRAP_PASSWORD
-"${compose[@]}" up -d admin
+"${compose[@]}" up -d admin-proxy
 wait_for_health admin 120
+wait_for_health admin-proxy 120
 
 probe_image='alpine:3.23.6@sha256:85fe1e81d6758c208f3e1eed4338a1997e19d4be002d4dd32d3100c9a8c010a0'
 public_health="$(docker run --rm --network host --read-only --cap-drop ALL \
@@ -221,9 +244,9 @@ public_health="$(docker run --rm --network host --read-only --cap-drop ALL \
 }
 admin_health="$(docker run --rm --network host --read-only --cap-drop ALL \
     --security-opt no-new-privileges:true "$probe_image" \
-    wget -q -O - http://127.0.0.1:8081/health)"
+    wget -q --no-check-certificate --header='Host: localhost' -O - https://127.0.0.1:8444/health)"
 [[ "$admin_health" == OK ]] || {
-    echo "admin loopback health check returned: $admin_health" >&2
+    echo "admin loopback HTTPS health check returned: $admin_health" >&2
     exit 1
 }
 redirect_trace="$(docker run --rm --network host --read-only --cap-drop ALL \
@@ -246,9 +269,16 @@ admin_binding="$(docker inspect --format '{{range (index .HostConfig.PortBinding
     echo "admin port is not loopback-only: $admin_binding" >&2
     exit 1
 }
+admin_proxy_container_id="$("${compose[@]}" ps -q admin-proxy)"
+admin_https_binding="$(docker inspect --format '{{range (index .HostConfig.PortBindings "8443/tcp")}}{{.HostIp}}:{{.HostPort}}{{end}}' "$admin_proxy_container_id")"
+[[ "$admin_https_binding" == 127.0.0.1:8444 ]] || {
+    echo "admin HTTPS port is not loopback-only: $admin_https_binding" >&2
+    exit 1
+}
 
 assert_hardened app 1000:1000
 assert_hardened admin 1000:1000
+assert_hardened admin-proxy 101:101
 assert_hardened proxy 101:101
 assert_hardened db 70:70
 
