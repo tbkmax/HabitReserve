@@ -249,6 +249,17 @@ admin_health="$(docker run --rm --network host --read-only --cap-drop ALL \
     echo "admin loopback HTTPS health check returned: $admin_health" >&2
     exit 1
 }
+admin_redirect_trace="$(docker run --rm --network host --read-only --cap-drop ALL \
+    --security-opt no-new-privileges:true "$probe_image" \
+    wget -S --spider --no-check-certificate --header='Host: localhost' http://127.0.0.1:8444/health 2>&1)"
+grep -qi 'HTTP/1.1 308' <<<"$admin_redirect_trace" || {
+    echo "plain HTTP on the admin HTTPS port did not redirect" >&2
+    exit 1
+}
+grep -qi 'location: https://localhost:8444/health' <<<"$admin_redirect_trace" || {
+    echo "admin HTTP redirect did not target the local HTTPS URL" >&2
+    exit 1
+}
 redirect_trace="$(docker run --rm --network host --read-only --cap-drop ALL \
     --security-opt no-new-privileges:true "$probe_image" \
     wget -S --spider --no-check-certificate --header='Host: localhost' http://127.0.0.1/health 2>&1)"

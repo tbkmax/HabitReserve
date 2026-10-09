@@ -15,6 +15,9 @@ server {
     ssl_session_timeout 1d;
     ssl_session_tickets off;
 
+    # Nginx uses 497 when a browser sends HTTP to this HTTPS-only port.
+    error_page 497 =308 https://localhost:8444$request_uri;
+
     if ($host != "localhost") {
         return 421;
     }

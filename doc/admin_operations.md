@@ -61,6 +61,8 @@ accepts only a loopback browser host (`localhost`, `127.0.0.1`, or `[::1]`), and
 its cookie cannot have `Secure`. Leave the exception false for normal local
 HTTPS access. `/health` remains usable over HTTP for private container health
 checks.
+Plain HTTP sent to port 8444 redirects to the HTTPS URL; use
+`https://localhost:8444/login` directly for sign-in.
 
 `ADMIN_SESSION_TTL` defaults to 30 minutes and must be between 5 and 60
 minutes. Invalid values stop admin startup rather than silently reverting to
