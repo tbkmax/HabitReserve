@@ -33,6 +33,7 @@ func TestCapabilityMatrixAndRoutes(t *testing.T) {
 		{"DELETE", "/api/users/2", `{"username":"Person","reason":"Valid reason","password":"administrator-password"}`, CapUsersDelete},
 		{"POST", "/api/users/2/suspend", `{"reason":"Valid reason"}`, CapUsersSuspend},
 		{"POST", "/api/users/2/restore", `{"reason":"Valid reason"}`, CapUsersRestore},
+		{"PUT", "/api/users/2/self-deletion", `{"allowed":true,"reason":"User requested access"}`, CapSelfDeletionManage},
 		{"GET", "/api/announcements", "", CapAnnouncementsRead},
 		{"POST", "/api/announcements", `{"body":"An update","status":"draft"}`, CapAnnouncementsManage},
 		{"POST", "/api/announcements/2/publish", `{"confirmation":"PUBLISH TO ALL"}`, CapAnnouncementsManage},

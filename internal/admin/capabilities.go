@@ -23,6 +23,7 @@ const (
 	CapAuditRead           Capability = "audit.read"
 	CapUsersSuspend        Capability = "users.suspend"
 	CapUsersRestore        Capability = "users.restore"
+	CapSelfDeletionManage  Capability = "users.self_deletion.manage"
 	CapJobsRetry           Capability = "jobs.retry"
 	CapJobsCancel          Capability = "jobs.cancel"
 	CapIntegrityRead       Capability = "integrity.read"
@@ -32,7 +33,7 @@ const (
 var roleCapabilities = map[string][]Capability{
 	"support":   {CapSessionRead, CapSessionLogout, CapOverviewRead, CapUsersRead, CapUserDetailRead, CapAnnouncementsRead, CapPolicyRead, CapWhitelistRead, CapCleanupPreview, CapJobsRead, CapAuditRead},
 	"moderator": {CapSessionRead, CapSessionLogout, CapOverviewRead, CapUsersRead, CapUserDetailRead, CapUsersSuspend, CapUsersRestore, CapAnnouncementsRead, CapAnnouncementsManage, CapPolicyRead, CapWhitelistRead, CapCleanupPreview, CapJobsRead, CapAuditRead},
-	"owner":     {CapSessionRead, CapSessionLogout, CapOverviewRead, CapUsersRead, CapUserDetailRead, CapUsersSuspend, CapUsersRestore, CapDeletionPreview, CapUsersDelete, CapAnnouncementsRead, CapAnnouncementsManage, CapPolicyRead, CapPolicyManage, CapWhitelistRead, CapWhitelistManage, CapCleanupPreview, CapJobsRead, CapAuditRead},
+	"owner":     {CapSessionRead, CapSessionLogout, CapOverviewRead, CapUsersRead, CapUserDetailRead, CapUsersSuspend, CapUsersRestore, CapSelfDeletionManage, CapDeletionPreview, CapUsersDelete, CapAnnouncementsRead, CapAnnouncementsManage, CapPolicyRead, CapPolicyManage, CapWhitelistRead, CapWhitelistManage, CapCleanupPreview, CapJobsRead, CapAuditRead},
 }
 
 func Can(role string, capability Capability) bool {

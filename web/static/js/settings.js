@@ -35,7 +35,7 @@
             document.getElementById('viewProfile').href = `/profile/${profile.user_id}`;
             form.hidden = false;
             accountForm.hidden = false;
-            deleteAccountForm.hidden = false;
+            deleteAccountForm.hidden = result.user.can_self_delete !== true;
             document.getElementById('deleteUsernameHint').textContent = `Enter ${currentUsername} exactly.`;
         } catch (error) {
             pageMessage.textContent = error.message;
@@ -97,13 +97,19 @@
             const response = await window.TimeBankAuth.api('/api/me/account', { method: 'DELETE', body: JSON.stringify({ username }) });
             if (!response.ok) {
                 const result = await response.json();
-                throw new Error(result.error || 'Could not delete account.');
+                const error = new Error(result.error || 'Could not delete account.');
+                error.status = response.status;
+                throw error;
             }
             window.TimeBankAuth.setToken('');
             window.location.replace('/');
         } catch (error) {
             deleteAccountMessage.style.color = '#ff7a17';
             deleteAccountMessage.textContent = error.message;
+            if (error.status === 403) {
+                deleteAccountForm.hidden = true;
+                pageMessage.textContent = 'Account deletion is no longer available for this account.';
+            }
             deleteAccountButton.disabled = deleteAccountForm.username.value.trim() !== currentUsername;
         }
     });

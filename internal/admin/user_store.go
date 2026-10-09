@@ -32,7 +32,7 @@ func (s *DatabaseStore) Users(ctx context.Context, search string, page, pageSize
 		GREATEST(u.created_at,u.last_seen_at,us.updated_at,COALESCE(activity.last_session,u.created_at),COALESCE(messages.last_message,u.created_at)),
 		CASE WHEN u.is_demo OR w.user_id IS NOT NULL THEN 'protected' WHEN NOT p.enabled THEN 'auto_delete_off' ELSE 'active' END,
 		CASE WHEN u.deletion_due_at IS NOT NULL THEN 'deletion_pending' WHEN u.suspended_at IS NOT NULL THEN 'suspended' ELSE 'active' END,u.deletion_due_at,
-		u.is_demo,COALESCE(ls.work_seconds,0),COALESCE(ls.play_seconds,0),COALESCE(ls.work_seconds-ls.play_seconds,0)
+		u.is_demo,u.can_self_delete,COALESCE(ls.work_seconds,0),COALESCE(ls.play_seconds,0),COALESCE(ls.work_seconds-ls.play_seconds,0)
 		FROM users u JOIN user_settings us ON us.user_id=u.id
 		LEFT JOIN leaderboard_stats ls ON ls.user_id=u.id
 		CROSS JOIN account_auto_delete_policy p
@@ -48,7 +48,7 @@ func (s *DatabaseStore) Users(ctx context.Context, search string, page, pageSize
 	defer rows.Close()
 	for rows.Next() {
 		var value UserSummary
-		if err := rows.Scan(&value.ID, &value.Username, &value.Email, &value.CreatedAt, &value.LastActivity, &value.Status, &value.ModerationStatus, &value.DeletionDueAt, &value.IsDemo, &value.WorkSeconds, &value.PlaySeconds, &value.TotalSeconds); err != nil {
+		if err := rows.Scan(&value.ID, &value.Username, &value.Email, &value.CreatedAt, &value.LastActivity, &value.Status, &value.ModerationStatus, &value.DeletionDueAt, &value.IsDemo, &value.CanSelfDelete, &value.WorkSeconds, &value.PlaySeconds, &value.TotalSeconds); err != nil {
 			return UserPage{}, fmt.Errorf("scan admin user: %w", err)
 		}
 		result.Users = append(result.Users, value)
@@ -67,7 +67,7 @@ func (s *DatabaseStore) UserDetail(ctx context.Context, id int64) (UserDetail, e
 			COALESCE(activity.last_session,u.created_at),COALESCE(messages.last_message,u.created_at)),
 		CASE WHEN u.is_demo OR w.user_id IS NOT NULL THEN 'protected' WHEN NOT p.enabled THEN 'auto_delete_off' ELSE 'active' END,
 		CASE WHEN u.deletion_due_at IS NOT NULL THEN 'deletion_pending' WHEN u.suspended_at IS NOT NULL THEN 'suspended' ELSE 'active' END,u.deletion_due_at,
-		u.is_demo,COALESCE(ls.work_seconds,0),COALESCE(ls.play_seconds,0),
+		u.is_demo,u.can_self_delete,COALESCE(ls.work_seconds,0),COALESCE(ls.play_seconds,0),
 		COALESCE(ls.work_seconds-ls.play_seconds,0),us.bio,COALESCE(us.country_code,''),
 		us.profile_visibility,COALESCE(t.mode,'idle'),w.user_id IS NOT NULL,COALESCE(w.reason,'')
 		FROM users u JOIN user_settings us ON us.user_id=u.id
@@ -78,7 +78,7 @@ func (s *DatabaseStore) UserDetail(ctx context.Context, id int64) (UserDetail, e
 		LEFT JOIN LATERAL (SELECT MAX(created_at) AS last_message FROM direct_messages WHERE sender_id=u.id OR recipient_id=u.id) messages ON TRUE
 		CROSS JOIN account_auto_delete_policy p WHERE u.id=$1`, id).Scan(
 		&value.User.ID, &value.User.Username, &value.User.Email, &value.User.CreatedAt,
-		&value.User.LastActivity, &value.User.Status, &value.User.ModerationStatus, &value.User.DeletionDueAt, &value.User.IsDemo, &value.User.WorkSeconds,
+		&value.User.LastActivity, &value.User.Status, &value.User.ModerationStatus, &value.User.DeletionDueAt, &value.User.IsDemo, &value.User.CanSelfDelete, &value.User.WorkSeconds,
 		&value.User.PlaySeconds, &value.User.TotalSeconds, &value.Bio, &value.CountryCode,
 		&value.Visibility, &value.TimerMode, &value.Whitelisted, &value.WhitelistReason)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -88,6 +88,52 @@ func (s *DatabaseStore) UserDetail(ctx context.Context, id int64) (UserDetail, e
 		return UserDetail{}, fmt.Errorf("query admin user detail: %w", err)
 	}
 	return value, nil
+}
+
+// SetSelfDeletionPermission updates the public self-service gate and its audit
+// record in one transaction. Locking users serializes grants and revocations
+// with the public deletion transaction.
+func (s *DatabaseStore) SetSelfDeletionPermission(ctx context.Context, actor Administrator, id int64, allowed bool, reason, requestID string) error {
+	if !Can(actor.Role, CapSelfDeletionManage) {
+		return ErrForbidden
+	}
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("begin self-deletion permission update: %w", err)
+	}
+	defer tx.Rollback(ctx)
+	var username string
+	var current bool
+	var demo bool
+	err = tx.QueryRow(ctx, `SELECT us.display_name,u.can_self_delete,u.is_demo FROM users u
+		JOIN user_settings us ON us.user_id=u.id WHERE u.id=$1 FOR UPDATE OF u`, id).Scan(&username, &current, &demo)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrNotFound
+	}
+	if err != nil {
+		return fmt.Errorf("load self-deletion permission: %w", err)
+	}
+	if demo {
+		return ErrProtectedUser
+	}
+	if current == allowed {
+		return ErrStatusConflict
+	}
+	if _, err := tx.Exec(ctx, `UPDATE users SET can_self_delete=$2 WHERE id=$1`, id, allowed); err != nil {
+		return fmt.Errorf("update self-deletion permission: %w", err)
+	}
+	action := "user.self_deletion_revoked"
+	if allowed {
+		action = "user.self_deletion_granted"
+	}
+	if err := recordAudit(ctx, tx, AuditEvent{ActorID: &actor.ID, ActorLabel: actor.Email, Action: action,
+		TargetType: "user", TargetID: &id, TargetLabel: username, Result: "success", Reason: reason, RequestID: requestID}); err != nil {
+		return err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return fmt.Errorf("commit self-deletion permission: %w", err)
+	}
+	return nil
 }
 
 func (s *DatabaseStore) DeletionPreview(ctx context.Context, id int64) (DeletionPreview, error) {

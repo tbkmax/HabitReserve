@@ -516,6 +516,9 @@ func (m *memoryUsers) DeleteAccount(_ context.Context, id int64, confirmedDispla
 	if !ok {
 		return user.ErrNotFound
 	}
+	if !m.byID[id].CanSelfDelete {
+		return user.ErrForbidden
+	}
 	if profile.DisplayName != confirmedDisplayName {
 		return user.ErrConfirmationMismatch
 	}
@@ -1265,8 +1268,9 @@ func TestAccountEmailPasswordAndFriendPermissionSettings(t *testing.T) {
 	}
 }
 
-func TestAccountDeletionRequiresExactUsername(t *testing.T) {
-	mux := authMux()
+func TestAccountDeletionRequiresPermissionAndExactUsername(t *testing.T) {
+	users := newMemoryUsers()
+	mux := muxWithAbuse(users, relaxedAbuseConfig())
 	registration := map[string]string{"username": "Person", "email": "delete-me@example.com", "password": "correct horse", "password_confirmation": "correct horse"}
 	if response := requestJSON(t, mux, http.MethodPost, "/api/register", registration, ""); response.Code != http.StatusCreated {
 		t.Fatalf("register status=%d body=%s", response.Code, response.Body.String())
@@ -1277,6 +1281,21 @@ func TestAccountDeletionRequiresExactUsername(t *testing.T) {
 	}
 	if err := json.Unmarshal(loginResponse.Body.Bytes(), &login); err != nil {
 		t.Fatal(err)
+	}
+	if response := requestJSON(t, mux, http.MethodGet, "/api/me/settings", nil, login.Token); response.Code != http.StatusOK || !bytes.Contains(response.Body.Bytes(), []byte(`"can_self_delete":false`)) {
+		t.Fatalf("default permission status=%d body=%s", response.Code, response.Body.String())
+	}
+	if response := requestJSON(t, mux, http.MethodDelete, "/api/me/account", map[string]string{"username": "Person"}, login.Token); response.Code != http.StatusForbidden {
+		t.Fatalf("default deletion status=%d body=%s", response.Code, response.Body.String())
+	}
+	for _, path := range []string{"/api/me/account", "/api/me/settings"} {
+		if response := requestJSON(t, mux, http.MethodPatch, path, map[string]bool{"can_self_delete": true}, login.Token); response.Code != http.StatusBadRequest {
+			t.Fatalf("public permission change %s status=%d body=%s", path, response.Code, response.Body.String())
+		}
+	}
+	for id, account := range users.byID {
+		account.CanSelfDelete = true
+		users.byID[id] = account
 	}
 
 	if response := requestJSON(t, mux, http.MethodDelete, "/api/me/account", map[string]string{}, login.Token); response.Code != http.StatusBadRequest {

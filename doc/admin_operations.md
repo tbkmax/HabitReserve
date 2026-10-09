@@ -119,6 +119,7 @@ The dashboard manages application data and policies:
 
 - View aggregate user and completed HabitReserve statistics.
 - Search for a user and inspect their account status.
+- Grant or revoke an individual user's self-deletion option, with an audited reason.
 - Suspend and restore accounts.
 - Request account deletion with a grace period.
 - Create, preview, schedule, publish, expire, or cancel system announcements.

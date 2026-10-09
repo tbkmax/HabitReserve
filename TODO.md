@@ -1,6 +1,6 @@
 (go to `doc/Complete_TODO.md` only if the TODO mention about the older completed feature)
 
-#### 5.1. Production avatar and profile-banner CDN
+#### 5.1. Production avatar CDN
 - [ ] Create a private object-storage bucket (Amazon S3, Cloudflare R2, or equivalent) and put a CDN in front of its read path
 - [ ] Add authenticated endpoints that issue short-lived presigned uploads; allow only JPEG, PNG, and WebP and enforce separate avatar/banner file-size and dimension limits
 - [ ] Upload directly from the browser to object storage with random immutable keys such as `users/{user_id}/avatars/{uuid}.webp` and `users/{user_id}/banners/{uuid}.webp`; never use the original filename as a storage key
@@ -10,6 +10,7 @@
 - [ ] Serve versioned image variants through the CDN with long immutable cache headers; build the public CDN URL from trusted server configuration
 - [ ] Swap the database key only after processing succeeds, then delete the previous object asynchronously so failed uploads cannot break the active profile image
 - [ ] Add upload rate limits, authorization tests, content validation tests, default-image fallback, and cleanup for abandoned uploads
+- [ ] only for avatar (icon) banner only can choose from default
 
 #### 6.15 Forgot password feature
 - [ ] add forgot password page in login
@@ -89,6 +90,14 @@
 - [ ] also include correct icon
 - [ ] in web client, add a tab call Download, which allow user to download the windows installer, should follow DESIGN.txt in doc folder
 
+#### 10 Only allow specific user to delete account
+- [x] analyze what this change will affect current system
+- [x] disable account delete feature for all account by default
+- [x] let admin page that can set user to have account delete option appear
+- [x] make sure there is no api that normal user can use to delete account manually
+- [x] but the inactive auto deletion still work like what it is
+- [x] create or update the documentation in doc folder relate to this changes
+
 #### New system: level system
 - [ ] This will lock DM or many other feature that people might create account just make the environments terrible
 - [ ] Let admin dashboard can set the exp requirements to unlock add friends, DM feature
@@ -98,6 +107,10 @@
 #### 11 Monthly Report
 - [ ] in web, create a monthly report feature
 - [ ] 
+
+#### 20.1 Monitoring
+
+#### 20.2 Connect to Database locally
 
 #### 21 Final step before deploy (do later, before deploy) (check TODO 14 to 20 if require more detail about what already done and relate to this in completed TODO)
 - [ ] Do not mark this section complete from local Docker testing. Run it later on the real public hostname after DNS, the publicly trusted TLS certificate, firewall rules, and certificate renewal are configured.

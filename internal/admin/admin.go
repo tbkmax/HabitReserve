@@ -46,6 +46,7 @@ type UserSummary struct {
 	ModerationStatus string     `json:"moderation_status"`
 	DeletionDueAt    *time.Time `json:"deletion_due_at,omitempty"`
 	IsDemo           bool       `json:"is_demo"`
+	CanSelfDelete    bool       `json:"can_self_delete"`
 	WorkSeconds      int64      `json:"work_seconds"`
 	PlaySeconds      int64      `json:"play_seconds"`
 	TotalSeconds     int64      `json:"total_seconds"`
@@ -182,6 +183,7 @@ type UserAdministrationStore interface {
 	ScheduleUserDeletion(context.Context, Administrator, int64, string, string, string) error
 	SuspendUser(context.Context, Administrator, int64, string, string) error
 	RestoreUser(context.Context, Administrator, int64, string, string) error
+	SetSelfDeletionPermission(context.Context, Administrator, int64, bool, string, string) error
 }
 
 type AnnouncementStore interface {

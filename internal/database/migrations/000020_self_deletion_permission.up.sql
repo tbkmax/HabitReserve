@@ -1,0 +1,2 @@
+ALTER TABLE users
+    ADD COLUMN can_self_delete BOOLEAN NOT NULL DEFAULT FALSE;

@@ -135,6 +135,26 @@ test('pending deletion is shown and only an owner can cancel it', async () => {
   assert.match(owner.get('detailGrid').textContent, /Deletion due/);
 });
 
+test('self-deletion permission is visible in details and editable only by owner', async () => {
+  const user = {id: 2, username: 'Person', email: 'person@example.test', created_at: '2026-10-01T12:00:00Z',
+    last_activity: '2026-10-07T12:00:00Z', status: 'active', moderation_status: 'active',
+    work_seconds: 0, play_seconds: 0, is_demo: false, can_self_delete: false};
+  const responses = {'/api/users': {users: [user], page: 1, total_pages: 1, total_users: 1},
+    '/api/users/2': {user, bio: '', country_code: '', visibility: 'public', timer_mode: 'idle', whitelisted: false, whitelist_reason: ''}};
+  const support = boot('users', {...responses, '/api/session': session});
+  await settle();
+  await support.get('userRows').children[0].children[8].children[0].dispatch('click');
+  assert.match(support.get('detailGrid').textContent, /Self-deletionDisabled/);
+  assert.equal(support.get('selfDeletionControls').hidden, true);
+
+  const owner = boot('users', {...responses, '/api/session': {...session,
+    permissions: {...session.permissions, 'users.self_deletion.manage': true}}});
+  await settle();
+  await owner.get('userRows').children[0].children[8].children[0].dispatch('click');
+  assert.equal(owner.get('selfDeletionControls').hidden, false);
+  assert.equal(owner.get('selfDeletionToggle').textContent, 'Allow self-deletion');
+});
+
 test('jobs and audit display backend records', async () => {
   const jobs = boot('jobs', {'/api/session': session,
     '/api/jobs': {jobs: [{id: 1, job_type: 'account_cleanup', state: 'failed', progress: 0,

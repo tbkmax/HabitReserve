@@ -176,3 +176,42 @@ func (h *Handler) changeUserStatus(w http.ResponseWriter, r *http.Request, suspe
 		writeJSON(w, http.StatusOK, map[string]any{"status": "updated", "request_id": requestID})
 	}
 }
+
+func (h *Handler) setSelfDeletionPermission(w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil || id < 1 {
+		writeError(w, http.StatusNotFound, "user not found")
+		return
+	}
+	var input struct {
+		Allowed *bool  `json:"allowed"`
+		Reason  string `json:"reason"`
+	}
+	if err := decodeJSON(w, r, &input); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	input.Reason = strings.TrimSpace(input.Reason)
+	if input.Allowed == nil || utf8.RuneCountInString(input.Reason) < 8 || utf8.RuneCountInString(input.Reason) > 500 {
+		writeError(w, http.StatusBadRequest, "allowed and a reason of 8 to 500 characters are required")
+		return
+	}
+	actor := administratorFromContext(r.Context())
+	requestID := requestID()
+	err = h.userStore.SetSelfDeletionPermission(r.Context(), actor, id, *input.Allowed, input.Reason, requestID)
+	switch {
+	case errors.Is(err, ErrNotFound):
+		writeError(w, http.StatusNotFound, "user not found")
+	case errors.Is(err, ErrStatusConflict):
+		writeError(w, http.StatusConflict, "permission changed; refresh and retry")
+	case errors.Is(err, ErrProtectedUser):
+		writeError(w, http.StatusForbidden, "protected demo accounts cannot be changed")
+	case errors.Is(err, ErrForbidden):
+		writeError(w, http.StatusForbidden, "permission denied")
+	case err != nil:
+		slog.Error("self-deletion permission update failed", "request_id", requestID, "error", err)
+		writeError(w, http.StatusInternalServerError, "could not update deletion permission")
+	default:
+		writeJSON(w, http.StatusOK, map[string]any{"can_self_delete": *input.Allowed, "request_id": requestID})
+	}
+}

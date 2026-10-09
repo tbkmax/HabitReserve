@@ -195,6 +195,10 @@ func (h *AuthHandler) deleteAccount(w http.ResponseWriter, r *http.Request, id i
 		return
 	}
 	if err := h.accounts.DeleteAccount(r.Context(), id, input.Username); err != nil {
+		if errors.Is(err, user.ErrForbidden) {
+			writeError(w, http.StatusForbidden, "account deletion is not available")
+			return
+		}
 		if errors.Is(err, user.ErrConfirmationMismatch) {
 			writeError(w, http.StatusBadRequest, "username does not match")
 			return

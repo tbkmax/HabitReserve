@@ -5,16 +5,25 @@ For the dashboard actions and roles in plain language, see the
 
 ## Public self-deletion
 
-Signed-in users can permanently delete their own account from Settings. The
-browser requires the current username to be entered exactly and sends
+Self-deletion is disabled for every account by default. An owner can grant or
+revoke it per user in the private admin Users detail dialog, with a reason and
+an audit record. The Settings deletion form appears only when the server reports
+that this permission is enabled. An authorized user must enter the current
+username exactly before the browser sends
 `DELETE /api/me/account` with `{"username":"current username"}`.
+Protected demo accounts cannot be granted this permission.
 
-The server verifies the username inside a database transaction before deleting
+The server checks the current permission and verifies the username inside a
+database transaction before deleting
 the user row. PostgreSQL foreign-key cascades remove the profile, HabitReserve
 state and sessions, leaderboard totals, friendships, and direct messages. A
 successful response is `204 No Content` and clears the session cookie.
 Authentication also checks that the token's user still exists, so previously
 issued cookie or bearer tokens stop authorizing protected requests immediately.
+The API returns `403` when permission is disabled, including if an old browser
+tab still shows the form after an owner revokes access. Grant and revoke updates
+lock the same user row as deletion, so the last committed operation controls
+whether deletion can proceed.
 
 ## Admin-requested deletion
 
@@ -32,9 +41,16 @@ commit together; related database rows follow their foreign-key cascades.
 Object-storage uploads are not implemented in this repository. If an account
 has avatar or banner object keys, the job fails safely and leaves the account
 queued rather than orphaning those objects. Add a storage cleanup adapter
-before those accounts can be finalized. The public self-service endpoint is
-already available and remains immediate and irreversible at the application
-level. Database backups expire under their retention policy and are not used
+before those accounts can be finalized. For an authorized user, public
+self-deletion remains immediate and irreversible at the application level.
+Database backups expire under their retention policy and are not used
 to restore one deleted user, because a whole-database restore would overwrite
 newer data for everyone. See
 [`database_backup_and_recovery.md`](database_backup_and_recovery.md).
+
+## Inactive-account cleanup
+
+The hourly inactive-account cleanup policy is separate from this self-deletion
+permission. It still deletes eligible accounts when its product policy and
+deployment execution gate are both enabled. See
+[`account_auto_delete.md`](account_auto_delete.md).

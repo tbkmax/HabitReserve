@@ -12,7 +12,7 @@ import (
 )
 
 func (s *UserStore) ByEmail(ctx context.Context, email string) (user.User, error) {
-	return s.queryOne(ctx, `SELECT id, email, password_hash, created_at, suspended_at IS NOT NULL OR deletion_due_at IS NOT NULL FROM users WHERE email = $1`, email)
+	return s.queryOne(ctx, `SELECT id, email, password_hash, created_at, can_self_delete, suspended_at IS NOT NULL OR deletion_due_at IS NOT NULL FROM users WHERE email = $1`, email)
 }
 
 func (s *UserStore) ProfileByID(ctx context.Context, id int64) (user.Profile, error) {
@@ -44,10 +44,10 @@ func (s *UserStore) UpdateSettings(ctx context.Context, id int64, update user.Se
 func (s *UserStore) UpdateAccount(ctx context.Context, id int64, update user.AccountUpdate) (user.User, error) {
 	const query = `UPDATE users SET email=$2,
 		password_hash=COALESCE(NULLIF($3, ''), password_hash)
-		WHERE id=$1 RETURNING id, email, password_hash, created_at`
+		WHERE id=$1 RETURNING id, email, password_hash, created_at, can_self_delete`
 	var value user.User
 	err := s.pool.QueryRow(ctx, query, id, update.Email, update.PasswordHash).Scan(
-		&value.ID, &value.Email, &value.PasswordHash, &value.CreatedAt,
+		&value.ID, &value.Email, &value.PasswordHash, &value.CreatedAt, &value.CanSelfDelete,
 	)
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) && pgErr.Code == "23505" {
@@ -73,12 +73,18 @@ func (s *UserStore) DeleteAccount(ctx context.Context, id int64, confirmedDispla
 	defer tx.Rollback(ctx)
 
 	var displayName string
-	err = tx.QueryRow(ctx, `SELECT display_name FROM user_settings WHERE user_id=$1 FOR UPDATE`, id).Scan(&displayName)
+	var allowed bool
+	var demo bool
+	err = tx.QueryRow(ctx, `SELECT s.display_name,u.can_self_delete,u.is_demo FROM users u
+		JOIN user_settings s ON s.user_id=u.id WHERE u.id=$1 FOR UPDATE OF u`, id).Scan(&displayName, &allowed, &demo)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return user.ErrNotFound
 	}
 	if err != nil {
 		return fmt.Errorf("load account deletion confirmation: %w", err)
+	}
+	if !allowed || demo {
+		return user.ErrForbidden
 	}
 	if displayName != confirmedDisplayName {
 		return user.ErrConfirmationMismatch
@@ -116,14 +122,14 @@ func (s *UserStore) queryProfile(ctx context.Context, query string, arguments ..
 }
 
 func (s *UserStore) ByID(ctx context.Context, id int64) (user.User, error) {
-	return s.queryOne(ctx, `SELECT id, email, password_hash, created_at, suspended_at IS NOT NULL OR deletion_due_at IS NOT NULL FROM users WHERE id = $1`, id)
+	return s.queryOne(ctx, `SELECT id, email, password_hash, created_at, can_self_delete, suspended_at IS NOT NULL OR deletion_due_at IS NOT NULL FROM users WHERE id = $1`, id)
 }
 
 func (s *UserStore) queryOne(ctx context.Context, query string, argument any) (user.User, error) {
 	var value user.User
 	var suspended bool
 	err := s.pool.QueryRow(ctx, query, argument).Scan(
-		&value.ID, &value.Email, &value.PasswordHash, &value.CreatedAt, &suspended,
+		&value.ID, &value.Email, &value.PasswordHash, &value.CreatedAt, &value.CanSelfDelete, &suspended,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return user.User{}, user.ErrNotFound

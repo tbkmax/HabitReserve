@@ -109,6 +109,12 @@
       <p class="eyebrow">Account details</p><h2 id="detailTitle">User</h2>
       <p id="detailDescription" role="status">Loading account…</p>
       <dl class="detail-grid" id="detailGrid" hidden></dl>
+      <div id="selfDeletionControls" hidden>
+        <label for="selfDeletionReason">Reason for changing self-deletion access <span>8–500 characters</span></label>
+        <textarea id="selfDeletionReason" rows="2" minlength="8" maxlength="500"></textarea>
+        <p class="form-status" id="selfDeletionMessage" role="status" aria-live="polite"></p>
+        <button class="button" id="selfDeletionToggle" type="button">Allow self-deletion</button>
+      </div>
       <div id="statusControls" hidden><label for="statusReason">Reason for account status change <span>8–500 characters</span></label><textarea id="statusReason" rows="2" minlength="8" maxlength="500"></textarea><p class="form-status" id="statusMessage" role="alert"></p></div>
       <div class="dialog-actions"><button class="button" id="detailDone" type="button">Done</button><button class="button button-danger" id="detailSuspend" type="button" hidden>Suspend access</button><button class="button" id="detailRestore" type="button" hidden>Restore access</button><button class="button button-danger" id="detailDelete" type="button" hidden>Review deletion</button></div>
     </section>

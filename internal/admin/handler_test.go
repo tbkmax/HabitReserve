@@ -159,6 +159,26 @@ func (m *memoryStore) RestoreUser(_ context.Context, actor Administrator, id int
 	m.audits = append(m.audits, AuditEvent{ActorID: &actor.ID, ActorLabel: actor.Email, Action: "user.restore", TargetType: "user", TargetID: &id, Result: "success", Reason: reason, RequestID: requestID})
 	return nil
 }
+func (m *memoryStore) SetSelfDeletionPermission(_ context.Context, actor Administrator, id int64, allowed bool, reason, requestID string) error {
+	if !Can(actor.Role, CapSelfDeletionManage) {
+		return ErrForbidden
+	}
+	if id != m.preview.User.ID {
+		return ErrNotFound
+	}
+	if m.preview.User.CanSelfDelete == allowed {
+		return ErrStatusConflict
+	}
+	m.preview.User.CanSelfDelete = allowed
+	action := "user.self_deletion_revoked"
+	if allowed {
+		action = "user.self_deletion_granted"
+	}
+	m.audits = append(m.audits, AuditEvent{ActorID: &actor.ID, ActorLabel: actor.Email,
+		Action: action, TargetType: "user", TargetID: &id,
+		TargetLabel: m.preview.User.Username, Result: "success", Reason: reason, RequestID: requestID})
+	return nil
+}
 func (m *memoryStore) RecordAudit(_ context.Context, event AuditEvent) error {
 	if m.auditError != nil {
 		return m.auditError
@@ -217,6 +237,40 @@ func newMemoryHandler(t *testing.T, role string, deletionEnabled bool) (*Handler
 	handler := NewHandler(store, 30*time.Minute, deletionEnabled, false)
 	handler.AllowInsecureLocalHTTP()
 	return handler, store
+}
+
+func TestSelfDeletionPermissionManagement(t *testing.T) {
+	handler, store := newMemoryHandler(t, "owner", false)
+	request := func(body string, csrf bool) *httptest.ResponseRecorder {
+		r := newAdminRequest(http.MethodPut, "/api/users/2/self-deletion", bytes.NewBufferString(body))
+		r.AddCookie(&http.Cookie{Name: adminCookieName, Value: "session"})
+		if csrf {
+			r.Header.Set("X-Admin-CSRF", "csrf-token")
+		}
+		response := httptest.NewRecorder()
+		handler.Mux().ServeHTTP(response, r)
+		return response
+	}
+	if got := request(`{"allowed":true,"reason":"User requested access"}`, false); got.Code != http.StatusForbidden {
+		t.Fatalf("missing CSRF status=%d", got.Code)
+	}
+	for _, body := range []string{`{"reason":"User requested access"}`, `{"allowed":true,"reason":"short"}`, `{"allowed":"true","reason":"User requested access"}`} {
+		if got := request(body, true); got.Code != http.StatusBadRequest {
+			t.Fatalf("invalid body=%s status=%d", body, got.Code)
+		}
+	}
+	if got := request(`{"allowed":true,"reason":"User requested access"}`, true); got.Code != http.StatusOK || !store.preview.User.CanSelfDelete {
+		t.Fatalf("grant status=%d body=%s", got.Code, got.Body.String())
+	}
+	if got := request(`{"allowed":true,"reason":"User requested access"}`, true); got.Code != http.StatusConflict {
+		t.Fatalf("duplicate grant status=%d", got.Code)
+	}
+	if got := request(`{"allowed":false,"reason":"Access no longer needed"}`, true); got.Code != http.StatusOK || store.preview.User.CanSelfDelete {
+		t.Fatalf("revoke status=%d body=%s", got.Code, got.Body.String())
+	}
+	if len(store.audits) != 3 || store.audits[0].Action != "admin.access_denied" || store.audits[1].Action != "user.self_deletion_granted" || store.audits[2].Action != "user.self_deletion_revoked" {
+		t.Fatalf("permission audits=%#v", store.audits)
+	}
 }
 
 func TestAdminServingBoundary(t *testing.T) {

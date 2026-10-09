@@ -47,6 +47,7 @@
     document.body.dataset.canDeleteUsers = data.permissions['users.delete'] ? 'true' : 'false';
     document.body.dataset.canSuspendUsers = data.permissions['users.suspend'] ? 'true' : 'false';
     document.body.dataset.canRestoreUsers = data.permissions['users.restore'] ? 'true' : 'false';
+    document.body.dataset.canManageSelfDeletion = data.permissions['users.self_deletion.manage'] ? 'true' : 'false';
     document.body.dataset.canManageAnnouncements = data.permissions['announcements.manage'] ? 'true' : 'false';
     document.body.dataset.canManagePolicy = data.permissions['policy.manage'] ? 'true' : 'false';
     document.body.dataset.canManageWhitelist = data.permissions['whitelist.manage'] ? 'true' : 'false';
@@ -134,6 +135,9 @@
     deleteButton.hidden = true;
     suspendButton.hidden = true; restoreButton.hidden = true;
     document.getElementById('statusControls').hidden = true;
+    document.getElementById('selfDeletionControls').hidden = true;
+    document.getElementById('selfDeletionReason').value = '';
+    document.getElementById('selfDeletionMessage').textContent = '';
     document.getElementById('statusReason').value = '';
     document.getElementById('statusMessage').textContent = '';
     backdrop.hidden = false;
@@ -145,7 +149,8 @@
       const fields = [['Email', detail.user.email], ['Account ID', `#${detail.user.id}`],
         ['Created', formatDateTime(detail.user.created_at)], ['Last activity', formatDateTime(detail.user.last_activity)],
         ['Cleanup status', detail.user.status.replaceAll('_', ' ')], ['Account status', (detail.user.moderation_status || 'active').replaceAll('_', ' ')],
-        ['Deletion due', formatDateTime(detail.user.deletion_due_at)], ['Timer', detail.timer_mode],
+        ['Deletion due', formatDateTime(detail.user.deletion_due_at)],
+        ['Self-deletion', detail.user.can_self_delete ? 'Allowed' : 'Disabled'], ['Timer', detail.timer_mode],
         ['Completed work', formatDuration(detail.user.work_seconds)], ['Completed play', formatDuration(detail.user.play_seconds)],
         ['Profile visibility', detail.visibility], ['Country', detail.country_code || '—'],
         ['Whitelist', detail.whitelisted ? detail.whitelist_reason : 'No'], ['Bio', detail.bio || '—']];
@@ -157,6 +162,9 @@
       suspendButton.hidden = detail.user.is_demo || state !== 'active' || document.body.dataset.canSuspendUsers !== 'true';
       restoreButton.hidden = detail.user.is_demo || state === 'active' || document.body.dataset.canRestoreUsers !== 'true' || (state === 'deletion_pending' && document.body.dataset.canDeleteUsers !== 'true');
       document.getElementById('statusControls').hidden = suspendButton.hidden && restoreButton.hidden;
+      document.getElementById('selfDeletionControls').hidden = detail.user.is_demo || document.body.dataset.canManageSelfDeletion !== 'true';
+      document.getElementById('selfDeletionToggle').textContent = detail.user.can_self_delete ? 'Revoke self-deletion' : 'Allow self-deletion';
+      detailTarget = detail.user;
       deleteButton.hidden = detail.user.is_demo || state === 'deletion_pending' || document.body.dataset.canDeleteUsers !== 'true';
       return true;
     } catch (error) { description.textContent = `${error.message} Close and reopen this account to retry.`; return false; }
@@ -325,6 +333,24 @@
   }
   document.getElementById('detailSuspend').addEventListener('click', () => changeStatus('suspend'));
   document.getElementById('detailRestore').addEventListener('click', () => changeStatus('restore'));
+  document.getElementById('selfDeletionToggle').addEventListener('click', async () => {
+    if (!detailTarget) return;
+    const reason = document.getElementById('selfDeletionReason').value.trim();
+    const message = document.getElementById('selfDeletionMessage');
+    if (reason.length < 8 || reason.length > 500) { message.textContent = 'Enter a reason of 8 to 500 characters.'; return; }
+    const target = detailTarget;
+    const allowed = !target.can_self_delete;
+    const effect = allowed ? 'allow' : 'revoke';
+    if (!confirm(`${effect === 'allow' ? 'Allow' : 'Revoke'} self-deletion for ${target.username}?`)) return;
+    const button = document.getElementById('selfDeletionToggle');
+    button.disabled = true; message.textContent = '';
+    try {
+      await jsonFetch(`/api/users/${target.id}/self-deletion`, {method: 'PUT', body: JSON.stringify({allowed, reason})});
+      await loadUsers();
+      if (await openDetail(target, detailTrigger)) document.getElementById('selfDeletionMessage').textContent = `Self-deletion ${allowed ? 'allowed' : 'revoked'}. Account details refreshed.`;
+    } catch (error) { message.textContent = error.message; }
+    finally { button.disabled = false; }
+  });
   document.getElementById('deleteClose').addEventListener('click', closeDelete);
   document.getElementById('deleteCancel').addEventListener('click', closeDelete);
   document.getElementById('deleteBackdrop').addEventListener('click', event => { if (event.target === event.currentTarget) closeDelete(); });
