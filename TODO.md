@@ -90,14 +90,6 @@
 - [ ] also include correct icon
 - [ ] in web client, add a tab call Download, which allow user to download the windows installer, should follow DESIGN.txt in doc folder
 
-#### 10 Only allow specific user to delete account
-- [x] analyze what this change will affect current system
-- [x] disable account delete feature for all account by default
-- [x] let admin page that can set user to have account delete option appear
-- [x] make sure there is no api that normal user can use to delete account manually
-- [x] but the inactive auto deletion still work like what it is
-- [x] create or update the documentation in doc folder relate to this changes
-
 #### New system: level system
 - [ ] This will lock DM or many other feature that people might create account just make the environments terrible
 - [ ] Let admin dashboard can set the exp requirements to unlock add friends, DM feature
