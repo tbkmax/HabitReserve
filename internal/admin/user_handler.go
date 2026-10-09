@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	appauth "app/internal/auth"
 )
@@ -87,7 +88,7 @@ func (h *Handler) deleteUser(w http.ResponseWriter, r *http.Request) {
 	}
 	input.Username = strings.TrimSpace(input.Username)
 	input.Reason = strings.TrimSpace(input.Reason)
-	if input.Username == "" || len(input.Reason) < 8 || len(input.Reason) > 500 || input.Password == "" {
+	if input.Username == "" || utf8.RuneCountInString(input.Reason) < 8 || utf8.RuneCountInString(input.Reason) > 500 || input.Password == "" {
 		h.auditDeletionFailure(r.Context(), administrator, &id, input.Username, "validation failed", requestID)
 		writeError(w, http.StatusBadRequest, "username, administrator password, and a reason of 8 to 500 characters are required")
 		return
@@ -106,7 +107,7 @@ func (h *Handler) deleteUser(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUnauthorized, "administrator password is incorrect")
 		return
 	}
-	err = h.userStore.DeleteUser(r.Context(), administrator, id, input.Username, input.Reason, requestID)
+	err = h.userStore.ScheduleUserDeletion(r.Context(), administrator, id, input.Username, input.Reason, requestID)
 	if err != nil {
 		h.auditDeletionFailure(r.Context(), administrator, &id, input.Username, input.Reason, requestID)
 	}
@@ -117,12 +118,61 @@ func (h *Handler) deleteUser(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "username does not match")
 	case errors.Is(err, ErrProtectedUser):
 		writeError(w, http.StatusForbidden, "protected demo accounts cannot be deleted")
+	case errors.Is(err, ErrStatusConflict):
+		writeError(w, http.StatusConflict, "deletion is already pending")
 	case errors.Is(err, ErrForbidden):
 		writeError(w, http.StatusForbidden, "permission denied")
 	case err != nil:
 		slog.Error("admin deletion failed", "request_id", requestID, "error", err)
 		writeError(w, http.StatusInternalServerError, "could not delete user")
 	default:
-		writeJSON(w, http.StatusOK, map[string]any{"status": "completed", "request_id": requestID})
+		writeJSON(w, http.StatusAccepted, map[string]any{"status": "scheduled", "grace_days": 7, "request_id": requestID})
+	}
+}
+
+func (h *Handler) suspendUser(w http.ResponseWriter, r *http.Request) { h.changeUserStatus(w, r, true) }
+func (h *Handler) restoreUser(w http.ResponseWriter, r *http.Request) {
+	h.changeUserStatus(w, r, false)
+}
+
+func (h *Handler) changeUserStatus(w http.ResponseWriter, r *http.Request, suspend bool) {
+	actor := administratorFromContext(r.Context())
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil || id < 1 {
+		writeError(w, http.StatusNotFound, "user not found")
+		return
+	}
+	var input struct {
+		Reason string `json:"reason"`
+	}
+	if err := decodeJSON(w, r, &input); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	input.Reason = strings.TrimSpace(input.Reason)
+	if utf8.RuneCountInString(input.Reason) < 8 || utf8.RuneCountInString(input.Reason) > 500 {
+		writeError(w, http.StatusBadRequest, "reason must be 8 to 500 characters")
+		return
+	}
+	requestID := requestID()
+	if suspend {
+		err = h.userStore.SuspendUser(r.Context(), actor, id, input.Reason, requestID)
+	} else {
+		err = h.userStore.RestoreUser(r.Context(), actor, id, input.Reason, requestID)
+	}
+	switch {
+	case errors.Is(err, ErrNotFound):
+		writeError(w, http.StatusNotFound, "user not found")
+	case errors.Is(err, ErrProtectedUser):
+		writeError(w, http.StatusForbidden, "protected demo accounts cannot be changed")
+	case errors.Is(err, ErrStatusConflict):
+		writeError(w, http.StatusConflict, "account status changed; refresh and retry")
+	case errors.Is(err, ErrForbidden):
+		writeError(w, http.StatusForbidden, "permission denied")
+	case err != nil:
+		slog.Error("admin account status update failed", "request_id", requestID, "error", err)
+		writeError(w, http.StatusInternalServerError, "could not update account status")
+	default:
+		writeJSON(w, http.StatusOK, map[string]any{"status": "updated", "request_id": requestID})
 	}
 }

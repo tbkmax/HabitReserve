@@ -120,7 +120,7 @@ func (s *DatabaseStore) RemoveWhitelist(ctx context.Context, actor Administrator
 
 func (s *DatabaseStore) AccountCleanupPreview(ctx context.Context) (accountcleanup.Report, error) {
 	var value accountcleanup.Report
-	if err := s.pool.QueryRow(ctx, `SELECT p.enabled,p.inactivity_days,COUNT(u.id) FROM account_auto_delete_policy p LEFT JOIN users u ON NOT u.is_demo AND u.last_seen_at < NOW() - make_interval(days => p.inactivity_days) AND NOT EXISTS (SELECT 1 FROM account_auto_delete_whitelist w WHERE w.user_id=u.id) WHERE p.id=1 GROUP BY p.enabled,p.inactivity_days`).Scan(&value.Enabled, &value.InactivityDays, &value.Eligible); err != nil {
+	if err := s.pool.QueryRow(ctx, `SELECT p.enabled,p.inactivity_days,COUNT(u.id) FROM account_auto_delete_policy p LEFT JOIN users u ON NOT u.is_demo AND u.suspended_at IS NULL AND u.deletion_due_at IS NULL AND u.last_seen_at < NOW() - make_interval(days => p.inactivity_days) AND NOT EXISTS (SELECT 1 FROM account_auto_delete_whitelist w WHERE w.user_id=u.id) WHERE p.id=1 GROUP BY p.enabled,p.inactivity_days`).Scan(&value.Enabled, &value.InactivityDays, &value.Eligible); err != nil {
 		return value, err
 	}
 	value.RanAt = time.Now().UTC()

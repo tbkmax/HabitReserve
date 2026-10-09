@@ -48,11 +48,11 @@ func (s *UserStore) RunAccountCleanup(ctx context.Context, now time.Time) (repor
 	if !enabled {
 		return report, nil
 	}
-	if err := tx.QueryRow(ctx, `SELECT COUNT(*) FROM users u WHERE NOT u.is_demo AND u.last_seen_at < $1 - make_interval(days => $2)
+	if err := tx.QueryRow(ctx, `SELECT COUNT(*) FROM users u WHERE NOT u.is_demo AND u.suspended_at IS NULL AND u.deletion_due_at IS NULL AND u.last_seen_at < $1 - make_interval(days => $2)
 		AND NOT EXISTS (SELECT 1 FROM account_auto_delete_whitelist w WHERE w.user_id=u.id)`, now, days).Scan(&report.Eligible); err != nil {
 		return report, fmt.Errorf("count inactive accounts: %w", err)
 	}
-	rows, err := tx.Query(ctx, `DELETE FROM users u WHERE NOT u.is_demo AND u.last_seen_at < $1 - make_interval(days => $2)
+	rows, err := tx.Query(ctx, `DELETE FROM users u WHERE NOT u.is_demo AND u.suspended_at IS NULL AND u.deletion_due_at IS NULL AND u.last_seen_at < $1 - make_interval(days => $2)
 		AND NOT EXISTS (SELECT 1 FROM account_auto_delete_whitelist w WHERE w.user_id=u.id) RETURNING u.id`, now, days)
 	if err != nil {
 		return report, fmt.Errorf("delete inactive accounts: %w", err)

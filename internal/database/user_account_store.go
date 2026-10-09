@@ -12,7 +12,7 @@ import (
 )
 
 func (s *UserStore) ByEmail(ctx context.Context, email string) (user.User, error) {
-	return s.queryOne(ctx, `SELECT id, email, password_hash, created_at FROM users WHERE email = $1`, email)
+	return s.queryOne(ctx, `SELECT id, email, password_hash, created_at, suspended_at IS NOT NULL OR deletion_due_at IS NOT NULL FROM users WHERE email = $1`, email)
 }
 
 func (s *UserStore) ProfileByID(ctx context.Context, id int64) (user.Profile, error) {
@@ -116,19 +116,23 @@ func (s *UserStore) queryProfile(ctx context.Context, query string, arguments ..
 }
 
 func (s *UserStore) ByID(ctx context.Context, id int64) (user.User, error) {
-	return s.queryOne(ctx, `SELECT id, email, password_hash, created_at FROM users WHERE id = $1`, id)
+	return s.queryOne(ctx, `SELECT id, email, password_hash, created_at, suspended_at IS NOT NULL OR deletion_due_at IS NOT NULL FROM users WHERE id = $1`, id)
 }
 
 func (s *UserStore) queryOne(ctx context.Context, query string, argument any) (user.User, error) {
 	var value user.User
+	var suspended bool
 	err := s.pool.QueryRow(ctx, query, argument).Scan(
-		&value.ID, &value.Email, &value.PasswordHash, &value.CreatedAt,
+		&value.ID, &value.Email, &value.PasswordHash, &value.CreatedAt, &suspended,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return user.User{}, user.ErrNotFound
 	}
 	if err != nil {
 		return user.User{}, fmt.Errorf("query user: %w", err)
+	}
+	if suspended {
+		return user.User{}, user.ErrSuspended
 	}
 	return value, nil
 }

@@ -1,10 +1,5 @@
 (go to `doc/Complete_TODO.md` only if the TODO mention about the older completed feature)
 
-### 5. Deployment (when you want to put it online)
-- [x] Create a `Dockerfile`
-- [x] Learn how to run it with Docker
-- [ ] Later: deploy to a free/cheap platform (oracle free tier)
-
 #### 5.1. Production avatar and profile-banner CDN
 - [ ] Create a private object-storage bucket (Amazon S3, Cloudflare R2, or equivalent) and put a CDN in front of its read path
 - [ ] Add authenticated endpoints that issue short-lived presigned uploads; allow only JPEG, PNG, and WebP and enforce separate avatar/banner file-size and dimension limits
@@ -16,12 +11,6 @@
 - [ ] Swap the database key only after processing succeeds, then delete the previous object asynchronously so failed uploads cannot break the active profile image
 - [ ] Add upload rate limits, authorization tests, content validation tests, default-image fallback, and cleanup for abandoned uploads
 
-### 6. More
-
-#### 6.6 change language
-- [ ] add change language in left of top right's user icon, now only English option
-- [ ] write a extremely simple and backend server relate documentation that require to now into doc folder relate to this task
-
 #### 6.15 Forgot password feature
 - [ ] add forgot password page in login
 - [ ] (but we don't have email system....)
@@ -32,39 +21,16 @@
 - [x] CI: GitHub Actions, in PR
 - [ ] CD
 
-#### 8. Admin and operations control plan
-- [x] Use a hybrid administration model: keep product/user operations in a private web dashboard, while infrastructure, secrets, database credentials, TLS, backups, and deployment settings remain outside the application in environment variables and reviewed deployment configuration
-- [x] For the initial Docker deployment, use one host rather than requiring a second server: run the public app, PostgreSQL, and a separate admin service/container on a private Docker network
-- [x] Expose only the public app through the public reverse proxy; bind the admin service to localhost or a private network and use an SSH tunnel for the locally testable/default access path
-- [x] Do not rely on an unlinked or hard-to-guess `/admin` URL for protection, and do not publish the admin port directly to the internet
-- [ ] Reuse the Go domain/store layer where practical, but give the admin service a separate entry point, route table, authentication policy, and narrowly scoped database access so public-route mistakes cannot expose admin handlers
-
-##### 8.1 Admin identity and authorization
-- [x] Create admin identities out of band; never allow public admin registration or promotion from ordinary account settings
-- [x] Keep administrator identities and sessions separate from public users; bootstrap one owner explicitly, provide an out-of-band password-reset command, and revoke that administrator's sessions on reset
-- [x] Use the existing `support`, `moderator`, and `owner` roles for current writes: support is read-only, moderator/owner can manage announcements, and owner can delete users and manage the inactivity policy/whitelist; enforce these checks on the server as well as in the browser
-- [x] Use a separate admin cookie session (default 30 minutes), HTTP-only and SameSite Strict cookies, CSRF checks for state-changing routes, IP login rate limits, and password re-authentication for the current permanent-delete action; keep local sign-in independent of external identity services
-- [x] Store audit events with actor, action, target, result, reason, request ID, and timestamp; audit bootstrap/reset and current successful database mutations in the same transaction, and record login success/failure and failed deletion attempts
-- [x] Define a central capability matrix for every existing admin read and write route and planned suspend, job, and integrity actions; deny unknown roles/capabilities by default, use the same capabilities in `/api/session` and navigation, and test every role/action combination
-- [x] Set safe bounds for `ADMIN_SESSION_TTL` and complete the HTTPS access contract for the SSH-tunnel/browser path: the cookie currently sets `Secure` only on HTTPS requests; require an HTTPS origin and `Secure` cookie for deployed access, with any local HTTP exception explicitly scoped and tested
-- [x] Define which sensitive reads, denied attempts, logout/reauthentication, and mutations require audit records; make successful sign-in fail closed if its audit write fails, keep each successful mutation and its audit write atomic, and never record passwords, tokens, or private-message bodies
-- [x] Extend handler/store tests for unknown roles, permission denials, cookie flags over HTTP/HTTPS, expiry and revocation, CSRF, login limits, re-authentication, audit-write failures, and audit completeness before adding more privileged actions
-
 ##### 8.2 Dashboard scope
-- [ ] Add read-only operational summaries first: user count, active/inactive account count, total completed work/play time, message counts, and recent job failures; use aggregate queries and pagination rather than loading all users
+- [x] Add read-only operational summaries first: user count, active/inactive account count, total completed work/play time, message counts, and recent job failures; use aggregate queries and pagination rather than loading all users
 - [x] Connect Overview to aggregate account, settled work/play, message, announcement, and failed-job counts with a manual refresh timestamp; show recent cleanup failures in the paginated Jobs view
-- [ ] Add user lookup and account status controls; prefer suspend/restore and a deletion grace period over immediate permanent deletion
-- [ ] Make permanent deletion an explicit, re-authenticated action with a typed confirmation, recorded reason, preview of affected data, and asynchronous cleanup that keeps related rows and uploaded objects consistent
+- [x] Add user lookup and account status controls; prefer suspend/restore and a deletion grace period over immediate permanent deletion
+- [x] Queue owner-confirmed admin deletion after a seven-day grace period; restore can cancel it, and the admin job settles PostgreSQL cascades and records failures
 - [x] Add durable system announcements stored in PostgreSQL with draft, scheduled/published, expired, and cancelled states; the public Updates feed periodically reloads authoritative data and any future SSE event must only invalidate that data
 - [x] For the initial all-users audience, enforce the 2,000-character content limit, render text without HTML insertion, show an escaped preview, and require typed confirmation before immediate publication
-- [ ] Add scoped announcement audiences only with an explicit authorization and targeting design; keep `all` as the only supported audience until then
-
+  
 ##### 8.3 Runtime policy versus deployment configuration
-- [ ] Treat account inactivity/auto-delete as a product policy that may be managed in the dashboard, but validate safe bounds, audit every change, and show the number of accounts currently affected before activation
-- [ ] Implement inactivity cleanup as a scheduled, idempotent background job with warning and grace periods, dry-run/report mode, retry tracking, and protection for admins, legal holds, and recently active sessions
-- [ ] Add separately scoped, safe anti-cheat policy settings for suspicious-duration thresholds, overlap detection, clock-drift tolerance, excessive-activity thresholds, automatic lock behavior, and review expiry; show an impact preview before enabling automatic locks
 - [x] Keep security- and infrastructure-critical settings outside the dashboard, including JWT/session secrets, database URL, admin network exposure, TLS, backup retention, cloud credentials, and Docker resource/network configuration; changing these requires a reviewed deployment
-- [ ] Document which settings are live-reloaded and which require restart; do not store secrets in the general application-settings table
 
 ##### 8.4 Docker and production rollout
 - [ ] Add a production Compose example with no public PostgreSQL port, separate least-privilege database users where practical, internal-only admin networking, health checks, persistent volumes, and a reverse proxy exposing only the public service
@@ -109,9 +75,6 @@
 - [ ] Never remove a user row optimistically after a destructive request; show pending, completed, cancelled, or failed status returned by the server
 
 ###### 8.5.4 Announcements
-- [ ] Add an announcement list with status and audience filters plus clear draft, scheduled, published, expired, and cancelled labels
-- [ ] Add an editor for message content, audience, publish time, and expiry time with validation, character limits, saved-draft state, and an accurate escaped preview matching the user-facing Updates display
-- [ ] Require a final confirmation for publish-to-all, show the affected audience estimate, and prevent editing a published record in ways that would hide its audit history; use a new revision when necessary
 - [x] Show delivery/publish status without claiming every user has read the message unless the backend provides authoritative receipt data
 
 ###### 8.5.5 Policies, whitelist, jobs, and audit log
@@ -250,3 +213,8 @@
 - [ ] This is in settings page
 - [ ] This is only for export time to local, in case some user want to switch to local or web end of services
 - [ ] 
+
+
+#### 40 change language
+- [ ] add change language in left of top right's user icon, now only English option
+- [ ] write a extremely simple and backend server relate documentation that require to now into doc folder relate to this task

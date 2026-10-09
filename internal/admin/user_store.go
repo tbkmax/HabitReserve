@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -30,7 +31,8 @@ func (s *DatabaseStore) Users(ctx context.Context, search string, page, pageSize
 	query := `SELECT u.id,us.display_name,u.email,u.created_at,
 		GREATEST(u.created_at,u.last_seen_at,us.updated_at,COALESCE(activity.last_session,u.created_at),COALESCE(messages.last_message,u.created_at)),
 		CASE WHEN u.is_demo OR w.user_id IS NOT NULL THEN 'protected' WHEN NOT p.enabled THEN 'auto_delete_off' ELSE 'active' END,
-		(u.is_demo OR w.user_id IS NOT NULL),COALESCE(ls.work_seconds,0),COALESCE(ls.play_seconds,0),COALESCE(ls.work_seconds-ls.play_seconds,0)
+		CASE WHEN u.deletion_due_at IS NOT NULL THEN 'deletion_pending' WHEN u.suspended_at IS NOT NULL THEN 'suspended' ELSE 'active' END,u.deletion_due_at,
+		u.is_demo,COALESCE(ls.work_seconds,0),COALESCE(ls.play_seconds,0),COALESCE(ls.work_seconds-ls.play_seconds,0)
 		FROM users u JOIN user_settings us ON us.user_id=u.id
 		LEFT JOIN leaderboard_stats ls ON ls.user_id=u.id
 		CROSS JOIN account_auto_delete_policy p
@@ -46,7 +48,7 @@ func (s *DatabaseStore) Users(ctx context.Context, search string, page, pageSize
 	defer rows.Close()
 	for rows.Next() {
 		var value UserSummary
-		if err := rows.Scan(&value.ID, &value.Username, &value.Email, &value.CreatedAt, &value.LastActivity, &value.Status, &value.IsDemo, &value.WorkSeconds, &value.PlaySeconds, &value.TotalSeconds); err != nil {
+		if err := rows.Scan(&value.ID, &value.Username, &value.Email, &value.CreatedAt, &value.LastActivity, &value.Status, &value.ModerationStatus, &value.DeletionDueAt, &value.IsDemo, &value.WorkSeconds, &value.PlaySeconds, &value.TotalSeconds); err != nil {
 			return UserPage{}, fmt.Errorf("scan admin user: %w", err)
 		}
 		result.Users = append(result.Users, value)
@@ -64,6 +66,7 @@ func (s *DatabaseStore) UserDetail(ctx context.Context, id int64) (UserDetail, e
 		GREATEST(u.created_at,u.last_seen_at,us.updated_at,
 			COALESCE(activity.last_session,u.created_at),COALESCE(messages.last_message,u.created_at)),
 		CASE WHEN u.is_demo OR w.user_id IS NOT NULL THEN 'protected' WHEN NOT p.enabled THEN 'auto_delete_off' ELSE 'active' END,
+		CASE WHEN u.deletion_due_at IS NOT NULL THEN 'deletion_pending' WHEN u.suspended_at IS NOT NULL THEN 'suspended' ELSE 'active' END,u.deletion_due_at,
 		u.is_demo,COALESCE(ls.work_seconds,0),COALESCE(ls.play_seconds,0),
 		COALESCE(ls.work_seconds-ls.play_seconds,0),us.bio,COALESCE(us.country_code,''),
 		us.profile_visibility,COALESCE(t.mode,'idle'),w.user_id IS NOT NULL,COALESCE(w.reason,'')
@@ -75,7 +78,7 @@ func (s *DatabaseStore) UserDetail(ctx context.Context, id int64) (UserDetail, e
 		LEFT JOIN LATERAL (SELECT MAX(created_at) AS last_message FROM direct_messages WHERE sender_id=u.id OR recipient_id=u.id) messages ON TRUE
 		CROSS JOIN account_auto_delete_policy p WHERE u.id=$1`, id).Scan(
 		&value.User.ID, &value.User.Username, &value.User.Email, &value.User.CreatedAt,
-		&value.User.LastActivity, &value.User.Status, &value.User.IsDemo, &value.User.WorkSeconds,
+		&value.User.LastActivity, &value.User.Status, &value.User.ModerationStatus, &value.User.DeletionDueAt, &value.User.IsDemo, &value.User.WorkSeconds,
 		&value.User.PlaySeconds, &value.User.TotalSeconds, &value.Bio, &value.CountryCode,
 		&value.Visibility, &value.TimerMode, &value.Whitelisted, &value.WhitelistReason)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -91,13 +94,15 @@ func (s *DatabaseStore) DeletionPreview(ctx context.Context, id int64) (Deletion
 	var value DeletionPreview
 	err := s.pool.QueryRow(ctx, `SELECT u.id,us.display_name,u.email,u.created_at,
 		GREATEST(u.created_at,us.updated_at,COALESCE((SELECT MAX(ended_at) FROM time_bank_sessions WHERE user_id=u.id),u.created_at),COALESCE((SELECT MAX(created_at) FROM direct_messages WHERE sender_id=u.id OR recipient_id=u.id),u.created_at)),
-		'active',u.is_demo,COALESCE(ls.work_seconds,0),COALESCE(ls.play_seconds,0),COALESCE(ls.work_seconds-ls.play_seconds,0),
+		'active',CASE WHEN u.deletion_due_at IS NOT NULL THEN 'deletion_pending' WHEN u.suspended_at IS NOT NULL THEN 'suspended' ELSE 'active' END,u.deletion_due_at,
+		u.is_demo,COALESCE(ls.work_seconds,0),COALESCE(ls.play_seconds,0),COALESCE(ls.work_seconds-ls.play_seconds,0),
 		(SELECT COUNT(*) FROM time_bank_sessions WHERE user_id=u.id),
 		(SELECT COUNT(*) FROM friendships WHERE user_id=u.id OR friend_id=u.id),
-		(SELECT COUNT(*) FROM direct_messages WHERE sender_id=u.id OR recipient_id=u.id)
+		(SELECT COUNT(*) FROM direct_messages WHERE sender_id=u.id OR recipient_id=u.id),
+		(CASE WHEN NULLIF(us.avatar_object_key,'') IS NOT NULL THEN 1 ELSE 0 END + CASE WHEN NULLIF(us.banner_object_key,'') IS NOT NULL THEN 1 ELSE 0 END)
 		FROM users u JOIN user_settings us ON us.user_id=u.id LEFT JOIN leaderboard_stats ls ON ls.user_id=u.id WHERE u.id=$1`, id).Scan(
-		&value.User.ID, &value.User.Username, &value.User.Email, &value.User.CreatedAt, &value.User.LastActivity, &value.User.Status, &value.User.IsDemo,
-		&value.User.WorkSeconds, &value.User.PlaySeconds, &value.User.TotalSeconds, &value.SessionCount, &value.FriendshipCount, &value.MessageCount)
+		&value.User.ID, &value.User.Username, &value.User.Email, &value.User.CreatedAt, &value.User.LastActivity, &value.User.Status, &value.User.ModerationStatus, &value.User.DeletionDueAt, &value.User.IsDemo,
+		&value.User.WorkSeconds, &value.User.PlaySeconds, &value.User.TotalSeconds, &value.SessionCount, &value.FriendshipCount, &value.MessageCount, &value.StoredObjectCount)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return DeletionPreview{}, ErrNotFound
 	}
@@ -105,10 +110,11 @@ func (s *DatabaseStore) DeletionPreview(ctx context.Context, id int64) (Deletion
 		return DeletionPreview{}, fmt.Errorf("preview user deletion: %w", err)
 	}
 	value.Permanent = true
+	value.GraceDays = 7
 	return value, nil
 }
 
-func (s *DatabaseStore) DeleteUser(ctx context.Context, actor Administrator, targetID int64, confirmedUsername, reason, requestID string) error {
+func (s *DatabaseStore) ScheduleUserDeletion(ctx context.Context, actor Administrator, targetID int64, confirmedUsername, reason, requestID string) error {
 	if !actor.CanDeleteUsers() {
 		return ErrForbidden
 	}
@@ -119,7 +125,8 @@ func (s *DatabaseStore) DeleteUser(ctx context.Context, actor Administrator, tar
 	defer tx.Rollback(ctx)
 	var username string
 	var demo bool
-	err = tx.QueryRow(ctx, `SELECT us.display_name,u.is_demo FROM users u JOIN user_settings us ON us.user_id=u.id WHERE u.id=$1 FOR UPDATE`, targetID).Scan(&username, &demo)
+	var dueAt *time.Time
+	err = tx.QueryRow(ctx, `SELECT us.display_name,u.is_demo,u.deletion_due_at FROM users u JOIN user_settings us ON us.user_id=u.id WHERE u.id=$1 FOR UPDATE OF u`, targetID).Scan(&username, &demo, &dueAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ErrNotFound
 	}
@@ -132,15 +139,21 @@ func (s *DatabaseStore) DeleteUser(ctx context.Context, actor Administrator, tar
 	if username != confirmedUsername {
 		return ErrConfirmation
 	}
+	if dueAt != nil {
+		return ErrStatusConflict
+	}
+	if err := settleUserTimer(ctx, tx, targetID); err != nil {
+		return err
+	}
 	_, err = tx.Exec(ctx, `INSERT INTO admin_audit_events
 		(actor_admin_id,actor_label,action,target_type,target_id,target_label,result,reason,request_id)
-		VALUES ($1,$2,'user.delete','user',$3,$4,'success',$5,$6)`, actor.ID, actor.Email, targetID, username, reason, requestID)
+		VALUES ($1,$2,'user.deletion_requested','user',$3,$4,'success',$5,$6)`, actor.ID, actor.Email, targetID, username, reason, requestID)
 	if err != nil {
 		return fmt.Errorf("audit admin deletion: %w", err)
 	}
-	command, err := tx.Exec(ctx, `DELETE FROM users WHERE id=$1`, targetID)
+	command, err := tx.Exec(ctx, `UPDATE users SET suspended_at=COALESCE(suspended_at,NOW()),deletion_due_at=NOW() + INTERVAL '7 days' WHERE id=$1`, targetID)
 	if err != nil {
-		return fmt.Errorf("delete user as admin: %w", err)
+		return fmt.Errorf("schedule user deletion: %w", err)
 	}
 	if command.RowsAffected() != 1 {
 		return ErrNotFound

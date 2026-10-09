@@ -73,6 +73,23 @@
 - [x] the color choice and design should be follow what in DESIGN.txt
 
 
+#### 8. Admin and operations control plan
+- [x] Use a hybrid administration model: keep product/user operations in a private web dashboard, while infrastructure, secrets, database credentials, TLS, backups, and deployment settings remain outside the application in environment variables and reviewed deployment configuration
+- [x] For the initial Docker deployment, use one host rather than requiring a second server: run the public app, PostgreSQL, and a separate admin service/container on a private Docker network
+- [x] Expose only the public app through the public reverse proxy; bind the admin service to localhost or a private network and use an SSH tunnel for the locally testable/default access path
+- [x] Do not rely on an unlinked or hard-to-guess `/admin` URL for protection, and do not publish the admin port directly to the internet
+
+##### 8.1 Admin identity and authorization
+- [x] Create admin identities out of band; never allow public admin registration or promotion from ordinary account settings
+- [x] Keep administrator identities and sessions separate from public users; bootstrap one owner explicitly, provide an out-of-band password-reset command, and revoke that administrator's sessions on reset
+- [x] Use the existing `support`, `moderator`, and `owner` roles for current writes: support is read-only, moderator/owner can manage announcements, and owner can delete users and manage the inactivity policy/whitelist; enforce these checks on the server as well as in the browser
+- [x] Use a separate admin cookie session (default 30 minutes), HTTP-only and SameSite Strict cookies, CSRF checks for state-changing routes, IP login rate limits, and password re-authentication for the current permanent-delete action; keep local sign-in independent of external identity services
+- [x] Store audit events with actor, action, target, result, reason, request ID, and timestamp; audit bootstrap/reset and current successful database mutations in the same transaction, and record login success/failure and failed deletion attempts
+- [x] Define a central capability matrix for every existing admin read and write route and planned suspend, job, and integrity actions; deny unknown roles/capabilities by default, use the same capabilities in `/api/session` and navigation, and test every role/action combination
+- [x] Set safe bounds for `ADMIN_SESSION_TTL` and complete the HTTPS access contract for the SSH-tunnel/browser path: the cookie currently sets `Secure` only on HTTPS requests; require an HTTPS origin and `Secure` cookie for deployed access, with any local HTTP exception explicitly scoped and tested
+- [x] Define which sensitive reads, denied attempts, logout/reauthentication, and mutations require audit records; make successful sign-in fail closed if its audit write fails, keep each successful mutation and its audit write atomic, and never record passwords, tokens, or private-message bodies
+- [x] Extend handler/store tests for unknown roles, permission denials, cookie flags over HTTP/HTTPS, expiry and revocation, CSRF, login limits, re-authentication, audit-write failures, and audit completeness before adding more privileged actions
+
 #### 9.2 On top Timer
 - [x] for the HabitReserve program, it will contains a feature that can turn on or off, default will turn on
 - [x] that this will create a always on top timer that shows activity time, and has 3 button under that timer

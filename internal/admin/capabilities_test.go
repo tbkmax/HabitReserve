@@ -31,6 +31,8 @@ func TestCapabilityMatrixAndRoutes(t *testing.T) {
 		{"GET", "/api/users/2", "", CapUserDetailRead},
 		{"GET", "/api/users/2/deletion-preview", "", CapDeletionPreview},
 		{"DELETE", "/api/users/2", `{"username":"Person","reason":"Valid reason","password":"administrator-password"}`, CapUsersDelete},
+		{"POST", "/api/users/2/suspend", `{"reason":"Valid reason"}`, CapUsersSuspend},
+		{"POST", "/api/users/2/restore", `{"reason":"Valid reason"}`, CapUsersRestore},
 		{"GET", "/api/announcements", "", CapAnnouncementsRead},
 		{"POST", "/api/announcements", `{"body":"An update","status":"draft"}`, CapAnnouncementsManage},
 		{"POST", "/api/announcements/2/publish", `{"confirmation":"PUBLISH TO ALL"}`, CapAnnouncementsManage},
@@ -64,7 +66,7 @@ func TestCapabilityMatrixAndRoutes(t *testing.T) {
 		}
 	}
 	for _, role := range []string{"support", "moderator", "owner", "unknown"} {
-		for _, planned := range []Capability{CapUsersSuspend, CapUsersRestore, CapJobsRetry, CapJobsCancel, CapIntegrityRead, CapIntegrityRun} {
+		for _, planned := range []Capability{CapJobsRetry, CapJobsCancel, CapIntegrityRead, CapIntegrityRun} {
 			if Can(role, planned) {
 				t.Fatalf("%s unexpectedly has planned capability %s", role, planned)
 			}

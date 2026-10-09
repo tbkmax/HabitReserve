@@ -25,6 +25,7 @@ import (
 type memoryUsers struct {
 	nextID                 int64
 	byID                   map[int64]user.User
+	suspended              map[int64]bool
 	profiles               map[int64]user.Profile
 	timeBanks              map[int64]user.TimeBankState
 	timeBankReceipts       map[string]user.TimeBankV2Result
@@ -43,7 +44,7 @@ type memoryFriendship struct {
 }
 
 func newMemoryUsers() *memoryUsers {
-	return &memoryUsers{nextID: 1, byID: make(map[int64]user.User), profiles: make(map[int64]user.Profile), timeBanks: make(map[int64]user.TimeBankState), timeBankReceipts: make(map[string]user.TimeBankV2Result), timeBankReceiptActions: make(map[string]user.TimeBankV2Action), lastSeen: make(map[int64]time.Time), presences: make(map[int64]map[string]time.Time), friendships: make(map[[2]int64]memoryFriendship), desktopSessions: make(map[string]user.DesktopSession)}
+	return &memoryUsers{nextID: 1, byID: make(map[int64]user.User), suspended: make(map[int64]bool), profiles: make(map[int64]user.Profile), timeBanks: make(map[int64]user.TimeBankState), timeBankReceipts: make(map[string]user.TimeBankV2Result), timeBankReceiptActions: make(map[string]user.TimeBankV2Action), lastSeen: make(map[int64]time.Time), presences: make(map[int64]map[string]time.Time), friendships: make(map[[2]int64]memoryFriendship), desktopSessions: make(map[string]user.DesktopSession)}
 }
 
 func (m *memoryUsers) Create(_ context.Context, email, username, passwordHash string, initial user.TimeBankInitial) (user.User, error) {
@@ -449,7 +450,7 @@ func (m *memoryUsers) CreateDesktopSession(_ context.Context, userID int64, toke
 
 func (m *memoryUsers) RotateDesktopSession(_ context.Context, oldTokenHash, newTokenHash []byte, expiresAt time.Time) (user.DesktopSession, error) {
 	session, ok := m.desktopSessions[string(oldTokenHash)]
-	if !ok || !session.ExpiresAt.After(time.Now()) {
+	if !ok || !session.ExpiresAt.After(time.Now()) || m.suspended[session.UserID] {
 		return user.DesktopSession{}, user.ErrNotFound
 	}
 	delete(m.desktopSessions, string(oldTokenHash))
@@ -569,6 +570,9 @@ func (m *memoryUsers) Leaderboard(_ context.Context, _, _ string, page, pageSize
 func (m *memoryUsers) ByEmail(_ context.Context, email string) (user.User, error) {
 	for _, existing := range m.byID {
 		if existing.Email == email {
+			if m.suspended[existing.ID] {
+				return user.User{}, user.ErrSuspended
+			}
 			return existing, nil
 		}
 	}
@@ -579,6 +583,9 @@ func (m *memoryUsers) ByID(_ context.Context, id int64) (user.User, error) {
 	found, ok := m.byID[id]
 	if !ok {
 		return user.User{}, user.ErrNotFound
+	}
+	if m.suspended[id] {
+		return user.User{}, user.ErrSuspended
 	}
 	return found, nil
 }
@@ -891,6 +898,41 @@ func TestRegisterLoginAndMe(t *testing.T) {
 	mux.ServeHTTP(cookieResponse, cookieRequest)
 	if cookieResponse.Code != http.StatusOK {
 		t.Fatalf("cookie-authenticated me status = %d, want 200", cookieResponse.Code)
+	}
+}
+
+func TestSuspensionRevokesPublicAndDesktopAccess(t *testing.T) {
+	users := newMemoryUsers()
+	tokens := auth.NewTokenManager("unit-test-secret", time.Hour)
+	mux := handler.NewMux(handler.NewAuthHandler(users, tokens, handler.NewAbuseProtection(relaxedAbuseConfig())))
+	registration := map[string]string{"username": "Person", "email": "person@example.test", "password": "correct horse", "password_confirmation": "correct horse"}
+	response := requestJSON(t, mux, http.MethodPost, "/api/register", registration, "")
+	if response.Code != http.StatusCreated {
+		t.Fatalf("register: %d %s", response.Code, response.Body.String())
+	}
+	response = requestJSON(t, mux, http.MethodPost, "/api/login", map[string]string{"email": "person@example.test", "password": "correct horse"}, "")
+	if response.Code != http.StatusOK {
+		t.Fatalf("login: %d %s", response.Code, response.Body.String())
+	}
+	var login struct {
+		Token string `json:"token"`
+	}
+	if err := json.Unmarshal(response.Body.Bytes(), &login); err != nil {
+		t.Fatal(err)
+	}
+	users.suspended[1] = true
+	response = requestJSON(t, mux, http.MethodGet, "/api/me", nil, login.Token)
+	if response.Code != http.StatusUnauthorized {
+		t.Fatalf("existing token after suspension: %d", response.Code)
+	}
+	response = requestJSON(t, mux, http.MethodPost, "/api/login", map[string]string{"email": "person@example.test", "password": "correct horse"}, "")
+	if response.Code != http.StatusUnauthorized {
+		t.Fatalf("login after suspension: %d", response.Code)
+	}
+	users.suspended[1] = false
+	response = requestJSON(t, mux, http.MethodGet, "/api/me", nil, login.Token)
+	if response.Code != http.StatusOK {
+		t.Fatalf("token after restore: %d", response.Code)
 	}
 }
 

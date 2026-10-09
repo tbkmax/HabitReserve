@@ -4,9 +4,9 @@ This document describes the production structure for admin controls. The first
 dashboard slice is implemented: a separate service, administrator sessions,
 role-aware navigation, user lookup and details, deletion impact preview, and
 guarded permanent account deletion. Overview, announcements, policies, a
-read-only jobs view, and the audit-log viewer are connected. Suspension,
-deletion grace periods, job retry controls, and integrity reports remain
-planned. See [`admin_dashboard_read_only.md`](admin_dashboard_read_only.md)
+read-only jobs view, and the audit-log viewer are connected. Suspension and a
+seven-day admin deletion grace period are implemented. Job retry controls and
+integrity reports remain planned. See [`admin_dashboard_read_only.md`](admin_dashboard_read_only.md)
 for the current read-only API and metric definitions.
 
 ## For Testing
@@ -81,6 +81,7 @@ and capabilities are denied.
 | `overview.read` | `/overview`, GET `/api/overview` | ✓ | ✓ | ✓ |
 | `users.read`, `users.detail.read` | `/users`, GET `/api/users`, GET `/api/users/{id}` | ✓ | ✓ | ✓ |
 | `users.deletion_preview.read`, `users.delete` | GET `/api/users/{id}/deletion-preview`, DELETE `/api/users/{id}` |  |  | ✓ |
+| `users.suspend`, `users.restore` | POST `/api/users/{id}/suspend`, POST `/api/users/{id}/restore` |  | ✓ | ✓ |
 | `announcements.read` | `/announcements`, GET `/api/announcements` | ✓ | ✓ | ✓ |
 | `announcements.manage` | POST `/api/announcements`, POST `/api/announcements/{id}/publish`, DELETE `/api/announcements/{id}` |  | ✓ | ✓ |
 | `policy.read`, `cleanup.preview.read` | `/policies`, GET `/api/account-cleanup/policy`, GET `/api/account-cleanup/preview` | ✓ | ✓ | ✓ |
@@ -89,8 +90,7 @@ and capabilities are denied.
 | `whitelist.manage` | POST `/api/account-cleanup/whitelist`, DELETE `/api/account-cleanup/whitelist/{id}` |  |  | ✓ |
 | `jobs.read`, `audit.read` | `/jobs`, `/audit`, GET `/api/jobs`, GET `/api/audit` | ✓ | ✓ | ✓ |
 
-Future `users.suspend`, `users.restore`, `jobs.retry`, `jobs.cancel`,
-`integrity.read`, and `integrity.run` are named but grant no access until their
+Future `jobs.retry`, `jobs.cancel`, `integrity.read`, and `integrity.run` are named but grant no access until their
 feature contracts and routes are implemented.
 
 ## Audit policy
@@ -182,12 +182,16 @@ and production incident checklist are in
 [`database_backup_and_recovery.md`](database_backup_and_recovery.md). A whole
 database restore is disaster recovery, not a safe per-user undelete.
 
-The current first slice performs immediate permanent deletion because no job
-or grace-period system exists yet. It is therefore disabled unless
-`ADMIN_ENABLE_PERMANENT_DELETE=true`. An owner must load the current impact
-preview, supply a reason, type the exact username, re-enter the administrator
-password, and submit a valid CSRF token. Demo accounts are protected. The audit
-record and user deletion commit in the same database transaction.
+Admin deletion is disabled unless `ADMIN_ENABLE_PERMANENT_DELETE=true`. An
+owner must load the current impact preview, supply a reason, type the exact
+username, re-enter the administrator password, and submit a valid CSRF token.
+The request immediately suspends access and sets a seven-day due date in the
+same transaction as its audit event. The private admin service runs the due
+deletion job at startup and hourly while the deployment flag is on. Restore
+cancels a pending request. Due database deletion and its audit event are
+atomic. Accounts with avatar or banner object keys remain queued and create a
+failed job until object-storage cleanup is implemented; the worker does not
+orphan external objects. Demo accounts are protected.
 
 ## Local access
 

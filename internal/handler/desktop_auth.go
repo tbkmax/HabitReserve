@@ -109,6 +109,10 @@ func (h *AuthHandler) DesktopAuthorize(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/login?next="+url.QueryEscape(next), http.StatusSeeOther)
 		return
 	}
+	if _, err := h.accounts.ByID(r.Context(), claims.UserID); err != nil {
+		http.Redirect(w, r, "/login", http.StatusSeeOther)
+		return
+	}
 	code, err := h.desktopAuth.create(desktopAuthorizationCode{
 		userID: claims.UserID, redirectURI: redirectURI, codeChallenge: challenge, expiresAt: time.Now().Add(2 * time.Minute),
 	})
@@ -198,6 +202,10 @@ func (h *AuthHandler) DesktopToken(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *AuthHandler) writeDesktopTokens(w http.ResponseWriter, r *http.Request, userID int64, refreshToken string, recordActivity bool) {
+	if _, err := h.accounts.ByID(r.Context(), userID); err != nil {
+		writeError(w, http.StatusUnauthorized, "account unavailable")
+		return
+	}
 	accessToken, err := h.tokens.Create(userID)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "could not create desktop session")

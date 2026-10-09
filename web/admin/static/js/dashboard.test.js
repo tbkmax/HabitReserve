@@ -106,9 +106,33 @@ test('user details render untrusted fields as text and keep deletion unavailable
   await settle();
   const row = app.get('userRows').children[0];
   assert.match(row.textContent, /<img src=x onerror=alert\(1\)>/);
-  await row.children[7].children[0].dispatch('click');
+  await row.children[8].children[0].dispatch('click');
   assert.match(app.get('detailGrid').textContent, /<script>alert\(1\)<\/script>/);
   assert.equal(app.get('detailDelete').hidden, true);
+});
+
+test('pending deletion is shown and only an owner can cancel it', async () => {
+  const user = {id: 2, username: 'Person', email: 'person@example.test', created_at: '2026-10-01T12:00:00Z',
+    last_activity: '2026-10-07T12:00:00Z', status: 'active', moderation_status: 'deletion_pending',
+    deletion_due_at: '2026-10-15T12:00:00Z', work_seconds: 0, play_seconds: 0, is_demo: false};
+  const responses = {
+    '/api/users': {users: [user], page: 1, total_pages: 1, total_users: 1},
+    '/api/users/2': {user, bio: '', country_code: '', visibility: 'public', timer_mode: 'idle', whitelisted: false, whitelist_reason: ''},
+  };
+  const moderator = boot('users', {...responses, '/api/session': {...session,
+    permissions: {...session.permissions, 'users.restore': true}}});
+  await settle();
+  assert.match(moderator.get('userRows').textContent, /Deletion pending/);
+  await moderator.get('userRows').children[0].children[8].children[0].dispatch('click');
+  assert.equal(moderator.get('detailRestore').hidden, true);
+
+  const owner = boot('users', {...responses, '/api/session': {...session,
+    permissions: {...session.permissions, 'users.restore': true, 'users.delete': true}}});
+  await settle();
+  await owner.get('userRows').children[0].children[8].children[0].dispatch('click');
+  assert.equal(owner.get('detailRestore').hidden, false);
+  assert.equal(owner.get('detailDelete').hidden, true);
+  assert.match(owner.get('detailGrid').textContent, /Deletion due/);
 });
 
 test('jobs and audit display backend records', async () => {

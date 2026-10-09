@@ -31,8 +31,8 @@ const (
 
 var roleCapabilities = map[string][]Capability{
 	"support":   {CapSessionRead, CapSessionLogout, CapOverviewRead, CapUsersRead, CapUserDetailRead, CapAnnouncementsRead, CapPolicyRead, CapWhitelistRead, CapCleanupPreview, CapJobsRead, CapAuditRead},
-	"moderator": {CapSessionRead, CapSessionLogout, CapOverviewRead, CapUsersRead, CapUserDetailRead, CapAnnouncementsRead, CapAnnouncementsManage, CapPolicyRead, CapWhitelistRead, CapCleanupPreview, CapJobsRead, CapAuditRead},
-	"owner":     {CapSessionRead, CapSessionLogout, CapOverviewRead, CapUsersRead, CapUserDetailRead, CapDeletionPreview, CapUsersDelete, CapAnnouncementsRead, CapAnnouncementsManage, CapPolicyRead, CapPolicyManage, CapWhitelistRead, CapWhitelistManage, CapCleanupPreview, CapJobsRead, CapAuditRead},
+	"moderator": {CapSessionRead, CapSessionLogout, CapOverviewRead, CapUsersRead, CapUserDetailRead, CapUsersSuspend, CapUsersRestore, CapAnnouncementsRead, CapAnnouncementsManage, CapPolicyRead, CapWhitelistRead, CapCleanupPreview, CapJobsRead, CapAuditRead},
+	"owner":     {CapSessionRead, CapSessionLogout, CapOverviewRead, CapUsersRead, CapUserDetailRead, CapUsersSuspend, CapUsersRestore, CapDeletionPreview, CapUsersDelete, CapAnnouncementsRead, CapAnnouncementsManage, CapPolicyRead, CapPolicyManage, CapWhitelistRead, CapWhitelistManage, CapCleanupPreview, CapJobsRead, CapAuditRead},
 }
 
 func Can(role string, capability Capability) bool {

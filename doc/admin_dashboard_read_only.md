@@ -29,9 +29,12 @@ administrator; the owner-only permanent-deletion review remains a separate
 action inside that dialog. Its existing deployment interlock and confirmation
 rules still apply.
 
-The current `active`, `protected`, and `auto_delete_off` badges describe the
-inactivity-cleanup policy. They are labeled **Cleanup status**. The moderation
-states proposed in TODO 8.5.7 require a separate schema and workflow.
+The `active`, `protected`, and `auto_delete_off` badges describe the
+inactivity-cleanup policy. They are labeled **Cleanup status**. A separate
+**Account status** column shows active, suspended, or deletion pending. A
+moderator or owner can suspend and restore with a reason; only an owner can
+cancel a pending deletion or request one after reviewing its impact. The broader integrity states proposed in
+TODO 8.5.7 still require a separate workflow.
 
 ## Jobs and audit
 
@@ -51,14 +54,18 @@ delete controls.
 
 ## Verification and limits
 
-The admin handler tests cover authentication, validation, read-only responses,
-and serving boundaries. `web/admin/static/js/dashboard.test.js` exercises the
-new views and text-only rendering of user-controlled content. The full Go suite,
-Go vet, and browser-JavaScript regression tests passed on October 7, 2026.
+The admin handler tests cover authentication, validation, account-status
+permissions, read-only responses, and serving boundaries.
+`web/admin/static/js/dashboard.test.js` exercises the views, pending-deletion
+permissions, and text-only rendering of user-controlled content. The full Go
+suite, Go vet, and browser-JavaScript regression tests passed on October 8,
+2026.
 
-This workspace did not have Docker or `psql`, so the new migration and SQL
-aggregate/list queries have not had a live PostgreSQL integration run here.
-Before deployment, apply the forward-only migration to a disposable restored
-database and check empty and populated Overview, Jobs, Audit, and User detail
-responses. Keep both destructive deployment interlocks off until the backup
-and restore procedure in `database_backup_and_recovery.md` has been completed.
+This workspace did not have Docker or `psql`, so migration `000019` and the
+new status, settlement, and due-deletion SQL have not had a live PostgreSQL
+integration run here. Before deployment, apply the forward-only migration to a
+disposable restored database and check suspension, timer settlement, restore,
+delayed deletion, and failure handling alongside empty and populated Overview,
+Jobs, Audit, and User detail responses. Keep both destructive deployment
+interlocks off until the backup and restore procedure in
+`database_backup_and_recovery.md` has been completed.

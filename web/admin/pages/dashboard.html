@@ -53,7 +53,7 @@
       </section>
 
       <section class="view" data-page="users">
-        <div class="page-heading"><div><p class="eyebrow">Account operations</p><h1>Users</h1><p>Search accounts, review completed HabitReserve totals, and open a controlled deletion review.</p></div></div>
+        <div class="page-heading"><div><p class="eyebrow">Account operations</p><h1>Users</h1><p>Search accounts, suspend or restore access, and review deletion requests.</p></div></div>
         <div class="toolbar">
           <form class="search-form" id="userSearchForm" role="search"><label class="sr-only" for="userSearch">Search users</label><input id="userSearch" name="search" type="search" placeholder="Search username or email"><button class="button" type="submit">Search</button></form>
           <span class="result-count" id="userCount">Loading users…</span>
@@ -62,7 +62,7 @@
           <div class="table-status" id="userStatus" role="status" aria-live="polite">Loading account records…</div>
           <div class="table-scroll">
             <table>
-              <thead><tr><th><button class="table-sort" type="button" data-sort="id">ID <span aria-hidden="true">↕</span></button></th><th>User</th><th><button class="table-sort" type="button" data-sort="created">Created <span aria-hidden="true">↕</span></button></th><th>Last activity</th><th><button class="table-sort" type="button" data-sort="status">Cleanup status <span aria-hidden="true">↕</span></button></th><th>Completed work</th><th>Completed play</th><th><span class="sr-only">Actions</span></th></tr></thead>
+              <thead><tr><th><button class="table-sort" type="button" data-sort="id">ID <span aria-hidden="true">↕</span></button></th><th>User</th><th><button class="table-sort" type="button" data-sort="created">Created <span aria-hidden="true">↕</span></button></th><th>Last activity</th><th><button class="table-sort" type="button" data-sort="status">Cleanup status <span aria-hidden="true">↕</span></button></th><th>Account status</th><th>Completed work</th><th>Completed play</th><th><span class="sr-only">Actions</span></th></tr></thead>
               <tbody id="userRows"></tbody>
             </table>
           </div>
@@ -99,7 +99,7 @@
         <label for="deletePassword">Re-enter your administrator password</label>
         <input id="deletePassword" name="password" type="password" autocomplete="current-password" required>
         <p class="form-status" id="deleteStatus" role="alert" aria-live="polite"></p>
-        <div class="dialog-actions"><button class="button" id="deleteCancel" type="button">Cancel</button><button class="button button-danger" id="confirmDelete" type="submit">Delete account permanently</button></div>
+        <div class="dialog-actions"><button class="button" id="deleteCancel" type="button">Cancel</button><button class="button button-danger" id="confirmDelete" type="submit">Schedule deletion</button></div>
       </form>
     </section>
   </div>
@@ -109,7 +109,8 @@
       <p class="eyebrow">Account details</p><h2 id="detailTitle">User</h2>
       <p id="detailDescription" role="status">Loading account…</p>
       <dl class="detail-grid" id="detailGrid" hidden></dl>
-      <div class="dialog-actions"><button class="button" id="detailDone" type="button">Done</button><button class="button button-danger" id="detailDelete" type="button" hidden>Review permanent deletion</button></div>
+      <div id="statusControls" hidden><label for="statusReason">Reason for account status change <span>8–500 characters</span></label><textarea id="statusReason" rows="2" minlength="8" maxlength="500"></textarea><p class="form-status" id="statusMessage" role="alert"></p></div>
+      <div class="dialog-actions"><button class="button" id="detailDone" type="button">Done</button><button class="button button-danger" id="detailSuspend" type="button" hidden>Suspend access</button><button class="button" id="detailRestore" type="button" hidden>Restore access</button><button class="button button-danger" id="detailDelete" type="button" hidden>Review deletion</button></div>
     </section>
   </div>
 </body>

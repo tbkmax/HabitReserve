@@ -45,6 +45,8 @@
     document.querySelectorAll('[data-view]').forEach(item => { item.hidden = !data.permissions[viewCapabilities[item.dataset.view]]; });
     if (!data.permissions[viewCapabilities[view]]) { location.assign('/overview'); throw new Error('Permission denied'); }
     document.body.dataset.canDeleteUsers = data.permissions['users.delete'] ? 'true' : 'false';
+    document.body.dataset.canSuspendUsers = data.permissions['users.suspend'] ? 'true' : 'false';
+    document.body.dataset.canRestoreUsers = data.permissions['users.restore'] ? 'true' : 'false';
     document.body.dataset.canManageAnnouncements = data.permissions['announcements.manage'] ? 'true' : 'false';
     document.body.dataset.canManagePolicy = data.permissions['policy.manage'] ? 'true' : 'false';
     document.body.dataset.canManageWhitelist = data.permissions['whitelist.manage'] ? 'true' : 'false';
@@ -108,10 +110,11 @@
         const created = document.createElement('td'); created.textContent = formatDate(user.created_at);
         const activity = document.createElement('td'); activity.textContent = formatDate(user.last_activity);
         const state = document.createElement('td'); const badge = document.createElement('span'); const statusLabels = {active: 'Active', protected: 'Protected', auto_delete_off: 'Auto-delete off'}; badge.className = `status-badge status-${user.status}`; badge.textContent = statusLabels[user.status] || user.status; state.append(badge);
+        const moderation = document.createElement('td'); const moderationBadge = document.createElement('span'); const moderationLabels = {active: 'Active', suspended: 'Suspended', deletion_pending: 'Deletion pending'}; moderationBadge.className = `status-badge status-${user.moderation_status || 'active'}`; moderationBadge.textContent = moderationLabels[user.moderation_status] || 'Active'; moderation.append(moderationBadge);
         const work = document.createElement('td'); work.textContent = formatDuration(user.work_seconds);
         const play = document.createElement('td'); play.textContent = formatDuration(user.play_seconds);
         const actions = document.createElement('td'); const button = document.createElement('button'); button.className = 'row-action'; button.type = 'button'; button.textContent = 'Details'; button.addEventListener('click', () => openDetail(user, button)); actions.append(button);
-        row.append(id, identity, created, activity, state, work, play, actions); rows.append(row);
+        row.append(id, identity, created, activity, state, moderation, work, play, actions); rows.append(row);
       }
     } catch (error) { status.hidden = false; status.textContent = `${error.message} Use Search to retry.`; }
   }
@@ -123,10 +126,16 @@
     const description = document.getElementById('detailDescription');
     const grid = document.getElementById('detailGrid');
     const deleteButton = document.getElementById('detailDelete');
+    const suspendButton = document.getElementById('detailSuspend');
+    const restoreButton = document.getElementById('detailRestore');
     document.getElementById('detailTitle').textContent = user.username;
     description.textContent = 'Loading account…';
     grid.hidden = true;
     deleteButton.hidden = true;
+    suspendButton.hidden = true; restoreButton.hidden = true;
+    document.getElementById('statusControls').hidden = true;
+    document.getElementById('statusReason').value = '';
+    document.getElementById('statusMessage').textContent = '';
     backdrop.hidden = false;
     document.body.classList.add('dialog-open');
     document.getElementById('detailClose').focus();
@@ -135,16 +144,22 @@
       if (detailTarget?.id !== user.id || backdrop.hidden) return;
       const fields = [['Email', detail.user.email], ['Account ID', `#${detail.user.id}`],
         ['Created', formatDateTime(detail.user.created_at)], ['Last activity', formatDateTime(detail.user.last_activity)],
-        ['Cleanup status', detail.user.status.replaceAll('_', ' ')], ['Timer', detail.timer_mode],
+        ['Cleanup status', detail.user.status.replaceAll('_', ' ')], ['Account status', (detail.user.moderation_status || 'active').replaceAll('_', ' ')],
+        ['Deletion due', formatDateTime(detail.user.deletion_due_at)], ['Timer', detail.timer_mode],
         ['Completed work', formatDuration(detail.user.work_seconds)], ['Completed play', formatDuration(detail.user.play_seconds)],
         ['Profile visibility', detail.visibility], ['Country', detail.country_code || '—'],
         ['Whitelist', detail.whitelisted ? detail.whitelist_reason : 'No'], ['Bio', detail.bio || '—']];
       grid.replaceChildren();
       fields.forEach(([label, value]) => { const cell = document.createElement('div'); const term = document.createElement('dt'); const result = document.createElement('dd'); term.textContent = label; result.textContent = value; cell.append(term, result); grid.append(cell); });
       grid.hidden = false;
-      description.textContent = 'Account and profile summary. Cleanup status is separate from moderation status.';
-      deleteButton.hidden = detail.user.is_demo || document.body.dataset.canDeleteUsers !== 'true';
-    } catch (error) { description.textContent = `${error.message} Close and reopen this account to retry.`; }
+      description.textContent = 'Account and profile summary. A pending deletion can be cancelled by restoring access before its due date.';
+      const state = detail.user.moderation_status || 'active';
+      suspendButton.hidden = detail.user.is_demo || state !== 'active' || document.body.dataset.canSuspendUsers !== 'true';
+      restoreButton.hidden = detail.user.is_demo || state === 'active' || document.body.dataset.canRestoreUsers !== 'true' || (state === 'deletion_pending' && document.body.dataset.canDeleteUsers !== 'true');
+      document.getElementById('statusControls').hidden = suspendButton.hidden && restoreButton.hidden;
+      deleteButton.hidden = detail.user.is_demo || state === 'deletion_pending' || document.body.dataset.canDeleteUsers !== 'true';
+      return true;
+    } catch (error) { description.textContent = `${error.message} Close and reopen this account to retry.`; return false; }
   }
 
   function closeDetail() {
@@ -210,14 +225,14 @@
     document.getElementById('deleteClose').focus();
     try {
       const preview = await jsonFetch(`/api/users/${user.id}/deletion-preview`);
-      document.getElementById('deleteDescription').textContent = 'This action removes the account and connected product data. It cannot be undone from this dashboard.';
+      document.getElementById('deleteDescription').textContent = `Access stops immediately. Permanent cleanup begins after ${preview.grace_days || 7} days. Restore the account before then to cancel.`;
       grid.replaceChildren();
-      [['HabitReserve sessions', preview.session_count], ['Friendships', preview.friendship_count], ['Direct messages', preview.message_count]].forEach(([label, value]) => { const item = document.createElement('div'); const count = document.createElement('strong'); count.textContent = value; const text = document.createElement('span'); text.textContent = label; item.append(count, text); grid.append(item); });
+      [['HabitReserve sessions', preview.session_count], ['Friendships', preview.friendship_count], ['Direct messages', preview.message_count], ['Stored objects', preview.stored_object_count || 0]].forEach(([label, value]) => { const item = document.createElement('div'); const count = document.createElement('strong'); count.textContent = value; const text = document.createElement('span'); text.textContent = label; item.append(count, text); grid.append(item); });
       grid.hidden = false;
-      policy.textContent = preview.deletion_enabled ? 'Permanent deletion is enabled by deployment policy.' : 'Permanent deletion is locked by deployment policy. Set ADMIN_ENABLE_PERMANENT_DELETE=true only after backup and restore verification.';
+      policy.textContent = preview.deletion_enabled ? 'Delayed deletion is enabled by deployment policy. Accounts with stored objects remain queued until object cleanup is available.' : 'Deletion is locked by deployment policy. Set ADMIN_ENABLE_PERMANENT_DELETE=true only after backup and restore verification.';
       policy.className = `policy-block${preview.deletion_enabled ? ' enabled' : ''}`; policy.hidden = false;
       form.hidden = false;
-      document.getElementById('confirmDelete').disabled = !preview.deletion_enabled;
+      document.getElementById('confirmDelete').disabled = !preview.deletion_enabled || !!preview.deletion_due_at;
     } catch (error) { document.getElementById('deleteDescription').textContent = error.message; }
   }
 
@@ -291,19 +306,38 @@
     closeDetail();
     if (user) openDelete(user, trigger);
   });
+  async function changeStatus(action) {
+    if (!detailTarget) return;
+    const reason = document.getElementById('statusReason').value.trim();
+    const message = document.getElementById('statusMessage');
+    if (reason.length < 8 || reason.length > 500) { message.textContent = 'Enter a reason of 8 to 500 characters.'; return; }
+    const target = detailTarget, trigger = detailTrigger;
+    const effect = action === 'suspend' ? 'Stop the active timer and block account access' : 'Restore account access and cancel any pending deletion';
+    if (!confirm(`${effect} for ${target.username}?`)) return;
+    const button = document.getElementById(action === 'suspend' ? 'detailSuspend' : 'detailRestore');
+    button.disabled = true; message.textContent = '';
+    try {
+      await jsonFetch(`/api/users/${target.id}/${action}`, {method: 'POST', body: JSON.stringify({reason})});
+      closeDetail(); await loadUsers();
+      if (await openDetail(target, trigger)) document.getElementById('detailDescription').textContent = `${action === 'suspend' ? 'Suspension' : 'Restore'} saved. Account details refreshed from the server.`;
+    } catch (error) { message.textContent = error.message; }
+    finally { button.disabled = false; }
+  }
+  document.getElementById('detailSuspend').addEventListener('click', () => changeStatus('suspend'));
+  document.getElementById('detailRestore').addEventListener('click', () => changeStatus('restore'));
   document.getElementById('deleteClose').addEventListener('click', closeDelete);
   document.getElementById('deleteCancel').addEventListener('click', closeDelete);
   document.getElementById('deleteBackdrop').addEventListener('click', event => { if (event.target === event.currentTarget) closeDelete(); });
   document.getElementById('deleteForm').addEventListener('submit', async event => {
     event.preventDefault(); if (!activeTarget) return;
     const button = document.getElementById('confirmDelete'); const status = document.getElementById('deleteStatus');
-    button.disabled = true; button.textContent = 'Deleting…'; status.textContent = '';
+    button.disabled = true; button.textContent = 'Scheduling…'; status.textContent = '';
     try {
       const data = await jsonFetch(`/api/users/${activeTarget.id}`, {method: 'DELETE', body: JSON.stringify({username: event.currentTarget.username.value, reason: event.currentTarget.reason.value, password: event.currentTarget.password.value})});
-      status.className = 'form-status success'; status.textContent = `Deletion ${data.status}. Request ${data.request_id}.`;
+      status.className = 'form-status success'; status.textContent = `Deletion scheduled with a ${data.grace_days}-day grace period. Request ${data.request_id}.`;
       setTimeout(() => { closeDelete(); loadUsers(); }, 900);
     } catch (error) { status.className = 'form-status'; status.textContent = error.message; button.disabled = false; }
-    finally { button.textContent = 'Delete account permanently'; }
+    finally { button.textContent = 'Schedule deletion'; }
   });
   document.addEventListener('keydown', event => {
     const deleting = !document.getElementById('deleteBackdrop').hidden;

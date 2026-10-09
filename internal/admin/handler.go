@@ -68,6 +68,8 @@ func (h *Handler) Mux() http.Handler {
 	api("GET /api/audit", CapAuditRead, false, h.auditEvents)
 	api("GET /api/users/{id}/deletion-preview", CapDeletionPreview, false, h.deletionPreview)
 	api("DELETE /api/users/{id}", CapUsersDelete, true, h.deleteUser)
+	api("POST /api/users/{id}/suspend", CapUsersSuspend, true, h.suspendUser)
+	api("POST /api/users/{id}/restore", CapUsersRestore, true, h.restoreUser)
 	api("GET /api/announcements", CapAnnouncementsRead, false, h.announcements)
 	api("GET /api/account-cleanup/policy", CapPolicyRead, false, h.accountPolicy)
 	api("PUT /api/account-cleanup/policy", CapPolicyManage, true, h.updateAccountPolicy)

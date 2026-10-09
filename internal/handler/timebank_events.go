@@ -117,6 +117,9 @@ func (h *AuthHandler) TimeBankEvents(w http.ResponseWriter, r *http.Request) {
 		case <-r.Context().Done():
 			return
 		case state := <-updates:
+			if _, err := h.accounts.ByID(r.Context(), userID); err != nil {
+				return
+			}
 			if err := writeTimeBankEvent(w, state); err != nil {
 				return
 			}
@@ -124,6 +127,9 @@ func (h *AuthHandler) TimeBankEvents(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		case <-keepAlive.C:
+			if _, err := h.accounts.ByID(r.Context(), userID); err != nil {
+				return
+			}
 			if _, err := fmt.Fprint(w, ": keep-alive\n\n"); err != nil {
 				return
 			}

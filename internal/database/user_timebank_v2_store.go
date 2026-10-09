@@ -37,6 +37,17 @@ func (s *UserStore) ApplyTimeBankActionV2(ctx context.Context, id int64, action 
 		return result, fmt.Errorf("begin HabitReserve v2 action: %w", err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
+	var suspended bool
+	err = tx.QueryRow(ctx, `SELECT suspended_at IS NOT NULL OR deletion_due_at IS NOT NULL FROM users WHERE id=$1 FOR UPDATE`, id).Scan(&suspended)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return result, user.ErrNotFound
+	}
+	if err != nil {
+		return result, fmt.Errorf("lock HabitReserve account: %w", err)
+	}
+	if suspended {
+		return result, user.ErrSuspended
+	}
 
 	var state user.TimeBankV2State
 	err = tx.QueryRow(ctx, `SELECT `+timeBankV2Columns+` FROM time_bank_states WHERE user_id=$1 FOR UPDATE`, id).

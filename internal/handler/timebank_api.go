@@ -54,6 +54,10 @@ func (h *AuthHandler) TimeBank(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusConflict, "HabitReserve changed on another client; reload and try again")
 		return
 	}
+	if errors.Is(err, user.ErrSuspended) {
+		writeError(w, http.StatusUnauthorized, "account unavailable")
+		return
+	}
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "could not update HabitReserve")
 		return

@@ -123,7 +123,7 @@ func (m *memoryStore) UserDetail(_ context.Context, id int64) (UserDetail, error
 func (m *memoryStore) DeletionPreview(context.Context, int64) (DeletionPreview, error) {
 	return m.preview, nil
 }
-func (m *memoryStore) DeleteUser(_ context.Context, actor Administrator, _ int64, username, reason, _ string) error {
+func (m *memoryStore) ScheduleUserDeletion(_ context.Context, actor Administrator, id int64, username, reason, requestID string) error {
 	if !actor.CanDeleteUsers() {
 		return ErrForbidden
 	}
@@ -134,6 +134,29 @@ func (m *memoryStore) DeleteUser(_ context.Context, actor Administrator, _ int64
 		return ErrConfirmation
 	}
 	m.deleted = true
+	m.audits = append(m.audits, AuditEvent{ActorID: &actor.ID, ActorLabel: actor.Email, Action: "user.deletion_requested", TargetType: "user", TargetID: &id, TargetLabel: username, Result: "success", Reason: reason, RequestID: requestID})
+	return nil
+}
+func (m *memoryStore) SuspendUser(_ context.Context, actor Administrator, id int64, reason, requestID string) error {
+	if !Can(actor.Role, CapUsersSuspend) {
+		return ErrForbidden
+	}
+	if reason == "" {
+		return ErrConfirmation
+	}
+	m.preview.User.ModerationStatus = "suspended"
+	m.audits = append(m.audits, AuditEvent{ActorID: &actor.ID, ActorLabel: actor.Email, Action: "user.suspend", TargetType: "user", TargetID: &id, Result: "success", Reason: reason, RequestID: requestID})
+	return nil
+}
+func (m *memoryStore) RestoreUser(_ context.Context, actor Administrator, id int64, reason, requestID string) error {
+	if !Can(actor.Role, CapUsersRestore) {
+		return ErrForbidden
+	}
+	if reason == "" {
+		return ErrConfirmation
+	}
+	m.preview.User.ModerationStatus = "active"
+	m.audits = append(m.audits, AuditEvent{ActorID: &actor.ID, ActorLabel: actor.Email, Action: "user.restore", TargetType: "user", TargetID: &id, Result: "success", Reason: reason, RequestID: requestID})
 	return nil
 }
 func (m *memoryStore) RecordAudit(_ context.Context, event AuditEvent) error {
@@ -265,10 +288,10 @@ func TestAdminLoginAndDeletionRequiresCSRFAndReauthentication(t *testing.T) {
 	request.Header.Set("X-Admin-CSRF", loginData.CSRF)
 	response = httptest.NewRecorder()
 	mux.ServeHTTP(response, request)
-	if response.Code != http.StatusOK || !store.deleted {
+	if response.Code != http.StatusAccepted || !store.deleted {
 		t.Fatalf("delete = %d, deleted=%v: %s", response.Code, store.deleted, response.Body.String())
 	}
-	if store.audits[len(store.audits)-1].Action != "admin.reauthentication" || store.audits[len(store.audits)-1].Result != "success" {
+	if store.audits[len(store.audits)-2].Action != "admin.reauthentication" || store.audits[len(store.audits)-2].Result != "success" || store.audits[len(store.audits)-1].Action != "user.deletion_requested" {
 		t.Fatalf("missing re-authentication audit: %#v", store.audits)
 	}
 }
@@ -308,6 +331,39 @@ func TestDeletionIsPermissionAndDeploymentGated(t *testing.T) {
 		if response.Code != test.want || store.deleted {
 			t.Fatalf("role=%s enabled=%v: status=%d deleted=%v", test.role, test.enabled, response.Code, store.deleted)
 		}
+	}
+}
+
+func TestSuspendAndRestoreRequireRoleCSRFAndReason(t *testing.T) {
+	handler, store := newMemoryHandler(t, "moderator", true)
+	mux := handler.Mux()
+	request := newAdminRequest(http.MethodPost, "/api/users/2/suspend", bytes.NewBufferString(`{"reason":"Account review"}`))
+	request.AddCookie(&http.Cookie{Name: adminCookieName, Value: "session"})
+	response := httptest.NewRecorder()
+	mux.ServeHTTP(response, request)
+	if response.Code != http.StatusForbidden || store.preview.User.ModerationStatus == "suspended" {
+		t.Fatalf("missing CSRF status=%d", response.Code)
+	}
+	request = newAdminRequest(http.MethodPost, "/api/users/2/suspend", bytes.NewBufferString(`{"reason":"short"}`))
+	request.AddCookie(&http.Cookie{Name: adminCookieName, Value: "session"})
+	request.Header.Set("X-Admin-CSRF", "csrf-token")
+	response = httptest.NewRecorder()
+	mux.ServeHTTP(response, request)
+	if response.Code != http.StatusBadRequest {
+		t.Fatalf("short reason status=%d", response.Code)
+	}
+	for _, action := range []string{"suspend", "restore"} {
+		request = newAdminRequest(http.MethodPost, "/api/users/2/"+action, bytes.NewBufferString(`{"reason":"Account review"}`))
+		request.AddCookie(&http.Cookie{Name: adminCookieName, Value: "session"})
+		request.Header.Set("X-Admin-CSRF", "csrf-token")
+		response = httptest.NewRecorder()
+		mux.ServeHTTP(response, request)
+		if response.Code != http.StatusOK || store.audits[len(store.audits)-1].Action != "user."+action {
+			t.Fatalf("%s status=%d audit=%#v", action, response.Code, store.audits)
+		}
+	}
+	if store.preview.User.ModerationStatus != "active" {
+		t.Fatal("account was not restored")
 	}
 }
 

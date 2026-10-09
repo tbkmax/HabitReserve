@@ -13,6 +13,7 @@ var (
 	ErrForbidden           = errors.New("operation forbidden")
 	ErrConfirmation        = errors.New("confirmation does not match")
 	ErrProtectedUser       = errors.New("protected user")
+	ErrStatusConflict      = errors.New("account status conflict")
 	ErrAlreadyBootstrapped = errors.New("administrator bootstrap already completed")
 )
 
@@ -36,16 +37,18 @@ type Session struct {
 }
 
 type UserSummary struct {
-	ID           int64     `json:"id"`
-	Username     string    `json:"username"`
-	Email        string    `json:"email"`
-	CreatedAt    time.Time `json:"created_at"`
-	LastActivity time.Time `json:"last_activity"`
-	Status       string    `json:"status"`
-	IsDemo       bool      `json:"is_demo"`
-	WorkSeconds  int64     `json:"work_seconds"`
-	PlaySeconds  int64     `json:"play_seconds"`
-	TotalSeconds int64     `json:"total_seconds"`
+	ID               int64      `json:"id"`
+	Username         string     `json:"username"`
+	Email            string     `json:"email"`
+	CreatedAt        time.Time  `json:"created_at"`
+	LastActivity     time.Time  `json:"last_activity"`
+	Status           string     `json:"status"`
+	ModerationStatus string     `json:"moderation_status"`
+	DeletionDueAt    *time.Time `json:"deletion_due_at,omitempty"`
+	IsDemo           bool       `json:"is_demo"`
+	WorkSeconds      int64      `json:"work_seconds"`
+	PlaySeconds      int64      `json:"play_seconds"`
+	TotalSeconds     int64      `json:"total_seconds"`
 }
 
 type UserPage struct {
@@ -82,12 +85,15 @@ type UserDetail struct {
 }
 
 type DeletionPreview struct {
-	User            UserSummary `json:"user"`
-	SessionCount    int64       `json:"session_count"`
-	FriendshipCount int64       `json:"friendship_count"`
-	MessageCount    int64       `json:"message_count"`
-	Permanent       bool        `json:"permanent"`
-	DeletionEnabled bool        `json:"deletion_enabled"`
+	User              UserSummary `json:"user"`
+	SessionCount      int64       `json:"session_count"`
+	FriendshipCount   int64       `json:"friendship_count"`
+	MessageCount      int64       `json:"message_count"`
+	Permanent         bool        `json:"permanent"`
+	DeletionEnabled   bool        `json:"deletion_enabled"`
+	DeletionDueAt     *time.Time  `json:"deletion_due_at,omitempty"`
+	GraceDays         int         `json:"grace_days"`
+	StoredObjectCount int         `json:"stored_object_count"`
 }
 
 type AuditEvent struct {
@@ -173,7 +179,9 @@ type UserAdministrationStore interface {
 	Users(context.Context, string, int, int, string, string) (UserPage, error)
 	UserDetail(context.Context, int64) (UserDetail, error)
 	DeletionPreview(context.Context, int64) (DeletionPreview, error)
-	DeleteUser(context.Context, Administrator, int64, string, string, string) error
+	ScheduleUserDeletion(context.Context, Administrator, int64, string, string, string) error
+	SuspendUser(context.Context, Administrator, int64, string, string) error
+	RestoreUser(context.Context, Administrator, int64, string, string) error
 }
 
 type AnnouncementStore interface {

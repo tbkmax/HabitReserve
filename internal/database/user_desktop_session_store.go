@@ -22,7 +22,9 @@ func (s *UserStore) CreateDesktopSession(ctx context.Context, userID int64, toke
 func (s *UserStore) RotateDesktopSession(ctx context.Context, oldTokenHash, newTokenHash []byte, expiresAt time.Time) (user.DesktopSession, error) {
 	var session user.DesktopSession
 	err := s.pool.QueryRow(ctx, `UPDATE desktop_sessions SET token_hash=$2, created_at=CURRENT_TIMESTAMP, expires_at=$3
-		WHERE token_hash=$1 AND expires_at > CURRENT_TIMESTAMP RETURNING user_id, expires_at`, oldTokenHash, newTokenHash, expiresAt).
+		WHERE token_hash=$1 AND expires_at > CURRENT_TIMESTAMP AND EXISTS
+		(SELECT 1 FROM users WHERE id=desktop_sessions.user_id AND suspended_at IS NULL AND deletion_due_at IS NULL)
+		RETURNING user_id, expires_at`, oldTokenHash, newTokenHash, expiresAt).
 		Scan(&session.UserID, &session.ExpiresAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return user.DesktopSession{}, user.ErrNotFound

@@ -217,6 +217,9 @@ func (h *AuthHandler) FriendEvents(w http.ResponseWriter, r *http.Request) {
 		case <-r.Context().Done():
 			return
 		case update := <-updates:
+			if _, err := h.accounts.ByID(r.Context(), id); err != nil {
+				return
+			}
 			data, err := json.Marshal(update)
 			if err != nil {
 				continue
@@ -232,6 +235,9 @@ func (h *AuthHandler) FriendEvents(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		case <-keepAlive.C:
+			if _, err := h.accounts.ByID(r.Context(), id); err != nil {
+				return
+			}
 			if _, err := fmt.Fprint(w, ": keep-alive\n\n"); err != nil {
 				return
 			}

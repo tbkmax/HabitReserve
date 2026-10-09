@@ -80,10 +80,10 @@ Two deployment settings default to `false` and accept only the exact values
 `true` or `false`. A misspelling stops startup instead of changing behavior
 silently.
 
-- `ADMIN_ENABLE_PERMANENT_DELETE` controls immediate permanent deletion from
-  the private dashboard. The existing owner permission, preview, reason,
-  typed username, password re-authentication, CSRF check, and audit write are
-  still required.
+- `ADMIN_ENABLE_PERMANENT_DELETE` controls owner-initiated, seven-day queued
+  deletion and the private admin process's hourly due-deletion worker. The
+  owner permission, preview, reason, typed username, password re-authentication,
+  CSRF check, and audit write are still required.
 - `ACCOUNT_CLEANUP_EXECUTION_ENABLED` controls whether the public process
   starts the hourly deletion runner. The database-managed inactivity policy
   must also be enabled before any account is deleted.

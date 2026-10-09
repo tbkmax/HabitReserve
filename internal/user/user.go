@@ -10,6 +10,7 @@ var (
 	ErrEmailExists          = errors.New("email already exists")
 	ErrDisplayNameExists    = errors.New("display name already exists")
 	ErrNotFound             = errors.New("user not found")
+	ErrSuspended            = errors.New("account suspended")
 	ErrConflict             = errors.New("relationship already exists")
 	ErrTimeBankConflict     = errors.New("HabitReserve state changed")
 	ErrForbidden            = errors.New("operation not allowed")

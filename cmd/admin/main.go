@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
 
 	"app/internal/admin"
 	"app/internal/auth"
@@ -86,6 +87,31 @@ func main() {
 	}
 	srv := server.New(cfg, middleware.Chain(handler.Mux(), requestResolver.Middleware, middleware.Logger, middleware.Recover))
 	srv.Start()
+	workerCtx, stopWorker := context.WithCancel(context.Background())
+	workerDone := make(chan struct{})
+	if cfg.AdminEnablePermanentDelete {
+		go func() {
+			defer close(workerDone)
+			run := func() {
+				if err := store.RunDueDeletions(workerCtx); err != nil && workerCtx.Err() == nil {
+					slog.Error("Admin account deletion job failed", "error", err)
+				}
+			}
+			run()
+			ticker := time.NewTicker(time.Hour)
+			defer ticker.Stop()
+			for {
+				select {
+				case <-workerCtx.Done():
+					return
+				case <-ticker.C:
+					run()
+				}
+			}
+		}()
+	} else {
+		close(workerDone)
+	}
 
 	signals := make(chan os.Signal, 1)
 	signal.Notify(signals, os.Interrupt, syscall.SIGTERM)
@@ -95,6 +121,8 @@ func main() {
 	if err := srv.Stop(shutdownCtx); err != nil {
 		slog.Error("Admin server shutdown incomplete", "error", err)
 	}
+	stopWorker()
+	<-workerDone
 	pool.Close()
 }
 

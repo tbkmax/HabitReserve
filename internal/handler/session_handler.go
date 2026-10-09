@@ -34,7 +34,7 @@ func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	found, err := h.accounts.ByEmail(r.Context(), input.Email)
-	if errors.Is(err, user.ErrNotFound) {
+	if errors.Is(err, user.ErrNotFound) || errors.Is(err, user.ErrSuspended) {
 		checkDummyPassword(input.Password)
 		decision := h.abuse.guard.LoginFailed(identity)
 		if !decision.Allowed {
@@ -120,8 +120,8 @@ func (h *AuthHandler) Authenticate(next http.Handler) http.Handler {
 			return
 		}
 		if _, err := h.accounts.ByID(r.Context(), claims.UserID); err != nil {
-			if errors.Is(err, user.ErrNotFound) {
-				writeError(w, http.StatusUnauthorized, "user no longer exists")
+			if errors.Is(err, user.ErrNotFound) || errors.Is(err, user.ErrSuspended) {
+				writeError(w, http.StatusUnauthorized, "account unavailable")
 				return
 			}
 			writeError(w, http.StatusInternalServerError, "could not authenticate user")
@@ -139,6 +139,9 @@ func (h *AuthHandler) optionalUserID(r *http.Request) (int64, bool) {
 	}
 	claims, err := h.tokens.Parse(token)
 	if err != nil {
+		return 0, false
+	}
+	if _, err := h.accounts.ByID(r.Context(), claims.UserID); err != nil {
 		return 0, false
 	}
 	return claims.UserID, true

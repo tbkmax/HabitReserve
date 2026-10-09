@@ -65,6 +65,10 @@ func (h *AuthHandler) TimeBankV2(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusConflict, "HabitReserve changed on another client; reload and try again")
 		return
 	}
+	if errors.Is(err, user.ErrSuspended) {
+		writeError(w, http.StatusUnauthorized, "account unavailable")
+		return
+	}
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "could not update HabitReserve")
 		return
@@ -129,11 +133,17 @@ func (h *AuthHandler) TimeBankV2Events(w http.ResponseWriter, r *http.Request) {
 		case <-r.Context().Done():
 			return
 		case <-updates:
+			if _, err := h.accounts.ByID(r.Context(), id); err != nil {
+				return
+			}
 			state, err := h.timeBanks.TimeBankV2(r.Context(), id)
 			if err != nil || writeTimeBankV2Event(w, state) != nil || controller.Flush() != nil {
 				return
 			}
 		case <-keepAlive.C:
+			if _, err := h.accounts.ByID(r.Context(), id); err != nil {
+				return
+			}
 			if _, err := fmt.Fprint(w, ": keep-alive\n\n"); err != nil || controller.Flush() != nil {
 				return
 			}
