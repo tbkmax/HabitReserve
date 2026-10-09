@@ -21,17 +21,6 @@
 - [x] CI: GitHub Actions, in PR
 - [ ] CD
 
-##### 8.2 Dashboard scope
-- [x] Add read-only operational summaries first: user count, active/inactive account count, total completed work/play time, message counts, and recent job failures; use aggregate queries and pagination rather than loading all users
-- [x] Connect Overview to aggregate account, settled work/play, message, announcement, and failed-job counts with a manual refresh timestamp; show recent cleanup failures in the paginated Jobs view
-- [x] Add user lookup and account status controls; prefer suspend/restore and a deletion grace period over immediate permanent deletion
-- [x] Queue owner-confirmed admin deletion after a seven-day grace period; restore can cancel it, and the admin job settles PostgreSQL cascades and records failures
-- [x] Add durable system announcements stored in PostgreSQL with draft, scheduled/published, expired, and cancelled states; the public Updates feed periodically reloads authoritative data and any future SSE event must only invalidate that data
-- [x] For the initial all-users audience, enforce the 2,000-character content limit, render text without HTML insertion, show an escaped preview, and require typed confirmation before immediate publication
-  
-##### 8.3 Runtime policy versus deployment configuration
-- [x] Keep security- and infrastructure-critical settings outside the dashboard, including JWT/session secrets, database URL, admin network exposure, TLS, backup retention, cloud credentials, and Docker resource/network configuration; changing these requires a reviewed deployment
-
 ##### 8.4 Docker and production rollout
 - [ ] Add a production Compose example with no public PostgreSQL port, separate least-privilege database users where practical, internal-only admin networking, health checks, persistent volumes, and a reverse proxy exposing only the public service
 - [ ] Keep the admin service deployable on a second host later for stronger isolation, but do not require a second machine for the first small production deployment
@@ -39,20 +28,6 @@
 - [ ] Add handler/store tests for authorization, CSRF, validation, audit creation, aggregate queries, system-message lifecycle, deletion safety, and failure/retry behavior
 - [x] Write a focused document in `doc/` covering the trust boundary, Docker topology, access procedure, role permissions, auditable actions, recovery, and incident response (`doc/admin_operations.md`)
 
-##### 8.5 Admin dashboard frontend
-- [x] Add the initial admin frontend, navigation, authentication screen, and narrowly scoped API only after establishing the separate service, role checks, sessions, CSRF protection, and audit records
-- [x] Keep the dashboard frontend with the private admin service and out of the public HabitReserve route table, sidebar, account menu, and static-file server; opening the public site must not reveal or provide a link to it
-- [x] Keep the admin frontend in this repository, but separate it from the public frontend with this layout: existing public files remain in `web/pages/` and `web/static/`; admin HTML goes in `web/admin/pages/`; admin CSS and JavaScript go in `web/admin/static/css/` and `web/admin/static/js/`
-- [x] Continue using vanilla HTML, CSS, and JavaScript with no frontend build step; a separate frontend repository is not needed unless the dashboard later has an independent team, release cycle, or technology stack
-- [x] Add `cmd/admin/main.go` as the private admin service entry point with its own handler/router and static-file allowlist; keep `cmd/server/main.go` as the public HabitReserve service and never register admin pages, APIs, or static paths in its route table
-- [x] Serve admin browser assets through a distinct path such as `/admin-static/`, not the public `/static/` path, and keep the admin login/session JavaScript separate from `web/static/js/account-nav.js`
-- [x] Add serving-boundary tests proving that the public service returns not found for `/admin`, every admin page, `/admin-static/`, and files below `web/admin/`, while the private admin service serves only explicitly allowed admin files
-- [x] Build separate public and admin runtime images/targets from the same repository for production: the public image should copy only public web assets, and the admin image should contain the admin binary/assets; run both containers on the same host/private Docker network without exposing the admin container publicly
-- [ ] Share only presentation primitives that contain no authentication or privileged behavior; if common CSS tokens/components are extracted later, package or copy them deliberately so neither service must expose the other service's static directory
-- [x] Follow `doc/DESIGN.txt` and reuse the existing visual language where practical: near-black canvas, regular-weight type, mono uppercase labels, hairline cards/tables, pill controls, clear focus states, and responsive layouts
-- [x] Create a dedicated admin shell with the signed-in administrator and role always visible, a session-expiry warning, logout, and navigation for Overview, Users, Announcements, Policies, Jobs, and Audit log
-- [x] Render navigation and controls according to the administrator's permissions for clarity, while still requiring the server to authorize every page load and API action; hidden or disabled buttons are not an authorization boundary
-- [x] the design should follow what in DESIGN.txt
 
 ###### 8.5.1 Sign-in and shared browser behavior
 - [x] Add a separate password-based admin sign-in flow that works locally; do not reuse an ordinary HabitReserve user session as an admin session and do not store admin tokens in `localStorage`
@@ -74,9 +49,6 @@
 - [ ] Add a deletion flow that first loads an impact preview, then requires the administrator's re-authentication, reason, and typed target username; show the grace-period deadline and job status, and allow cancellation when policy permits
 - [ ] Never remove a user row optimistically after a destructive request; show pending, completed, cancelled, or failed status returned by the server
 
-###### 8.5.4 Announcements
-- [x] Show delivery/publish status without claiming every user has read the message unless the backend provides authoritative receipt data
-
 ###### 8.5.5 Policies, whitelist, jobs, and audit log
 - [ ] Add an inactive-account policy form for warning, grace, and deletion periods, showing the current saved policy, safe allowed range, whether it is active, and whether a restart is required
 - [ ] Add a searchable auto-delete whitelist with add/remove reason and confirmation; clearly mark protected demo/system/admin identities and prevent controls the current role cannot use
@@ -86,12 +58,6 @@
 - [ ] Add a read-only, paginated audit table filterable by administrator, action, target, result, request ID, and time range; provide a detail view but no browser control to edit or delete audit records
 - [x] Add a read-only, paginated Audit table with administrator, action, target, result, request ID, and UTC date filters
 
-###### 8.5.6 Frontend verification
-- [x] Test admin page/static-file serving separately and verify that the public server cannot serve admin pages or assets
-- [ ] Add browser-JavaScript tests for permission-based rendering, pagination/filter state, output escaping, CSRF submission, expired sessions, confirmation dialogs, duplicate-submit prevention, and non-optimistic destructive actions
-- [x] Add browser-JavaScript tests for the new Overview, Jobs, Audit, and user-detail rendering, including text-only output for user-controlled fields and read-only support permissions
-- [ ] Manually verify keyboard-only use, screen-reader labels/status announcements, focus behavior, narrow mobile layout, large tables, slow requests, failed requests, and all read-only/disabled permission states
-- [x] Keep a separate admin frontend cache version and update it when admin assets change; do not couple it to the public `frontendVersion` unless both asset sets changed
 
 ###### 8.5.7 User activity, integrity, and reports
 - [ ] In the existing user detail view, add an `Activity & integrity` sub-tab beside the existing account/remove-user controls; keep the destructive remove-user action separate and clearly labeled
@@ -108,33 +74,11 @@
 - [ ] Follow `doc/DESIGN.txt` for every admin user-log, report, review, status, dialog, table, and responsive layout change; keep privileged controls visually distinct and accessible
 - [ ] Write and maintain the easy implementation summary in `doc/anti_cheat_and_user_reports.md`
 
-##### 8.6 Optional external production integrations
-- [ ] After the complete admin system works and is tested locally, optionally evaluate hosted MFA/SSO, a managed VPN, a cloud secret manager, and external alert delivery as one production-hardening task; these integrations must not block local development or be required by the initial admin implementation
-
-#### 9 Add a installable HabitReserve client (HabitReserve) (Window)
-- [x] Decide to use Python (qt6) or Go for this program (I assume this type of program will be easier to implement with python)
-- [x] This program is aim for tracking which app user are using, which automatically start working timer or playing timer, and display the current timer on top
-- [x] Now just only focus on Windows version
-- [x] read project structure and place files like production level, if it is better to start a repo, tell me
-- [x] This is not aim to put all what in browser to this program, this program will have like home page which let user start working, playing, stop. but will not have no matter charts or friends, or announcements feature
-- [x] will have its own setting page (not include change user name or account relate setting in local one)
-- [x] Read TODO 10, which prepare for connect to the "Program" feature
-- [x] Will have tab that use for display a always on top Timer
-- [x] This app also only have login (let user login from browser), and should not require user to signin every time
-- [x] The UI design need to follow doc/DESIGN.txt
-- [x] Auto tracking is a feature will implement later not now
-- [x] write a extremely simple documentation that require to know into doc folder relate to this task
-
-#### 9.1 Auto tracking (still think about this don't touch it right now)
-- [ ] This is a tab in installable HabitReserve program
-- [ ] 
-
 #### 9.3 Update system
 - [ ] design a system in HabitReserve program (local python client) that can check and update from server, (in this case should we build another server for this purpose or just create in main server? do what pro will do)
 - [ ] create the necessary version system for this update system
 - [ ] add in system that user can allow auto update or not (default auto update is onm, and a button for user to manual check update, if there is newer ask user if they want to update or not)
 - [ ] This system also require to create a version system that also will use in 9.5
-
 
 #### 9.5 Create a windows installer for HabitReserve
 - [ ] finish 9.3
@@ -145,11 +89,6 @@
 - [ ] also include correct icon
 - [ ] in web client, add a tab call Download, which allow user to download the windows installer, should follow DESIGN.txt in doc folder
 
-#### 10 Add new big feature "Program"
-- [ ] which make the timer that only use web timer as default time
-- [ ] The tracking of specific program's time will separately display in this tab (for example: Krita total time 124 hr, Minecraft total time -521 hr....)
-- [ ] 
-
 #### New system: level system
 - [ ] This will lock DM or many other feature that people might create account just make the environments terrible
 - [ ] Let admin dashboard can set the exp requirements to unlock add friends, DM feature
@@ -159,22 +98,6 @@
 #### 11 Monthly Report
 - [ ] in web, create a monthly report feature
 - [ ] 
-
-#### 12 User reports and anti-cheat review system
-- [ ] Treat this as a separate report/review feature from the monthly personal report: users can submit reports, and the system can create internal integrity cases from suspicious activity
-- [ ] Add a report queue in the admin dashboard with new, triaged, under-review, resolved, dismissed, and escalated states; support pagination, filters, assignment, severity, administrator notes, and a complete review history
-- [ ] Link every case to the reported account and its relevant activity log entries, timer sessions, client/server timing observations, detector name, evidence snapshot, and audit events without exposing secrets
-- [ ] Add detector rules for huge durations, impossible overlaps, rapidly changing clocks, excessive activity, duplicate concurrent actions, and repeated client/server disagreement; make thresholds configurable through the admin policy surface
-- [ ] Use a confidence-based response: record a low-confidence signal, flag medium-confidence activity for review, and automatically settle/stop the timer and move the account to `locked_for_review` only for configured high-confidence cases
-- [ ] Require administrator review before unlocking an automatically locked account; allow dismissal of false positives, confirmation of abuse, manual lock/suspend, restore/unlock, and escalation, each with a required reason and append-only audit event
-- [ ] Add a user-facing status page/message explaining that activity is under review, what actions are unavailable, how to submit context or appeal, and whether the case is pending, resolved, dismissed, or escalated; do not expose detection heuristics that make abuse easier
-- [ ] Make all lock, unlock, suspend, report, and review actions idempotent, permission-checked, CSRF-protected, rate-limited where applicable, and safe under retries or concurrent administrators
-- [ ] Follow `doc/DESIGN.txt` for the report queue, activity-log sub-tab, status badges, review dialogs, responsive tables, and all new pages
-- [ ] Write or update the easy backend/admin summary in `doc/anti_cheat_and_user_reports.md`
-
-#### 13 Cache
-- [ ]
-
 
 #### 21 Final step before deploy (do later, before deploy) (check TODO 14 to 20 if require more detail about what already done and relate to this in completed TODO)
 - [ ] Do not mark this section complete from local Docker testing. Run it later on the real public hostname after DNS, the publicly trusted TLS certificate, firewall rules, and certificate renewal are configured.
@@ -214,7 +137,14 @@
 - [ ] This is only for export time to local, in case some user want to switch to local or web end of services
 - [ ] 
 
-
 #### 40 change language
 - [ ] add change language in left of top right's user icon, now only English option
 - [ ] write a extremely simple and backend server relate documentation that require to now into doc folder relate to this task
+
+#### 50 Auto tracking (still think about this don't touch it right now) (window clients)
+- [ ] This is a tab in installable HabitReserve program
+
+#### 51 Add new big feature "Program"
+- [ ] which make the timer that only use web timer as default time
+- [ ] The tracking of specific program's time will separately display in this tab (for example: Krita total time 124 hr, Minecraft total time -521 hr....)
+- [ ] 

@@ -90,6 +90,54 @@
 - [x] Define which sensitive reads, denied attempts, logout/reauthentication, and mutations require audit records; make successful sign-in fail closed if its audit write fails, keep each successful mutation and its audit write atomic, and never record passwords, tokens, or private-message bodies
 - [x] Extend handler/store tests for unknown roles, permission denials, cookie flags over HTTP/HTTPS, expiry and revocation, CSRF, login limits, re-authentication, audit-write failures, and audit completeness before adding more privileged actions
 
+##### 8.2 Dashboard scope
+- [x] Add read-only operational summaries first: user count, active/inactive account count, total completed work/play time, message counts, and recent job failures; use aggregate queries and pagination rather than loading all users
+- [x] Connect Overview to aggregate account, settled work/play, message, announcement, and failed-job counts with a manual refresh timestamp; show recent cleanup failures in the paginated Jobs view
+- [x] Add user lookup and account status controls; prefer suspend/restore and a deletion grace period over immediate permanent deletion
+- [x] Queue owner-confirmed admin deletion after a seven-day grace period; restore can cancel it, and the admin job settles PostgreSQL cascades and records failures
+- [x] Add durable system announcements stored in PostgreSQL with draft, scheduled/published, expired, and cancelled states; the public Updates feed periodically reloads authoritative data and any future SSE event must only invalidate that data
+- [x] For the initial all-users audience, enforce the 2,000-character content limit, render text without HTML insertion, show an escaped preview, and require typed confirmation before immediate publication
+  
+##### 8.3 Runtime policy versus deployment configuration
+- [x] Keep security- and infrastructure-critical settings outside the dashboard, including JWT/session secrets, database URL, admin network exposure, TLS, backup retention, cloud credentials, and Docker resource/network configuration; changing these requires a reviewed deployment
+
+##### 8.5 Admin dashboard frontend
+- [x] Add the initial admin frontend, navigation, authentication screen, and narrowly scoped API only after establishing the separate service, role checks, sessions, CSRF protection, and audit records
+- [x] Keep the dashboard frontend with the private admin service and out of the public HabitReserve route table, sidebar, account menu, and static-file server; opening the public site must not reveal or provide a link to it
+- [x] Keep the admin frontend in this repository, but separate it from the public frontend with this layout: existing public files remain in `web/pages/` and `web/static/`; admin HTML goes in `web/admin/pages/`; admin CSS and JavaScript go in `web/admin/static/css/` and `web/admin/static/js/`
+- [x] Continue using vanilla HTML, CSS, and JavaScript with no frontend build step; a separate frontend repository is not needed unless the dashboard later has an independent team, release cycle, or technology stack
+- [x] Add `cmd/admin/main.go` as the private admin service entry point with its own handler/router and static-file allowlist; keep `cmd/server/main.go` as the public HabitReserve service and never register admin pages, APIs, or static paths in its route table
+- [x] Serve admin browser assets through a distinct path such as `/admin-static/`, not the public `/static/` path, and keep the admin login/session JavaScript separate from `web/static/js/account-nav.js`
+- [x] Add serving-boundary tests proving that the public service returns not found for `/admin`, every admin page, `/admin-static/`, and files below `web/admin/`, while the private admin service serves only explicitly allowed admin files
+- [x] Build separate public and admin runtime images/targets from the same repository for production: the public image should copy only public web assets, and the admin image should contain the admin binary/assets; run both containers on the same host/private Docker network without exposing the admin container publicly
+- [x] Follow `doc/DESIGN.txt` and reuse the existing visual language where practical: near-black canvas, regular-weight type, mono uppercase labels, hairline cards/tables, pill controls, clear focus states, and responsive layouts
+- [x] Create a dedicated admin shell with the signed-in administrator and role always visible, a session-expiry warning, logout, and navigation for Overview, Users, Announcements, Policies, Jobs, and Audit log
+- [x] Render navigation and controls according to the administrator's permissions for clarity, while still requiring the server to authorize every page load and API action; hidden or disabled buttons are not an authorization boundary
+- [x] the design should follow what in DESIGN.txt
+
+###### 8.5.4 Announcements
+- [x] Show delivery/publish status without claiming every user has read the message unless the backend provides authoritative receipt data
+
+###### 8.5.6 Frontend verification
+- [x] Test admin page/static-file serving separately and verify that the public server cannot serve admin pages or assets
+- [x] Add browser-JavaScript tests for the new Overview, Jobs, Audit, and user-detail rendering, including text-only output for user-controlled fields and read-only support permissions
+- [x] Keep a separate admin frontend cache version and update it when admin assets change; do not couple it to the public `frontendVersion` unless both asset sets changed
+
+#### 9 Add a installable HabitReserve client (HabitReserve) (Window)
+- [x] Decide to use Python (qt6) or Go for this program (I assume this type of program will be easier to implement with python)
+- [x] This program is aim for tracking which app user are using, which automatically start working timer or playing timer, and display the current timer on top
+- [x] Now just only focus on Windows version
+- [x] read project structure and place files like production level, if it is better to start a repo, tell me
+- [x] This is not aim to put all what in browser to this program, this program will have like home page which let user start working, playing, stop. but will not have no matter charts or friends, or announcements feature
+- [x] will have its own setting page (not include change user name or account relate setting in local one)
+- [x] Read TODO 10, which prepare for connect to the "Program" feature
+- [x] Will have tab that use for display a always on top Timer
+- [x] This app also only have login (let user login from browser), and should not require user to signin every time
+- [x] The UI design need to follow doc/DESIGN.txt
+- [x] Auto tracking is a feature will implement later not now
+- [x] write a extremely simple documentation that require to know into doc folder relate to this task
+
+
 #### 9.2 On top Timer
 - [x] for the HabitReserve program, it will contains a feature that can turn on or off, default will turn on
 - [x] that this will create a always on top timer that shows activity time, and has 3 button under that timer
