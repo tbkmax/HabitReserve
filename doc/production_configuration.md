@@ -83,7 +83,8 @@ silently.
 - `ADMIN_ENABLE_PERMANENT_DELETE` controls owner-initiated, seven-day queued
   deletion and the private admin process's hourly due-deletion worker. The
   owner permission, preview, reason, typed username, password re-authentication,
-  CSRF check, and audit write are still required.
+  CSRF check, and audit write are still required. See the
+  [TODO 8.2 dashboard guide](admin_dashboard_scope.md) for the account flow.
 - `ACCOUNT_CLEANUP_EXECUTION_ENABLED` controls whether the public process
   starts the hourly deletion runner. The database-managed inactivity policy
   must also be enabled before any account is deleted.

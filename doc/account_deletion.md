@@ -1,5 +1,10 @@
 # Account deletion
 
+For the dashboard actions and roles in plain language, see the
+[TODO 8.2 guide](admin_dashboard_scope.md).
+
+## Public self-deletion
+
 Signed-in users can permanently delete their own account from Settings. The
 browser requires the current username to be entered exactly and sends
 `DELETE /api/me/account` with `{"username":"current username"}`.
@@ -10,6 +15,8 @@ state and sessions, leaderboard totals, friendships, and direct messages. A
 successful response is `204 No Content` and clears the session cookie.
 Authentication also checks that the token's user still exists, so previously
 issued cookie or bearer tokens stop authorizing protected requests immediately.
+
+## Admin-requested deletion
 
 The public endpoint remains self-service only and grants no administrator
 permission. The separate private admin service has its own owner-only route.

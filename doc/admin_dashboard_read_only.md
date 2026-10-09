@@ -1,9 +1,12 @@
-# Admin read-only workspaces
+# Admin dashboard views
 
-The private admin service provides four read-only views for every signed-in
-administrator role. Their routes and assets stay in the admin service; the
-public service does not serve them. They use the separate admin session cookie
-and never return password hashes, session tokens, or direct-message bodies.
+The private admin service provides read-only Overview, Jobs, and Audit views to
+every administrator role. Users has read-only lookup for all roles and separate,
+permission-checked account actions. These routes and assets stay in the admin
+service; the public service does not serve them. They use the separate admin
+session cookie and never return password hashes, session tokens, or
+direct-message bodies. See the [short TODO 8.2 guide](admin_dashboard_scope.md)
+for the complete dashboard scope.
 
 ## Overview
 
@@ -33,18 +36,19 @@ The `active`, `protected`, and `auto_delete_off` badges describe the
 inactivity-cleanup policy. They are labeled **Cleanup status**. A separate
 **Account status** column shows active, suspended, or deletion pending. A
 moderator or owner can suspend and restore with a reason; only an owner can
-cancel a pending deletion or request one after reviewing its impact. The broader integrity states proposed in
-TODO 8.5.7 still require a separate workflow.
+cancel a pending deletion or request one after reviewing its impact. The broader
+integrity states proposed in TODO 8.5.7 still require a separate workflow.
 
 ## Jobs and audit
 
-Migration `000018_create_admin_jobs.up.sql` adds a durable record for each
-hourly account-cleanup run that starts while the deployment execution flag is
-enabled. `GET /api/jobs` lists those records newest first, with optional
-`state=running|succeeded|failed` and bounded pagination. The public cleanup
-runner writes `running` before it begins and finishes the record with a safe
-result summary. Internal database errors stay in server logs. The view is
-read-only; retry and cancellation require a future idempotent job protocol.
+Migration `000018_create_admin_jobs.up.sql` adds durable job records. The public
+service records hourly inactivity-cleanup runs when its deployment flag is
+enabled. The private admin service records due-deletion runs when
+`ADMIN_ENABLE_PERMANENT_DELETE=true`. `GET /api/jobs` lists records newest first,
+with optional `state=running|succeeded|failed` and bounded pagination. Each
+runner writes `running` before work and finishes with a safe result summary.
+Internal database errors stay in server logs. The view is read-only; retry and
+cancellation require a future idempotent job protocol.
 
 `GET /api/audit` lists existing append-only admin audit records, newest first.
 It accepts `actor`, `action`, `target`, `result`, `request_id`, `from`, `to`,

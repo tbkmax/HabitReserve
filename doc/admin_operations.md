@@ -6,8 +6,10 @@ role-aware navigation, user lookup and details, deletion impact preview, and
 guarded permanent account deletion. Overview, announcements, policies, a
 read-only jobs view, and the audit-log viewer are connected. Suspension and a
 seven-day admin deletion grace period are implemented. Job retry controls and
-integrity reports remain planned. See [`admin_dashboard_read_only.md`](admin_dashboard_read_only.md)
-for the current read-only API and metric definitions.
+integrity reports remain planned. See the
+[short TODO 8.2 summary](admin_dashboard_scope.md) for implemented dashboard
+behavior and [`admin_dashboard_read_only.md`](admin_dashboard_read_only.md) for
+read API and metric definitions.
 
 ## For Testing
 
@@ -90,8 +92,10 @@ and capabilities are denied.
 | `whitelist.manage` | POST `/api/account-cleanup/whitelist`, DELETE `/api/account-cleanup/whitelist/{id}` |  |  | ✓ |
 | `jobs.read`, `audit.read` | `/jobs`, `/audit`, GET `/api/jobs`, GET `/api/audit` | ✓ | ✓ | ✓ |
 
-Future `jobs.retry`, `jobs.cancel`, `integrity.read`, and `integrity.run` are named but grant no access until their
-feature contracts and routes are implemented.
+Restoring a deletion-pending account requires owner permission even though
+moderators can restore an ordinary suspension. Future `jobs.retry`,
+`jobs.cancel`, `integrity.read`, and `integrity.run` are named but grant no
+access until their feature contracts and routes are implemented.
 
 ## Audit policy
 

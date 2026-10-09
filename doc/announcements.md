@@ -32,6 +32,12 @@ operations remain in the separately authenticated admin service. Browser
 rendering uses text content rather than HTML, and the API is protected by the
 ordinary account authentication middleware.
 
+The admin dashboard currently targets all signed-in users. A notice is limited
+to 2,000 characters. The editor renders an escaped preview, and immediate
+publication requires typing `PUBLISH TO ALL`. Scoped audiences await an
+authorization and targeting design; see the
+[TODO 8.2 guide](admin_dashboard_scope.md).
+
 The navigation count is periodically reloaded from PostgreSQL. A future shared
 event system may invalidate connected clients sooner, but it must still cause
 an authoritative reload rather than treating the event itself as the record.
