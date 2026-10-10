@@ -453,6 +453,13 @@ Install the exact signed artifact on a clean Windows test machine. Verify:
 
 ### GitHub release workflow
 
+The client repository's `.github/workflows/pull-request-ci.yml` runs desktop
+tests, checks installed dependencies, audits Python project dependencies, and
+scans Git history for secrets on client pull requests. The server repository's
+PR workflow runs its Go and browser tests, dependency checks, container builds,
+and database recovery test. Changes to the shared desktop API should be checked
+in both repositories before release.
+
 The `.github/workflows/desktop-release.yml` file in the separate public desktop
 repository runs when a
 `vMAJOR.MINOR.PATCH` tag is pushed. Configure that repository's secrets

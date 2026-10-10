@@ -78,7 +78,6 @@ cmd/server     Public Go service and web app
 cmd/admin      Private admin service
 internal       Domain, HTTP, auth, database, and lifecycle packages
 web            Framework-free HTML, CSS, and JavaScript
-desktop        Windows PySide6 timer client
 doc            Architecture, feature contracts, and runbooks
 ```
 
@@ -92,10 +91,11 @@ make build      # Build public and admin binaries
 go vet ./...    # Go static checks
 ```
 
-For the Windows client:
+For the Windows client, use the separate
+[HabitReserve Clients repository](https://github.com/tbkmax/HabitReserve_Clients):
 
 ```powershell
-cd desktop
+cd ../../HabitReserve_Clients
 python -m pytest
 ```
 

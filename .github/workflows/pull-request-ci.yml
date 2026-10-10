@@ -35,13 +35,6 @@ jobs:
         with:
           node-version: 24
 
-      - name: Set up Python
-        uses: actions/setup-python@v7.0.0
-        with:
-          python-version: "3.12"
-          cache: pip
-          cache-dependency-path: desktop/pyproject.toml
-
       - name: Check Go formatting
         shell: bash
         run: |
@@ -62,29 +55,11 @@ jobs:
       - name: Run browser JavaScript tests
         run: node --test web/static/js/*.test.js
 
-      - name: Install desktop test and audit dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install --no-install-recommends -y libegl1
-          python -m pip install --disable-pip-version-check --upgrade pip
-          python -m pip install --disable-pip-version-check "./desktop[dev]" "pip-audit==2.10.1"
-
-      - name: Run desktop tests
-        env:
-          QT_QPA_PLATFORM: offscreen
-        run: python -m pytest desktop
-
       - name: Verify Go modules
         run: go mod verify
 
       - name: Audit Go dependencies
         run: go run golang.org/x/vuln/cmd/govulncheck@v1.7.0 ./...
-
-      - name: Verify installed Python dependencies
-        run: python -m pip check
-
-      - name: Audit desktop runtime dependencies
-        run: python -m pip_audit --progress-spinner off ./desktop
 
       - name: Scan Git history for secrets
         run: >-

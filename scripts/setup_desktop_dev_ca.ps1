@@ -118,7 +118,7 @@ try {
         Write-Host "Trusted the development CA for the current Windows user."
         Write-Warning "Remove this development CA from the Current User Trusted Root store when this environment is retired."
     } else {
-        Write-Host "The desktop client can use this file from the checkout."
+        Write-Host "The CA is stored in the server checkout. The separate desktop checkout uses the current-user trust store or HABITRESERVE_TLS_CA_FILE."
         Write-Host "Run the trust target only if this is your VM and you also want Edge/Chrome to trust it."
     }
 } finally {
