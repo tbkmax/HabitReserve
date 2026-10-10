@@ -109,16 +109,26 @@
     .sidebar-nav {
         width: 100%;
         flex-direction: row;
-        justify-content: center;
+        justify-content: flex-start;
         gap: 2px;
+        overflow-x: auto;
+        scrollbar-width: none;
     }
+
+    .sidebar-nav::-webkit-scrollbar { display: none; }
 
     .sidebar-brand { display: none; }
 
     .sidebar-link {
         min-height: 36px;
         padding: 8px 10px;
+        white-space: nowrap;
+        flex: 0 0 auto;
     }
+}
+
+@media (max-width: 600px) {
+    .sidebar-link { padding: 8px 6px; font-size: 12px; }
 }
 
 @media (max-width: 480px) {

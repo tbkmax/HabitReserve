@@ -70,6 +70,7 @@
             ['.friends-header', '.friend-search'],
             ['.updates-header', '.updates-summary'],
             ['.leaderboard-header', '.ranking-controls, .leaderboard-table-wrap'],
+            ['.download-header', '.download-card'],
             ['.settings-header', '.settings-layout > .settings-card'],
         ];
         const plan = plans.find(([selector]) => document.querySelector(selector));

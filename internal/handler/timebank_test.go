@@ -70,7 +70,7 @@ func TestCleanChartsRoute(t *testing.T) {
 
 func TestAccountPages(t *testing.T) {
 	mux := handler.NewMux()
-	for _, path := range []string{"/login", "/register", "/me", "/profile/123", "/settings", "/friends", "/updates", "/leaderboard"} {
+	for _, path := range []string{"/login", "/register", "/me", "/profile/123", "/settings", "/friends", "/updates", "/leaderboard", "/download"} {
 		t.Run(path, func(t *testing.T) {
 			req := httptest.NewRequest(http.MethodGet, path, nil)
 			rr := httptest.NewRecorder()
@@ -84,7 +84,7 @@ func TestAccountPages(t *testing.T) {
 
 func TestApplicationPagesShareNavigation(t *testing.T) {
 	mux := handler.NewMux()
-	for _, path := range []string{"/", "/charts", "/friends", "/updates", "/leaderboard", "/me", "/settings"} {
+	for _, path := range []string{"/", "/charts", "/friends", "/updates", "/leaderboard", "/download", "/me", "/settings"} {
 		t.Run(path, func(t *testing.T) {
 			req := httptest.NewRequest(http.MethodGet, path, nil)
 			rr := httptest.NewRecorder()
@@ -101,6 +101,9 @@ func TestApplicationPagesShareNavigation(t *testing.T) {
 			if !bytes.Contains(body, []byte(`href="/leaderboard?v=`)) {
 				t.Fatalf("%s navigation is missing leaderboard", path)
 			}
+			if !bytes.Contains(body, []byte(`href="/download?v=`)) {
+				t.Fatalf("%s navigation is missing download", path)
+			}
 			if !bytes.Contains(body, []byte(`class="sidebar-notification-mark"`)) {
 				t.Fatalf("%s navigation is missing the Friends unread-message mark", path)
 			}
@@ -114,6 +117,42 @@ func TestApplicationPagesShareNavigation(t *testing.T) {
 				t.Fatalf("%s still contains the unrendered navigation marker", path)
 			}
 		})
+	}
+}
+
+func TestDownloadPageDoesNotServeInstallerFromPublicServer(t *testing.T) {
+	mux := handler.NewMux()
+	response := httptest.NewRecorder()
+	mux.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/download", nil))
+	if response.Code != http.StatusOK {
+		t.Fatalf("download page status=%d", response.Code)
+	}
+	for _, fragment := range [][]byte{
+		[]byte(`data-nav-key="download"`),
+		[]byte(`href="https://github.com/tbkmax/HabitReserve_Clients/releases"`),
+		[]byte(`rel="noopener noreferrer"`),
+		[]byte(`/static/css/download.css?v=20261009.2`),
+		[]byte(`site-motion.js?v=20261009.3`),
+		[]byte(`vendor/motion-14.0.0.js`),
+	} {
+		if !bytes.Contains(response.Body.Bytes(), fragment) {
+			t.Errorf("download page missing %q", fragment)
+		}
+	}
+	if bytes.Contains(response.Body.Bytes(), []byte(`https://github.com/tbkmax/go_server_template/releases`)) {
+		t.Fatal("download page points to the private server repository")
+	}
+	for _, path := range []string{"/desktop/installer/HabitReserve-Setup-0.1.0.exe", "/download/HabitReserve-Setup-0.1.0.exe"} {
+		binary := httptest.NewRecorder()
+		mux.ServeHTTP(binary, httptest.NewRequest(http.MethodGet, path, nil))
+		if binary.Code != http.StatusNotFound {
+			t.Errorf("%s served from HabitReserve: %d", path, binary.Code)
+		}
+	}
+	method := httptest.NewRecorder()
+	mux.ServeHTTP(method, httptest.NewRequest(http.MethodPost, "/download", nil))
+	if method.Code != http.StatusMethodNotAllowed || method.Header().Get("Allow") != "GET, HEAD" {
+		t.Errorf("download POST status=%d Allow=%q", method.Code, method.Header().Get("Allow"))
 	}
 }
 

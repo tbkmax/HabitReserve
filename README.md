@@ -14,6 +14,8 @@
 
 HabitReserve is a work/play timer that lets focused sessions earn leisure time. The browser app and Windows client share one server-authoritative balance, while guests can start immediately with local-only data.
 
+The public site's `/download` page links directly to the [HabitReserve Clients GitHub Releases](https://github.com/tbkmax/HabitReserve_Clients/releases) for Windows installers. Installer files and desktop update checks do not pass through the Go server.
+
 ## Highlights
 
 - **Earn and spend time** with an atomic, server-authoritative timer.
@@ -114,4 +116,4 @@ remain supported during migration.
 | Data safety | [Backup and recovery](doc/database_backup_and_recovery.md) · [Account deletion](doc/account_deletion.md) |
 | Reusing the Go foundation | [Server template guide](doc/reuse_as_server_template.md) |
 
-Feature-specific contracts and operational runbooks live in [`doc/`](doc/). Treat the code, `go.mod`, `desktop/pyproject.toml`, and `.env.example` as the source of truth.
+Feature-specific contracts and operational runbooks live in [`doc/`](doc/). Treat this repository's code, `go.mod`, and `.env.example` as the server source of truth. The Windows client lives in the separate [HabitReserve Clients repository](https://github.com/tbkmax/HabitReserve_Clients), whose `pyproject.toml` and source code are authoritative for desktop releases.

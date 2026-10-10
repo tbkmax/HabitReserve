@@ -2,6 +2,8 @@
 .PHONY: test run run-admin build exe setup dev-cert container-verify container-scan database-backup database-backup-status database-backup-prune database-restore-drill database-restore-drill-status database-recovery-test desktop-build desktop-dev-setup desktop-dev-tools desktop-dev-ca desktop-dev-ca-trust desktop-dev-ca-untrust desktop-release desktop-release-unsigned
 
 VM_PROJECT_PATH ?= ~/projects/go_server_template
+DESKTOP_REPO ?= ../../HabitReserve_Clients
+RELEASE_REPOSITORY ?= tbkmax/HabitReserve_Clients
 DATABASE_BACKUP_DIR ?= artifacts/database-backups
 DATABASE_BACKUP_MAX_AGE_HOURS ?= 26
 DATABASE_BACKUP_RECENT_HOURS ?= 48
@@ -63,7 +65,7 @@ database-recovery-test:
 	bash ./scripts/test_database_recovery.sh
 
 desktop-build:
-	powershell.exe -NoProfile -ExecutionPolicy Bypass -File desktop/build.ps1
+	powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$(DESKTOP_REPO)/build.ps1"
 
 desktop-dev-setup: desktop-dev-ca-trust desktop-build
 
@@ -80,7 +82,7 @@ desktop-dev-ca-untrust:
 	powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/setup_desktop_dev_ca.ps1 -Untrust
 
 desktop-release:
-	powershell.exe -NoProfile -ExecutionPolicy Bypass -File desktop/build.ps1 -Release -ServerUrl "$(SERVER_URL)" -Version "$(VERSION)" -SigningCertificateThumbprint "$(SIGNING_CERT_THUMBPRINT)"
+	powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$(DESKTOP_REPO)/build.ps1" -Release -ServerUrl "$(SERVER_URL)" -Version "$(VERSION)" -ReleaseRepository "$(RELEASE_REPOSITORY)" -SigningCertificateThumbprint "$(SIGNING_CERT_THUMBPRINT)"
 
 desktop-release-unsigned:
-	powershell.exe -NoProfile -ExecutionPolicy Bypass -File desktop/build.ps1 -Release -AllowUnsigned -ServerUrl "$(SERVER_URL)" -Version "$(VERSION)"
+	powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$(DESKTOP_REPO)/build.ps1" -Release -AllowUnsigned -ServerUrl "$(SERVER_URL)" -Version "$(VERSION)" -ReleaseRepository "$(RELEASE_REPOSITORY)"

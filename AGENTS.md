@@ -2,15 +2,15 @@
 
 ## What this repository contains
 
-HabitReserve has three runnable parts:
+HabitReserve has two runnable parts in this repository and one separate client repository:
 
 - `cmd/server`: the public Go HTTP service and plain HTML/CSS/JavaScript web app.
 - `cmd/admin`: a separate private Go admin service and dashboard.
-- `desktop`: a Windows Python/PySide6 timer client.
+- [`HabitReserve_Clients`](https://github.com/tbkmax/HabitReserve_Clients): the Windows Python/PySide6 timer client in a separate checkout. The server Makefile defaults to `../../HabitReserve_Clients`.
 
 The Go services share PostgreSQL and embedded, forward-only migrations. The public service owns in-process Server-Sent Events (SSE) and, only when enabled by deployment configuration, the hourly inactive-account cleanup runner. The private admin service owns its own sessions, authorization, audit records, and an optional due-deletion worker. The Go foundation is also intended for reuse; read `doc/reuse_as_server_template.md` before removing product behavior.
 
-Treat the code, `go.mod`, `desktop/pyproject.toml`, `.env.example`, and `docker-compose.yml` as authoritative when older prose disagrees. `doc/project_architecture.html` is a visual map; read the focused `doc/` file before changing a feature contract.
+Treat this repository's code, `go.mod`, `.env.example`, and `docker-compose.yml` as authoritative for the server; treat the separate client's code and `pyproject.toml` as authoritative for desktop releases when older prose disagrees. `doc/project_architecture.html` is a visual map; read the focused `doc/` file before changing a feature contract.
 
 ## Start here
 
@@ -25,7 +25,7 @@ Treat the code, `go.mod`, `desktop/pyproject.toml`, `.env.example`, and `docker-
 - `internal/database/database.go` and `internal/database/migrations/`: connection pool and migrations.
 - `internal/accountcleanup`: inactivity policy and optional hourly runner.
 - `web/pages`, `web/static`: public frontend, with no build step; `web/admin`: private admin pages and assets.
-- `desktop/src/time_bank_tracker`: Qt desktop UI, browser/PKCE login, API client, overlay, and hotkeys.
+- `HabitReserve_Clients/src/time_bank_tracker` in the separate checkout: Qt desktop UI, browser/PKCE login, API client, overlay, and hotkeys.
 - `doc/DESIGN.txt`: UI rules.
 
 ## Architecture and boundaries
@@ -106,7 +106,7 @@ go test ./...
 go vet ./...
 node --test web/static/js/account-nav.test.js web/static/js/direct-messages.test.js web/static/js/home.test.js web/static/js/site-motion.test.js
 node --test web/admin/static/js/dashboard.test.js
-cd desktop && python -m pytest
+cd ../../HabitReserve_Clients && python -m pytest
 make test
 make build
 docker compose config

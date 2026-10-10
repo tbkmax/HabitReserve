@@ -62,6 +62,16 @@ test('page entrance orders the heading before at most four visible cards', () =>
     assert.equal(calls[1].options.delay(3), 0.26);
 });
 
+test('download page uses the shared heading and card entrance', () => {
+    const heading = element();
+    const card = element();
+    const { calls } = harness({ '.download-header': [heading], '.download-card': [card] });
+    assert.equal(calls.length, 2);
+    assert.equal(calls[0].targets, heading);
+    assert.equal(calls[1].targets, card);
+    assert.equal(calls[1].options.delay(0), 0.08);
+});
+
 test('reduced motion and a missing bundle leave content untouched', () => {
     const item = element();
     const reduced = harness({}, true);

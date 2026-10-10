@@ -1,14 +1,20 @@
 # Desktop client build and release runbook
 
 This runbook describes how to build the Windows HabitReserve during local
-development and how to turn that process into a production continuous-delivery
-(CD) pipeline later. It also lists the cleanup required after development,
-certificate rotation, installation testing, and production CI runs.
+development and how the GitHub Actions release-candidate pipeline works. It also
+lists the cleanup required after development, certificate rotation,
+installation testing, and production CI runs.
 
 The desktop client and Linux server are separate release artifacts. Build the
 desktop executable on Windows. Build and run the Go services, PostgreSQL, and
 Nginx on Linux or in Linux CI. Do not build Windows releases on the live server
 VM.
+
+The Windows source is in the separate
+[`HabitReserve_Clients` repository](https://github.com/tbkmax/HabitReserve_Clients).
+The server Makefile points `DESKTOP_REPO` to `../../HabitReserve_Clients` for the
+current sibling checkout layout; override it when the checkout is elsewhere.
+Paths under `dist/`, `installer/`, and `.venv/` below refer to that client checkout.
 
 ## Security boundaries
 
@@ -57,9 +63,9 @@ Windows build machine:
 - Python 3.12 or newer;
 - GNU Make for the documented convenience targets;
 - Windows OpenSSH Client or Git for Windows (`ssh.exe` and `scp.exe`); and
-- this repository checked out on Windows.
+- the server and `HabitReserve_Clients` repositories checked out on Windows.
 
-The build script creates `desktop/.venv` when necessary and installs the
+The client build script creates `.venv/` when necessary and installs the
 declared Python development dependencies. Package installation requires network
 access when the dependencies are not already cached.
 
@@ -83,7 +89,7 @@ Ports 8080, 8081, and 5432 remain non-public.
 
 ### First-time Windows setup and build
 
-From the Windows repository root, confirm which SSH tools the setup script will
+From the Windows server repository root, confirm which SSH tools the setup script will
 use:
 
 ```powershell
@@ -113,7 +119,7 @@ The setup script:
 5. writes it to `deploy/nginx/certs/dev-ca.crt` in the Windows checkout;
 6. imports it into the current user's Trusted Root store;
 7. runs the desktop tests; and
-8. builds `desktop/dist/HabitReserve.exe`.
+8. builds `dist/HabitReserve.exe` in the client checkout.
 
 It never requests or copies `tls.key`.
 
@@ -138,7 +144,7 @@ make desktop-build
 
 The build script:
 
-- creates or reuses `desktop/.venv`;
+- creates or reuses `.venv/` in the client checkout;
 - installs the declared development dependencies;
 - runs the desktop test suite;
 - embeds the development origin `https://localhost`;
@@ -148,7 +154,7 @@ The build script:
 The main development output is:
 
 ```text
-desktop/dist/HabitReserve.exe
+HabitReserve_Clients/dist/HabitReserve.exe
 ```
 
 The server does not need to be running while this executable is compiled. It
@@ -215,14 +221,14 @@ was imported manually.
 
 ### Remove generated Windows build files
 
-From the repository root, these directories can be removed when their artifacts
+From the client repository root, these directories can be removed when their artifacts
 are no longer needed:
 
 ```powershell
 Remove-Item -Recurse -Force `
-  .\desktop\build, `
-  .\desktop\dist, `
-  .\desktop\installer `
+  .\build, `
+  .\dist, `
+  .\installer `
   -ErrorAction SilentlyContinue
 ```
 
@@ -230,7 +236,7 @@ The virtual environment is reusable. To reclaim its disk space or force a clean
 dependency environment, remove it separately:
 
 ```powershell
-Remove-Item -Recurse -Force .\desktop\.venv -ErrorAction SilentlyContinue
+Remove-Item -Recurse -Force .\.venv -ErrorAction SilentlyContinue
 ```
 
 These paths are ignored by Git. Never substitute a repository root, home
@@ -268,30 +274,29 @@ Production uses a real public HTTPS origin such as
 `https://time.example.com`. The release build embeds that origin, while
 `HABITRESERVE_SERVER_URL` remains an operator-only diagnostic override.
 
-### Decisions required before enabling CD
+### Release configuration
 
-Decide and record:
+The release workflow uses hosted Windows runners, a PFX signing certificate
+imported into the runner's current-user certificate store, and public GitHub
+Releases for distribution. Configure the production HTTPS origin and signing
+secrets before creating a release tag. The workflow creates a draft release;
+publishing it remains a manual decision after clean-machine testing. The build
+script also supports an already installed signing certificate selected by
+thumbprint for local release builds.
 
-1. the final public HTTPS origin;
-2. the CI/CD provider and whether Windows runners are hosted/ephemeral or
-   self-hosted;
-3. the code-signing method: a certificate installed in the runner's Windows
-   certificate store, a hardware-backed key, or a managed signing service;
-4. the installer publishing location and access policy;
-5. the application update channel and rollback policy; and
-6. which production deployment requires a manual approval.
+`src/time_bank_tracker/__init__.py` in the client repository is the one desktop version source.
+Hatchling reads it for Python package metadata, and `build.ps1` uses it
+for the bundled build configuration, Windows executable version resource,
+installer metadata, and artifact filenames. An optional `-Version` must match
+that source. Production tags use `vMAJOR.MINOR.PATCH` and must match it.
 
-The current build script supports SignTool with a certificate accessible by
-thumbprint in the Windows certificate store. A managed cloud-signing service
-may require adapting the signing step before CD is enabled.
-
-The repository does not yet have one authoritative version source. Before
-tagging a release, keep the version in `desktop/pyproject.toml` and
-`desktop/src/time_bank_tracker/__init__.py` aligned with the version passed to
-the build. The build parameter currently controls the installer metadata,
-artifact filenames, and packaged build configuration; a future version-system
-task should remove this manual synchronization and add Windows executable
-version resources.
+The former `desktop/` contents now live at the root of the separate public
+`tbkmax/HabitReserve_Clients` GitHub repository. That repository's signed installer, portable executable,
+checksums, and `latest.json` are uploaded as GitHub Release assets. The Windows
+client fetches `https://github.com/tbkmax/HabitReserve_Clients/releases/latest/download/latest.json`
+directly from GitHub, with the repository name embedded at build time. It makes
+no update-check request to the HabitReserve Go server. The website links to
+GitHub Releases rather than proxying downloads.
 
 ### Windows release-runner requirements
 
@@ -300,9 +305,9 @@ version resources.
 - Windows SDK SignTool available as `signtool.exe` on `PATH`;
 - the selected code-signing identity and private-key access;
 - network access to the Python package source and timestamp service; and
-- access to upload artifacts to the controlled release store.
+- permission to create a draft GitHub Release.
 
-GNU Make is optional in CI. Calling `desktop/build.ps1` directly avoids adding
+GNU Make is optional in CI. Calling `build.ps1` in the client repository directly avoids adding
 Make as a runner dependency.
 
 ### Recommended delivery stages
@@ -310,7 +315,7 @@ Make as a runner dependency.
 #### 1. Select and validate a release
 
 - Merge reviewed changes.
-- Update and verify the version values.
+- Update and verify the single desktop version source.
 - Create an immutable Git tag such as `v1.0.0`.
 - Trigger both server and Windows jobs from that same tag/commit.
 - Reject a pipeline when its requested version does not match the tag.
@@ -368,13 +373,14 @@ make desktop-release `
   SIGNING_CERT_THUMBPRINT=0123456789ABCDEF0123456789ABCDEF01234567
 ```
 
-The direct CI invocation is:
+The direct CI invocation from the client repository root is:
 
 ```powershell
-.\desktop\build.ps1 `
+.\build.ps1 `
   -Release `
   -ServerUrl "https://time.example.com" `
   -Version "1.0.0" `
+  -ReleaseRepository "tbkmax/HabitReserve_Clients" `
   -SigningCertificateThumbprint "0123456789ABCDEF0123456789ABCDEF01234567"
 ```
 
@@ -386,9 +392,10 @@ writes SHA-256 checksums.
 Expected artifacts:
 
 ```text
-desktop/installer/HabitReserve-1.0.0.exe
-desktop/installer/HabitReserve-Setup-1.0.0.exe
-desktop/installer/SHA256SUMS-1.0.0.txt
+installer/HabitReserve-1.0.0.exe
+installer/HabitReserve-Setup-1.0.0.exe
+installer/SHA256SUMS-1.0.0.txt
+installer/latest.json
 ```
 
 For a private installation test before signing is configured:
@@ -403,12 +410,12 @@ Unsigned artifacts are not production releases and must not be published.
 
 #### 5. Verify the release artifacts
 
-Before upload, require successful Authenticode signatures:
+Before upload, require successful Authenticode signatures from the client repository root:
 
 ```powershell
 Get-AuthenticodeSignature `
-  .\desktop\installer\HabitReserve-1.0.0.exe, `
-  .\desktop\installer\HabitReserve-Setup-1.0.0.exe
+  .\installer\HabitReserve-1.0.0.exe, `
+  .\installer\HabitReserve-Setup-1.0.0.exe
 ```
 
 Both results must be `Valid`, and the signer must match the approved publisher.
@@ -439,9 +446,26 @@ Install the exact signed artifact on a clean Windows test machine. Verify:
   in TODO 21.
 - Require a manual production approval for the first deployment process.
 - Publish the immutable installer, portable executable, checksums, release
-  notes, and supported-version information.
+  notes, and `latest.json`. The fixed-name manifest is generated from the signed
+  installer and points to that version's immutable asset.
 - Keep previous signed releases available according to the rollback and
   support policy.
+
+### GitHub release workflow
+
+The `.github/workflows/desktop-release.yml` file in the separate public desktop
+repository runs when a
+`vMAJOR.MINOR.PATCH` tag is pushed. Configure that repository's secrets
+`DESKTOP_SIGNING_PFX_BASE64` and
+`DESKTOP_SIGNING_PFX_PASSWORD`, plus repository variable
+`HABITRESERVE_RELEASE_SERVER_URL`, before tagging. The Windows runner imports
+the signing identity temporarily, installs Inno Setup, runs desktop tests,
+builds and signs the executable and installer, verifies signatures, generates
+checksums and `latest.json`, uploads the candidate as a workflow artifact, and
+creates a **draft** GitHub Release. Download that candidate and complete the
+clean-machine test before publishing the draft manually. Publishing it makes
+`releases/latest` and the updater's `latest.json` available to users. Do not
+publish an unsigned candidate or replace assets of a published version.
 
 ## Production CI cleanup
 
@@ -450,7 +474,7 @@ removes its workspace, virtual environment, imported certificate, and transient
 credentials. The published artifacts and release evidence must already be in
 controlled external storage before runner disposal.
 
-`desktop/build.ps1` already removes its temporary packaged-configuration file,
+The client repository's `build.ps1` already removes its temporary packaged-configuration file,
 restores its temporary environment override, and restores the caller's working
 directory even when the build fails.
 
@@ -460,7 +484,7 @@ For a self-hosted runner, use a guaranteed post-job/finally step to:
 2. remove any temporarily imported code-signing certificate and private key;
 3. securely delete any temporary PFX and password material;
 4. clear provider access tokens and temporary environment variables;
-5. remove `desktop/build`, `desktop/dist`, and `desktop/installer` from the CI
+5. remove `build`, `dist`, and `installer` from the client CI
    workspace;
 6. clean or recreate the job workspace without touching unrelated repositories;
    and

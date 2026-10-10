@@ -1,6 +1,7 @@
 # HabitReserve (Windows)
 
-The tracker is a small Windows client in `desktop/`. It intentionally contains
+The tracker is a small Windows client in the separate
+[`HabitReserve_Clients` repository](https://github.com/tbkmax/HabitReserve_Clients). It intentionally contains
 only browser-based sign-in, the work/play/stop controls, an always-on-top timer,
 and local desktop preferences. Charts, friends, messages, announcements,
 account editing, and automatic application tracking remain outside this app.
@@ -9,9 +10,8 @@ account editing, and automatic application tracking remain outside this app.
 
 Qt 6 provides the Windows behavior this client needs: a frameless topmost
 window, opacity, drag handling, system tray support, and integration with
-global shortcuts. The desktop package has its own dependency and build files,
-so it can be split into a separate repository later. Keeping it here for the
-first release makes the server/API contract and tests easier to change safely.
+global shortcuts. The desktop repository has its own dependencies, build script,
+and release workflow. Keep its API contract aligned with this server repository.
 
 ## Sign-in and synchronization
 
@@ -46,7 +46,7 @@ development workflow, production CD stages, signing requirements, and cleanup,
 are in [the desktop build and release runbook](desktop_build_and_release.md).
 The commands below are a summary.
 
-Install Python 3.12 or newer, then from `desktop/` run:
+Install Python 3.12 or newer, then from the `HabitReserve_Clients` checkout run:
 
 ```powershell
 python -m pip install -e ".[dev]"
@@ -54,11 +54,11 @@ habitreserve
 ```
 
 The development client defaults to the Compose reverse proxy at
-`https://localhost`. When run from this source checkout, including the
-`desktop/dist` executable built inside it, the client automatically adds the
-generated `deploy/nginx/certs/dev-ca.crt` to Python's normal TLS trust context
-without disabling certificate verification. The browser used for PKCE login
-must also trust that development CA.
+`https://localhost`. Trust the generated `deploy/nginx/certs/dev-ca.crt` in the
+current Windows user's certificate store for both the app and browser used for
+PKCE login. The separate client checkout no longer discovers that CA file
+through the server checkout automatically. Set `HABITRESERVE_TLS_CA_FILE` to
+the reviewed CA file when an explicit additional trust anchor is needed.
 
 A deployment can set `HABITRESERVE_SERVER_URL` to its authoritative public HTTPS
 origin. Production domains use the normal system/Python trust store and must
@@ -77,17 +77,35 @@ Build the single-file Windows executable with:
 .\build.ps1
 ```
 
-From the repository root, the equivalent Make target is:
+From the server repository root, the equivalent Make target is:
 
 ```powershell
 make desktop-build
 ```
 
-The portable result is `desktop/dist/HabitReserve.exe`. When Inno Setup 6 is
+The server Makefile defaults `DESKTOP_REPO` to `../../HabitReserve_Clients`,
+which matches the current sibling checkout layout. Override it if the client
+repository is elsewhere.
+
+The portable result is `dist/HabitReserve.exe` in the client checkout. When Inno Setup 6 is
 installed, the same script also creates a versioned installer under
-`desktop/installer/` with per-user install/uninstall support and an optional
-desktop shortcut. Build it on Windows; this is currently a Windows-only
+`installer/` in the client checkout with per-user install/uninstall support and an optional
+desktop shortcut. The installer lets users select the program folder; refresh
+tokens remain in Windows Credential Manager, and local preferences remain in
+per-user Qt settings across upgrades. Build it on Windows; this is currently a Windows-only
 application.
+
+Signed production builds check the public GitHub Release `latest.json` asset at
+startup, at most once per day, by default. Users can disable automatic checks
+or choose **Check for updates** in the app's Settings tab or tray menu. A newer
+version is offered for confirmation before download and installation. The
+client verifies the downloaded installer's SHA-256 checksum and Windows
+publisher signature before starting it. The website's `/download` page links
+straight to GitHub Releases; the public Go server never serves installer bytes
+or update metadata. The public repository name is embedded in release builds;
+source builds default to `tbkmax/HabitReserve_Clients` for manual checks.
+Unsigned development builds can open the release page but cannot
+install an update inside the app.
 
 ### Production release
 
@@ -108,7 +126,7 @@ development CA, or any server private key in the production executable or
 installer. The server TLS certificate and the Windows code-signing certificate
 used to sign the executable are separate credentials.
 
-A recommended release flow is:
+A release flow for the separate public desktop repository is:
 
 1. Create a version tag for the source being released.
 2. Build and test the server container images in CI, then deploy those immutable
@@ -120,6 +138,8 @@ A recommended release flow is:
 5. Install the published artifact on a clean Windows machine and verify browser
    login/PKCE, timer operations, SSE reconnection, overlay, and hotkeys through
    the real HTTPS reverse proxy.
+6. Publish the draft GitHub Release only after the clean-machine test. Its
+   fixed-name `latest.json` asset then becomes available to the updater.
 
 The server does not need to be running while the executable is compiled. A
 reachable staging or production deployment is needed only for the final
@@ -136,7 +156,7 @@ docker compose up --build
 ```
 
 Windows needs OpenSSH Client (`ssh.exe` and `scp.exe`) and SSH access to that
-VM. From the Windows repository root, copy and verify only the public VM CA:
+VM. From the Windows server repository root, copy and verify only the public VM CA:
 
 ```powershell
 make desktop-dev-tools
@@ -212,7 +232,8 @@ List available code-signing certificates and copy the intended thumbprint:
 Get-ChildItem Cert:\CurrentUser\My -CodeSigningCert
 ```
 
-Then build from the repository root:
+Then build from the server repository root (or invoke `build.ps1` directly in
+the client checkout):
 
 ```powershell
 make desktop-release SERVER_URL=https://time.example.com VERSION=1.0.0 SIGNING_CERT_THUMBPRINT=0123456789ABCDEF
@@ -221,7 +242,7 @@ make desktop-release SERVER_URL=https://time.example.com VERSION=1.0.0 SIGNING_C
 The release target rejects HTTP, URL paths, credentials, query strings,
 fragments, and localhost. It runs the desktop tests, embeds the HTTPS origin,
 builds the executable and installer, signs both with SHA-256 plus a trusted
-timestamp, and creates `desktop/installer/SHA256SUMS-<version>.txt`.
+timestamp, and creates `installer/SHA256SUMS-<version>.txt` in the client checkout.
 
 For a private installation test before a code-signing certificate is
 available, use the deliberately named unsigned target:

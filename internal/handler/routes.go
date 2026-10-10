@@ -8,6 +8,7 @@ func NewMux(authHandlers ...*AuthHandler) *http.ServeMux {
 	mux := http.NewServeMux()
 
 	mux.HandleFunc("/charts", Charts)
+	mux.HandleFunc("/download", DownloadPage)
 	mux.HandleFunc("/health", Health)
 	mux.HandleFunc("/login", LoginPage)
 	if len(authHandlers) == 0 || authHandlers[0] == nil {
