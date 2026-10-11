@@ -242,9 +242,18 @@ func TestRecoveryCodeGrantsOnePasskeyAddProof(t *testing.T) {
 	if err := json.Unmarshal(login.Body.Bytes(), &session); err != nil || session.Token == "" {
 		t.Fatalf("login failed: %s", login.Body.String())
 	}
-	code := "1234567890123456789012"
-	codeHash := sha256.Sum256([]byte(code))
-	users.recoveryCodes[created.ID] = map[string]bool{hex.EncodeToString(codeHash[:]): true}
+	regenerateProof := grantStepUp(t, users, session.Token, created.ID, "codes-regenerate")
+	generated := requestCookieJSON(t, mux, http.MethodPost, "/api/me/security/recovery-codes", regenerateProof, session.Token)
+	if generated.Code != http.StatusOK {
+		t.Fatalf("code generation status=%d body=%s", generated.Code, generated.Body.String())
+	}
+	var generatedCodes struct {
+		Codes []string `json:"recovery_codes"`
+	}
+	if err := json.Unmarshal(generated.Body.Bytes(), &generatedCodes); err != nil || len(generatedCodes.Codes) != 10 {
+		t.Fatalf("recovery codes missing: %s", generated.Body.String())
+	}
+	code := generatedCodes.Codes[0]
 	response := requestCookieJSON(t, mux, http.MethodPost, "/api/me/security/recover-management",
 		map[string]string{"recovery_code": code}, session.Token)
 	if response.Code != http.StatusOK {

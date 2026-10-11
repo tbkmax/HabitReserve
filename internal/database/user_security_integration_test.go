@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
+	"encoding/base64"
 	"errors"
 	"os"
 	"sync"
@@ -119,6 +120,29 @@ func TestSecurityStorePostgresTransactions(t *testing.T) {
 	}
 	if err := store.CreateDesktopSession(ctx, created.ID, 1, oldDesktopHash[:], time.Now().Add(time.Hour)); !errors.Is(err, user.ErrNotFound) {
 		t.Fatalf("old desktop authorization created a session: %v", err)
+	}
+	codeBytes := make([]byte, 16)
+	if _, err := rand.Read(codeBytes); err != nil {
+		t.Fatal(err)
+	}
+	newCode := base64.RawURLEncoding.EncodeToString(codeBytes)
+	newCodeHash := sha256.Sum256([]byte(newCode))
+	if err := store.ReplaceRecoveryCodes(ctx, created.ID, [][]byte{newCodeHash[:]}); err != nil {
+		t.Fatal(err)
+	}
+	proofSecret := sha256.Sum256([]byte(uuid.NewString()))
+	sessionHash := sha256.Sum256([]byte(uuid.NewString()))
+	proof := user.SecurityChallenge{ID: uuid.NewString(), UserID: created.ID,
+		Purpose: "stepup:passkey-add", SessionHash: sessionHash[:], SecretHash: proofSecret[:],
+		ExpiresAt: time.Now().Add(5 * time.Minute)}
+	if err := store.RedeemRecoveryCodeForPasskeyAdd(ctx, created.ID, newCodeHash[:], proof); err != nil {
+		t.Fatalf("new recovery code could not authorize passkey replacement: %v", err)
+	}
+	if err := store.RedeemRecoveryCodeForPasskeyAdd(ctx, created.ID, newCodeHash[:], proof); !errors.Is(err, user.ErrRecoveryInvalid) {
+		t.Fatalf("reused passkey replacement code was accepted: %v", err)
+	}
+	if err := store.ConsumeStepUp(ctx, created.ID, proof.ID, proofSecret[:], sessionHash[:], "passkey-add"); err != nil {
+		t.Fatalf("replacement proof could not be used: %v", err)
 	}
 	if err := pool.QueryRow(ctx, `DELETE FROM users WHERE id=$1 RETURNING id`, created.ID).Scan(new(int64)); err != nil {
 		t.Fatal(err)

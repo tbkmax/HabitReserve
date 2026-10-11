@@ -26,6 +26,7 @@ Resolve any rows before deployment; migration `000021` aborts without partial ch
 The browser calls `navigator.credentials.create()` with the server's options. `POST /api/register/finish` checks challenge, RP ID, exact origin, user verification, credential ownership and signature through `go-webauthn`. The pending row is locked and can finish once. One transaction creates the user, initial display name, timer state/history, passkey, security events, and ten recovery-code hashes. If the response is lost, sign in and regenerate codes; plaintext cannot be recovered from storage.
 
 Recovery codes are 128-bit random values, shown once with copy, download, and print actions. Store them separate from the PC. Existing password-only accounts also receive codes when they enroll their first passkey. The database stores only SHA-256 hashes and marks used codes; regeneration replaces all earlier codes.
+The saved file and “Copy all for backup” contain ten codes. Recovery and passkey replacement accept exactly one 22-character code line at a time; each displayed line has its own copy button. Pasting the full backup is rejected before an API request.
 
 ## Recovery and security actions
 

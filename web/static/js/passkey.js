@@ -52,5 +52,34 @@
         if (!available()) throw new Error('Passkeys are unavailable in this browser. Use a saved recovery code.');
         return serialize(await navigator.credentials.get({ publicKey: requestOptions(options) }));
     }
-    window.HabitReservePasskey = { available, create, get, message };
+    function singleRecoveryCode(value) {
+        const code = value.trim();
+        if (/\s/.test(code) || !/^[A-Za-z0-9_-]{22}$/.test(code)) {
+            throw new Error('Paste one recovery code line, not the full list. Each code is 22 characters.');
+        }
+        return code;
+    }
+    function renderRecoveryCodes(list, codes) {
+        list.replaceChildren();
+        for (const code of codes) {
+            const item = document.createElement('li');
+            const value = document.createElement('code');
+            value.textContent = code;
+            const copy = document.createElement('button');
+            copy.type = 'button';
+            copy.className = 'button';
+            copy.textContent = 'Copy this code';
+            copy.addEventListener('click', async () => {
+                try {
+                    await navigator.clipboard.writeText(code);
+                    copy.textContent = 'Copied';
+                } catch (_) {
+                    copy.textContent = 'Copy failed; select the code';
+                }
+            });
+            item.append(value, copy);
+            list.append(item);
+        }
+    }
+    window.HabitReservePasskey = { available, create, get, message, singleRecoveryCode, renderRecoveryCodes };
 })();

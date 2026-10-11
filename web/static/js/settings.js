@@ -128,7 +128,9 @@
         try {
             let proof = {};
             if (passkeys.length) {
-                const recoveryCode = document.getElementById('managementRecoveryCode').value.trim();
+                const recoveryCodeInput = document.getElementById('managementRecoveryCode').value.trim();
+                const recoveryCode = recoveryCodeInput
+                    ? window.HabitReservePasskey.singleRecoveryCode(recoveryCodeInput) : '';
                 proof = recoveryCode
                     ? await api('/api/me/security/recover-management', 'POST', { recovery_code: recoveryCode })
                     : await stepUp('passkey-add');
@@ -157,7 +159,7 @@
         const section = document.getElementById('settingsRecoveryCodes');
         const text = document.getElementById('settingsRecoveryCodesText');
         const content = `HabitReserve recovery codes\nAccount username: ${currentUsername}\n\n${codes.join('\n')}\n`;
-        text.textContent = codes.join('\n'); section.hidden = false;
+        window.HabitReservePasskey.renderRecoveryCodes(text, codes); section.hidden = false;
         document.getElementById('copySettingsCodes').onclick = () => navigator.clipboard.writeText(content);
         document.getElementById('downloadSettingsCodes').onclick = () => {
             const url = URL.createObjectURL(new Blob([content], { type: 'text/plain' }));
@@ -166,7 +168,7 @@
         };
         document.getElementById('printSettingsCodes').onclick = () => window.print();
         await new Promise(resolve => { document.getElementById('savedSettingsCodes').onclick = resolve; });
-        text.textContent = ''; section.hidden = true;
+        text.replaceChildren(); section.hidden = true;
     }
 
     document.getElementById('regenerateCodes').addEventListener('click', async event => {

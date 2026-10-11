@@ -34,8 +34,9 @@
         if (!grant && !code.value.trim()) { message.textContent = 'Use a passkey or enter a recovery code first.'; return; }
         const button = form.querySelector('[type="submit"]'); button.disabled = true;
         try {
+            const recoveryCode = grant ? '' : window.HabitReservePasskey.singleRecoveryCode(code.value);
             await post('/api/recovery/reset', {
-                username: username.value.trim(), recovery_code: grant ? '' : code.value.trim(),
+                username: username.value.trim(), recovery_code: recoveryCode,
                 grant_id: grant?.grant_id || '', reset_token: grant?.reset_token || '',
                 password: password.value, password_confirmation: confirmation.value,
             });

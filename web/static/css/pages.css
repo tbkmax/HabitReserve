@@ -94,6 +94,19 @@ input, textarea, select {
 textarea { min-height: 112px; resize: vertical; }
 .form-message { min-height: 24px; margin: 0; color: var(--danger); font-size: 14px; }
 
+.recovery-code-list {
+    display: grid;
+    gap: 8px;
+    margin: 0;
+    padding: 16px 16px 16px 44px;
+    background: var(--canvas-soft);
+    border: 1px solid var(--hairline);
+    border-radius: var(--radius);
+}
+.recovery-code-list li { padding-left: 4px; color: var(--mute); }
+.recovery-code-list code { color: var(--ink); font: 400 13px/20px var(--mono); overflow-wrap: anywhere; }
+.recovery-code-list .button { margin: 4px 0 4px 12px; padding: 6px 10px; font-size: 12px; }
+
 @media (max-width: 720px) {
     .page-shell { width: min(100% - 32px, 960px); padding: 112px 0 32px; }
 }

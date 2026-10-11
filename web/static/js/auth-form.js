@@ -113,7 +113,7 @@
         const card = document.getElementById('recoveryCodesCard');
         const text = document.getElementById('recoveryCodesText');
         const content = `HabitReserve recovery codes\nAccount username: ${form.username.value.trim()}\n\n${codes.join('\n')}\n`;
-        text.textContent = codes.join('\n');
+        window.HabitReservePasskey.renderRecoveryCodes(text, codes);
         form.hidden = true;
         card.hidden = false;
         document.getElementById('copyRecoveryCodes').onclick = () => navigator.clipboard.writeText(content);
@@ -124,7 +124,7 @@
         };
         document.getElementById('printRecoveryCodes').onclick = () => window.print();
         await new Promise(resolve => { document.getElementById('savedRecoveryCodes').onclick = resolve; });
-        text.textContent = '';
+        text.replaceChildren();
         card.hidden = true;
     }
 

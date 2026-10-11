@@ -7,15 +7,15 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="/static/css/pages.css">
+    <link rel="stylesheet" href="/static/css/pages.css?v=20261011.1">
     <link rel="stylesheet" href="/static/css/navigation.css">
     <link rel="stylesheet" href="/static/css/account-nav.css">
-    <link rel="stylesheet" href="/static/css/settings.css">
+    <link rel="stylesheet" href="/static/css/settings.css?v=20261011.1">
     <script src="/static/js/vendor/motion-14.0.0.js" defer></script>
     <script src="/static/js/site-motion.js?v=20261007.2" defer></script>
     <script src="/static/js/account-nav.js?v=20260925.2" defer></script>
-    <script src="/static/js/passkey.js?v=20261010.1" defer></script>
-    <script src="/static/js/settings.js?v=20261010.1" defer></script>
+    <script src="/static/js/passkey.js?v=20261011.1" defer></script>
+    <script src="/static/js/settings.js?v=20261011.1" defer></script>
 </head>
 <body class="app-with-sidebar">
     <!-- APP_NAVIGATION -->
@@ -57,10 +57,10 @@
             <ul id="passkeyList"></ul>
             <div class="form-field"><label for="passkeyName">Name for new passkey</label><input id="passkeyName" maxlength="80" placeholder="e.g. iPhone"></div>
             <div class="form-field" id="initialPasskeyPasswordField"><label for="initialPasskeyPassword">Current password for first passkey</label><input id="initialPasskeyPassword" type="password" autocomplete="current-password"></div>
-            <div class="form-field"><label for="managementRecoveryCode">Lost every passkey? Enter one saved recovery code</label><input id="managementRecoveryCode" autocomplete="off" spellcheck="false"></div>
+            <div class="form-field"><label for="managementRecoveryCode">Lost every passkey? Paste one saved recovery code line</label><input id="managementRecoveryCode" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"><p class="settings-note">The downloaded backup and “Copy all” contain ten codes. Select one line only.</p></div>
             <p class="form-message" id="passkeyMessage" role="status"></p>
             <div class="settings-actions"><button class="button primary" id="addPasskey" type="button">Add passkey</button><button class="button" id="regenerateCodes" type="button">Regenerate recovery codes</button></div>
-            <div id="settingsRecoveryCodes" hidden><p class="settings-note">Save these codes now. They will not be shown again.</p><pre id="settingsRecoveryCodesText"></pre><div class="settings-actions"><button class="button" id="copySettingsCodes" type="button">Copy</button><button class="button" id="downloadSettingsCodes" type="button">Download</button><button class="button" id="printSettingsCodes" type="button">Print</button><button class="button primary" id="savedSettingsCodes" type="button">I saved them</button></div></div>
+            <div id="settingsRecoveryCodes" hidden><p class="settings-note">Save these codes now. They will not be shown again. To recover, paste just one code line.</p><ol class="recovery-code-list" id="settingsRecoveryCodesText"></ol><div class="settings-actions"><button class="button" id="copySettingsCodes" type="button">Copy all for backup</button><button class="button" id="downloadSettingsCodes" type="button">Download</button><button class="button" id="printSettingsCodes" type="button">Print</button><button class="button primary" id="savedSettingsCodes" type="button">I saved them</button></div></div>
             <p class="settings-note">If you lose your password, all passkeys, and all recovery codes, automatic recovery is unavailable.</p>
         </section>
         <form class="settings-card danger-zone" id="deleteAccountForm" hidden>

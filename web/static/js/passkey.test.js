@@ -5,11 +5,15 @@ const vm = require('node:vm');
 
 function browser() {
     const calls = [];
+    const copied = [];
+    const element = () => ({ children: [], listeners: {}, append(...items) { this.children.push(...items); },
+        replaceChildren() { this.children = []; }, addEventListener(name, callback) { this.listeners[name] = callback; } });
     const credential = { toJSON: () => ({ id: 'credential-1', response: { clientDataJSON: 'AQID' } }) };
     const context = {
         window: { PublicKeyCredential: {} },
         PublicKeyCredential: {},
-        navigator: { credentials: {
+        document: { createElement: element },
+        navigator: { clipboard: { writeText: async value => { copied.push(value); } }, credentials: {
             create: async options => { calls.push(['create', options]); return credential; },
             get: async options => { calls.push(['get', options]); return credential; },
         } },
@@ -17,7 +21,7 @@ function browser() {
         btoa: value => Buffer.from(value, 'binary').toString('base64'),
     };
     vm.runInNewContext(fs.readFileSync(__dirname + '/passkey.js', 'utf8'), context);
-    return { passkey: context.window.HabitReservePasskey, calls };
+    return { passkey: context.window.HabitReservePasskey, calls, copied, element };
 }
 
 test('WebAuthn options decode base64url data and return serializable credentials', async () => {
@@ -38,4 +42,21 @@ test('cancelled and unsupported passkey ceremonies have useful messages', () => 
     const { passkey } = browser();
     assert.match(passkey.message({ name: 'NotAllowedError' }), /cancelled or timed out/);
     assert.match(passkey.message({ name: 'NotSupportedError' }), /recovery code/);
+});
+
+test('recovery input accepts one code and explains why a copied backup fails', () => {
+    const { passkey } = browser();
+    const code = 'AbCdEfGhIjKlMnOpQrStUv';
+    assert.equal(passkey.singleRecoveryCode(`  ${code}\n`), code);
+    assert.throws(() => passkey.singleRecoveryCode(`${code}\n${code}`), /one recovery code line/);
+    assert.throws(() => passkey.singleRecoveryCode(`HabitReserve recovery codes\n${code}`), /one recovery code line/);
+});
+
+test('each displayed recovery code copies only its own line', async () => {
+    const { passkey, copied, element } = browser();
+    const codes = ['AbCdEfGhIjKlMnOpQrStUv', 'WxYzAbCdEfGhIjKlMnOpQr'];
+    const list = element();
+    passkey.renderRecoveryCodes(list, codes);
+    await list.children[1].children[1].listeners.click();
+    assert.deepEqual(copied, [codes[1]]);
 });
