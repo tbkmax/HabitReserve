@@ -1,0 +1,6 @@
+# ONLY FOR LOCAL, database check purpose 
+# ssh -N -L 5433:127.0.0.1:5432 username@local_server_IP
+services:
+  db:
+    ports:
+      - "127.0.0.1:5432:5432"

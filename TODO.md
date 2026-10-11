@@ -75,19 +75,6 @@
 - [ ] Follow `doc/DESIGN.txt` for every admin user-log, report, review, status, dialog, table, and responsive layout change; keep privileged controls visually distinct and accessible
 - [ ] Write and maintain the easy implementation summary in `doc/anti_cheat_and_user_reports.md`
 
-#### 9.3 Update system
-- [x] Give the Windows client one authoritative version in the Git repository; use it for the app, Windows executable metadata, installer metadata and filename, and release tag. Reject mismatched versions in the release build.
-- [ ] Publish the first signed, immutable Windows installer and checksums from `tbkmax/HabitReserve_Clients`. Its release workflow creates a draft with a fixed-name `latest.json` asset containing the version, installer URL, SHA-256 checksum, and release-notes URL; finish signing setup, clean-machine verification, and manual publication. Keep release files and update metadata off the HabitReserve Go server and database.
-- [x] Let the Windows client check the public GitHub Release `latest.json` asset directly at launch and no more than once per day when automatic checks are enabled by default. Add a manual Check for updates button that works even when automatic checks are off. Ask before installing a newer version; do not silently install it.
-- [x] Download the installer directly from the published release asset, verify its checksum and approved Windows code signature, then launch it after the app closes. Preserve user settings and sign-in across upgrades; handle offline checks and failed downloads safely.
-
-#### 9.5 Create a windows installer for HabitReserve
-- [ ] finish 9.3
-- [ ] Finish the existing Inno Setup installer with the release version, publisher, architecture, and icon in Windows metadata and a versioned installer filename; sign and test the installer on a clean Windows machine.
-- [x] Let users choose the program installation folder and preserve it on upgrades. Keep refresh tokens in Windows Credential Manager and user preferences in per-user storage so upgrades do not erase them; do not put those saved values in the program folder.
-- [ ] Make installation and upgrades register one working Windows uninstall entry, and test uninstall behavior on a clean Windows machine.
-- [x] Add a Download page and sidebar tab following `doc/DESIGN.txt`. Link directly to the public `tbkmax/HabitReserve_Clients` GitHub Releases page so GitHub serves the installer; do not add a HabitReserve download endpoint, proxy, or server-side redirect.
-
 #### New system: level system
 - [ ] This will lock DM or many other feature that people might create account just make the environments terrible
 - [ ] Let admin dashboard can set the exp requirements to unlock add friends, DM feature
