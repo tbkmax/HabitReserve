@@ -46,7 +46,7 @@ func (s *DatabaseStore) UpdateAccountPolicy(ctx context.Context, actor Administr
 }
 
 func (s *DatabaseStore) Whitelist(ctx context.Context) ([]accountcleanup.WhitelistEntry, error) {
-	rows, err := s.pool.Query(ctx, `SELECT w.user_id,us.display_name,u.email,w.reason,u.is_demo,w.created_at FROM account_auto_delete_whitelist w JOIN users u ON u.id=w.user_id JOIN user_settings us ON us.user_id=u.id ORDER BY w.created_at`)
+	rows, err := s.pool.Query(ctx, `SELECT w.user_id,u.login_name,COALESCE(u.email,''),w.reason,u.is_demo,w.created_at FROM account_auto_delete_whitelist w JOIN users u ON u.id=w.user_id ORDER BY w.created_at`)
 	if err != nil {
 		return nil, fmt.Errorf("query account whitelist: %w", err)
 	}

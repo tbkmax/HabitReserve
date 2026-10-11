@@ -12,8 +12,15 @@ import (
 )
 
 func (s *UserStore) ByEmail(ctx context.Context, email string) (user.User, error) {
-	return s.queryOne(ctx, `SELECT id, email, password_hash, created_at, can_self_delete, suspended_at IS NOT NULL OR deletion_due_at IS NOT NULL FROM users WHERE email = $1`, email)
+	return s.queryOne(ctx, accountSelect+` WHERE email = $1`, email)
 }
+
+func (s *UserStore) ByLoginName(ctx context.Context, loginName string) (user.User, error) {
+	return s.queryOne(ctx, accountSelect+` WHERE lower(login_name) = lower($1)`, loginName)
+}
+
+const accountSelect = `SELECT id, COALESCE(email, ''), login_name, password_hash, webauthn_handle,
+	 auth_version, created_at, can_self_delete, suspended_at IS NOT NULL OR deletion_due_at IS NOT NULL FROM users`
 
 func (s *UserStore) ProfileByID(ctx context.Context, id int64) (user.Profile, error) {
 	const query = `SELECT u.id, s.display_name, s.bio, COALESCE(s.country_code, ''),
@@ -42,15 +49,26 @@ func (s *UserStore) UpdateSettings(ctx context.Context, id int64, update user.Se
 }
 
 func (s *UserStore) UpdateAccount(ctx context.Context, id int64, update user.AccountUpdate) (user.User, error) {
-	const query = `UPDATE users SET email=$2,
-		password_hash=COALESCE(NULLIF($3, ''), password_hash)
-		WHERE id=$1 RETURNING id, email, password_hash, created_at, can_self_delete`
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return user.User{}, err
+	}
+	defer tx.Rollback(ctx)
+	const query = `UPDATE users SET email=NULLIF($2,''), login_name=$3,
+		password_hash=COALESCE(NULLIF($4, ''), password_hash),
+		auth_version=auth_version+1
+		WHERE id=$1 AND suspended_at IS NULL AND deletion_due_at IS NULL
+		RETURNING id, COALESCE(email, ''), login_name, password_hash,
+		webauthn_handle, auth_version, created_at, can_self_delete`
 	var value user.User
-	err := s.pool.QueryRow(ctx, query, id, update.Email, update.PasswordHash).Scan(
-		&value.ID, &value.Email, &value.PasswordHash, &value.CreatedAt, &value.CanSelfDelete,
+	err = tx.QueryRow(ctx, query, id, update.Email, update.LoginName, update.PasswordHash).Scan(
+		&value.ID, &value.Email, &value.LoginName, &value.PasswordHash, &value.WebAuthnHandle, &value.AuthVersion, &value.CreatedAt, &value.CanSelfDelete,
 	)
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) && pgErr.Code == "23505" {
+		if pgErr.ConstraintName == "users_login_name_unique_idx" {
+			return user.User{}, user.ErrDisplayNameExists
+		}
 		return user.User{}, user.ErrEmailExists
 	}
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -59,11 +77,26 @@ func (s *UserStore) UpdateAccount(ctx context.Context, id int64, update user.Acc
 	if err != nil {
 		return user.User{}, fmt.Errorf("update account: %w", err)
 	}
+	if _, err = tx.Exec(ctx, `DELETE FROM desktop_sessions WHERE user_id=$1`, id); err != nil {
+		return user.User{}, err
+	}
+	if _, err = tx.Exec(ctx, `INSERT INTO user_security_events(user_id,event_type) VALUES ($1,$2)`, id,
+		func() string {
+			if update.PasswordHash != "" {
+				return "password.changed"
+			}
+			return "username.changed"
+		}()); err != nil {
+		return user.User{}, err
+	}
+	if err = tx.Commit(ctx); err != nil {
+		return user.User{}, err
+	}
 	return value, nil
 }
 
 // DeleteAccount permanently removes an account after atomically confirming its
-// current display name. Foreign-key cascades remove all product data owned by
+// current account username. Foreign-key cascades remove all product data owned by
 // or connected to the user.
 func (s *UserStore) DeleteAccount(ctx context.Context, id int64, confirmedDisplayName string) error {
 	tx, err := s.pool.Begin(ctx)
@@ -72,11 +105,10 @@ func (s *UserStore) DeleteAccount(ctx context.Context, id int64, confirmedDispla
 	}
 	defer tx.Rollback(ctx)
 
-	var displayName string
+	var loginName string
 	var allowed bool
 	var demo bool
-	err = tx.QueryRow(ctx, `SELECT s.display_name,u.can_self_delete,u.is_demo FROM users u
-		JOIN user_settings s ON s.user_id=u.id WHERE u.id=$1 FOR UPDATE OF u`, id).Scan(&displayName, &allowed, &demo)
+	err = tx.QueryRow(ctx, `SELECT u.login_name,u.can_self_delete,u.is_demo FROM users u WHERE u.id=$1 FOR UPDATE`, id).Scan(&loginName, &allowed, &demo)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return user.ErrNotFound
 	}
@@ -86,7 +118,7 @@ func (s *UserStore) DeleteAccount(ctx context.Context, id int64, confirmedDispla
 	if !allowed || demo {
 		return user.ErrForbidden
 	}
-	if displayName != confirmedDisplayName {
+	if loginName != confirmedDisplayName {
 		return user.ErrConfirmationMismatch
 	}
 
@@ -122,14 +154,15 @@ func (s *UserStore) queryProfile(ctx context.Context, query string, arguments ..
 }
 
 func (s *UserStore) ByID(ctx context.Context, id int64) (user.User, error) {
-	return s.queryOne(ctx, `SELECT id, email, password_hash, created_at, can_self_delete, suspended_at IS NOT NULL OR deletion_due_at IS NOT NULL FROM users WHERE id = $1`, id)
+	return s.queryOne(ctx, accountSelect+` WHERE id = $1`, id)
 }
 
 func (s *UserStore) queryOne(ctx context.Context, query string, argument any) (user.User, error) {
 	var value user.User
 	var suspended bool
 	err := s.pool.QueryRow(ctx, query, argument).Scan(
-		&value.ID, &value.Email, &value.PasswordHash, &value.CreatedAt, &value.CanSelfDelete, &suspended,
+		&value.ID, &value.Email, &value.LoginName, &value.PasswordHash, &value.WebAuthnHandle,
+		&value.AuthVersion, &value.CreatedAt, &value.CanSelfDelete, &suspended,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return user.User{}, user.ErrNotFound

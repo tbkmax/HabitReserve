@@ -28,12 +28,24 @@ func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	input.Email = strings.ToLower(strings.TrimSpace(input.Email))
-	identity := privateKey(input.Email)
+	input.Username = strings.TrimSpace(input.Username)
+	legacyEmail := input.Email != "" && input.Username == ""
+	if (input.Email == "") == (input.Username == "") {
+		writeError(w, http.StatusBadRequest, "enter an account username or existing account email")
+		return
+	}
+	identity := privateKey(strings.ToLower(input.Username) + "\x00" + input.Email)
 	if decision := h.abuse.guard.LoginAllowed(identity); !decision.Allowed {
 		h.abuse.denyAPI(w, r, "login.identity", decision.RetryAfter)
 		return
 	}
-	found, err := h.accounts.ByEmail(r.Context(), input.Email)
+	var found user.User
+	var err error
+	if legacyEmail {
+		found, err = h.accounts.ByEmail(r.Context(), input.Email)
+	} else {
+		found, err = h.accounts.ByLoginName(r.Context(), input.Username)
+	}
 	if errors.Is(err, user.ErrNotFound) || errors.Is(err, user.ErrSuspended) {
 		checkDummyPassword(input.Password)
 		decision := h.abuse.guard.LoginFailed(identity)
@@ -41,7 +53,7 @@ func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 			h.abuse.denyAPI(w, r, "login.identity", decision.RetryAfter)
 			return
 		}
-		writeError(w, http.StatusUnauthorized, "invalid email or password")
+		writeError(w, http.StatusUnauthorized, "invalid username or password")
 		return
 	}
 	if err != nil {
@@ -54,11 +66,11 @@ func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 			h.abuse.denyAPI(w, r, "login.identity", decision.RetryAfter)
 			return
 		}
-		writeError(w, http.StatusUnauthorized, "invalid email or password")
+		writeError(w, http.StatusUnauthorized, "invalid username or password")
 		return
 	}
 	h.abuse.guard.LoginSucceeded(identity)
-	token, err := h.tokens.Create(found.ID)
+	token, err := h.tokens.CreateVersion(found.ID, found.AuthVersion)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "could not log in")
 		return
@@ -83,11 +95,13 @@ func (h *AuthHandler) Logout(w http.ResponseWriter, r *http.Request) {
 	h.clearSessionCookies(w, r)
 	if tokenErr == nil {
 		if claims, err := h.tokens.Parse(token); err == nil {
-			if err := h.presence.EndAllPresence(r.Context(), claims.UserID); err != nil && !errors.Is(err, user.ErrNotFound) {
-				writeError(w, http.StatusInternalServerError, "could not log out")
-				return
+			if found, lookupErr := h.accounts.ByID(r.Context(), claims.UserID); lookupErr == nil && found.AuthVersion == claims.Version {
+				if err := h.presence.EndAllPresence(r.Context(), claims.UserID); err != nil && !errors.Is(err, user.ErrNotFound) {
+					writeError(w, http.StatusInternalServerError, "could not log out")
+					return
+				}
+				h.publishFriendPresence(r.Context(), claims.UserID, false)
 			}
-			h.publishFriendPresence(r.Context(), claims.UserID, false)
 		}
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -119,12 +133,17 @@ func (h *AuthHandler) Authenticate(next http.Handler) http.Handler {
 		if source == credentialCookie && isUnsafeMethod(r.Method) && !h.requireCSRF(w, r, token) {
 			return
 		}
-		if _, err := h.accounts.ByID(r.Context(), claims.UserID); err != nil {
+		found, err := h.accounts.ByID(r.Context(), claims.UserID)
+		if err != nil {
 			if errors.Is(err, user.ErrNotFound) || errors.Is(err, user.ErrSuspended) {
 				writeError(w, http.StatusUnauthorized, "account unavailable")
 				return
 			}
 			writeError(w, http.StatusInternalServerError, "could not authenticate user")
+			return
+		}
+		if claims.Version != found.AuthVersion {
+			writeError(w, http.StatusUnauthorized, "invalid or expired token")
 			return
 		}
 		ctx := context.WithValue(r.Context(), userIDContextKey{}, claims.UserID)
@@ -141,7 +160,8 @@ func (h *AuthHandler) optionalUserID(r *http.Request) (int64, bool) {
 	if err != nil {
 		return 0, false
 	}
-	if _, err := h.accounts.ByID(r.Context(), claims.UserID); err != nil {
+	found, err := h.accounts.ByID(r.Context(), claims.UserID)
+	if err != nil || found.AuthVersion != claims.Version {
 		return 0, false
 	}
 	return claims.UserID, true

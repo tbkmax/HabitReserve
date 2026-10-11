@@ -60,7 +60,7 @@ func (s *DatabaseStore) deleteOneDueAccount(ctx context.Context, jobID int64) (b
 	defer tx.Rollback(ctx)
 	var id int64
 	var label string
-	err = tx.QueryRow(ctx, `SELECT u.id,us.display_name
+	err = tx.QueryRow(ctx, `SELECT u.id,u.login_name
 		FROM users u JOIN user_settings us ON us.user_id=u.id
 		WHERE u.deletion_due_at <= NOW() AND NOT u.is_demo
 		AND NULLIF(us.avatar_object_key,'') IS NULL AND NULLIF(us.banner_object_key,'') IS NULL

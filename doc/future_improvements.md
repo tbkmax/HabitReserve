@@ -40,7 +40,7 @@ claiming the container path is verified.
 
 ### Runtime and infrastructure
 
-- Go 1.25 for the current build, or pin and test the intended supported Go
+- Go 1.26 for the current build, or pin and test the intended supported Go
   version consistently in `README.md`, Docker, and CI.
 - PostgreSQL 16 or a compatible managed PostgreSQL service.
 - A domain, HTTPS termination, DNS, and a reverse proxy or load balancer.
@@ -150,7 +150,7 @@ rejects missing critical values and documented secret placeholders.
   timers, SSE, admin authorization, and direct messages. PostgreSQL integration
   and browser end-to-end coverage are the largest testing gaps.
 - The README currently calls the server “production-ready” and says Go 1.24+,
-  while the module and Dockerfile target Go 1.25. Update that wording/version
+  while the module and Dockerfile target Go 1.26. Update that wording/version
   before publishing the repository.
 - **Completed 2026-09-26:** the desktop server URL is deployment-controlled,
   defaults to the local HTTPS proxy for source development, and uses normal

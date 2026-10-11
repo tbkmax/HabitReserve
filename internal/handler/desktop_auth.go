@@ -22,6 +22,7 @@ var desktopChallengePattern = regexp.MustCompile(`^[A-Za-z0-9_-]{43,128}$`)
 
 type desktopAuthorizationCode struct {
 	userID        int64
+	authVersion   int64
 	redirectURI   string
 	codeChallenge string
 	expiresAt     time.Time
@@ -53,20 +54,20 @@ func (c *desktopAuthorizationCodes) create(value desktopAuthorizationCode) (stri
 	return code, nil
 }
 
-func (c *desktopAuthorizationCodes) consume(code, redirectURI, verifier string) (int64, bool) {
+func (c *desktopAuthorizationCodes) consume(code, redirectURI, verifier string) (int64, int64, bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	value, ok := c.codes[code]
 	delete(c.codes, code)
 	if !ok || !value.expiresAt.After(c.now()) || value.redirectURI != redirectURI {
-		return 0, false
+		return 0, 0, false
 	}
 	digest := sha256.Sum256([]byte(verifier))
 	challenge := base64.RawURLEncoding.EncodeToString(digest[:])
 	if challenge != value.codeChallenge {
-		return 0, false
+		return 0, 0, false
 	}
-	return value.userID, true
+	return value.userID, value.authVersion, true
 }
 
 // DesktopAuthorize hands a one-time PKCE-protected code back to a loopback
@@ -109,12 +110,13 @@ func (h *AuthHandler) DesktopAuthorize(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/login?next="+url.QueryEscape(next), http.StatusSeeOther)
 		return
 	}
-	if _, err := h.accounts.ByID(r.Context(), claims.UserID); err != nil {
+	found, err := h.accounts.ByID(r.Context(), claims.UserID)
+	if err != nil || found.AuthVersion != claims.Version {
 		http.Redirect(w, r, "/login", http.StatusSeeOther)
 		return
 	}
 	code, err := h.desktopAuth.create(desktopAuthorizationCode{
-		userID: claims.UserID, redirectURI: redirectURI, codeChallenge: challenge, expiresAt: time.Now().Add(2 * time.Minute),
+		userID: claims.UserID, authVersion: found.AuthVersion, redirectURI: redirectURI, codeChallenge: challenge, expiresAt: time.Now().Add(2 * time.Minute),
 	})
 	if err != nil {
 		http.Error(w, "could not authorize desktop app", http.StatusInternalServerError)
@@ -154,15 +156,22 @@ func (h *AuthHandler) DesktopToken(w http.ResponseWriter, r *http.Request) {
 	if !h.abuse.allowAPI(w, r, h.abuse.config.DesktopTokenSecret, privateKey(input.GrantType+"\x00"+secret)) {
 		return
 	}
-	var userID int64
+	var userID, sessionVersion int64
 	switch input.GrantType {
 	case "authorization_code":
 		var ok bool
-		userID, ok = h.desktopAuth.consume(input.Code, input.RedirectURI, input.CodeVerifier)
+		var codeVersion int64
+		userID, codeVersion, ok = h.desktopAuth.consume(input.Code, input.RedirectURI, input.CodeVerifier)
 		if !ok {
 			writeError(w, http.StatusUnauthorized, "invalid or expired authorization code")
 			return
 		}
+		found, err := h.accounts.ByID(r.Context(), userID)
+		if err != nil || found.AuthVersion != codeVersion {
+			writeError(w, http.StatusUnauthorized, "invalid or expired authorization code")
+			return
+		}
+		sessionVersion = codeVersion
 	case "refresh_token":
 		if input.RefreshToken == "" {
 			writeError(w, http.StatusBadRequest, "refresh_token is required")
@@ -183,7 +192,7 @@ func (h *AuthHandler) DesktopToken(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		userID = session.UserID
-		h.writeDesktopTokens(w, r, userID, newRefresh, false)
+		h.writeDesktopTokens(w, r, userID, session.AuthVersion, newRefresh, false)
 		return
 	default:
 		writeError(w, http.StatusBadRequest, "grant_type must be authorization_code or refresh_token")
@@ -194,19 +203,24 @@ func (h *AuthHandler) DesktopToken(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "could not create desktop session")
 		return
 	}
-	if err := h.desktopSessions.CreateDesktopSession(r.Context(), userID, tokenHash(refreshToken), time.Now().Add(desktopRefreshTTL)); err != nil {
-		writeError(w, http.StatusInternalServerError, "could not create desktop session")
+	if err := h.desktopSessions.CreateDesktopSession(r.Context(), userID, sessionVersion, tokenHash(refreshToken), time.Now().Add(desktopRefreshTTL)); err != nil {
+		if errors.Is(err, user.ErrNotFound) {
+			writeError(w, http.StatusUnauthorized, "invalid or expired authorization code")
+		} else {
+			writeError(w, http.StatusInternalServerError, "could not create desktop session")
+		}
 		return
 	}
-	h.writeDesktopTokens(w, r, userID, refreshToken, true)
+	h.writeDesktopTokens(w, r, userID, sessionVersion, refreshToken, true)
 }
 
-func (h *AuthHandler) writeDesktopTokens(w http.ResponseWriter, r *http.Request, userID int64, refreshToken string, recordActivity bool) {
-	if _, err := h.accounts.ByID(r.Context(), userID); err != nil {
+func (h *AuthHandler) writeDesktopTokens(w http.ResponseWriter, r *http.Request, userID, sessionVersion int64, refreshToken string, recordActivity bool) {
+	found, err := h.accounts.ByID(r.Context(), userID)
+	if err != nil || found.AuthVersion != sessionVersion {
 		writeError(w, http.StatusUnauthorized, "account unavailable")
 		return
 	}
-	accessToken, err := h.tokens.Create(userID)
+	accessToken, err := h.tokens.CreateVersion(userID, sessionVersion)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "could not create desktop session")
 		return

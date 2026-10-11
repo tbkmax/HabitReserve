@@ -15,13 +15,15 @@ import (
 var ErrInvalidToken = errors.New("invalid or expired token")
 
 type Claims struct {
-	UserID int64
-	Expiry int64
+	UserID  int64
+	Expiry  int64
+	Version int64
 }
 
 type tokenClaims struct {
 	Subject string `json:"sub"`
 	Expiry  int64  `json:"exp"`
+	Version int64  `json:"ver,omitempty"`
 }
 
 type TokenManager struct {
@@ -55,8 +57,15 @@ func (m *TokenManager) ValidCSRFToken(sessionToken, csrfToken string) bool {
 }
 
 func (m *TokenManager) Create(userID int64) (string, error) {
+	return m.CreateVersion(userID, 1)
+}
+
+func (m *TokenManager) CreateVersion(userID, version int64) (string, error) {
+	if version < 1 {
+		return "", ErrInvalidToken
+	}
 	header, _ := json.Marshal(map[string]string{"alg": "HS256", "typ": "JWT"})
-	claims, err := json.Marshal(tokenClaims{Subject: strconv.FormatInt(userID, 10), Expiry: m.now().Add(m.ttl).Unix()})
+	claims, err := json.Marshal(tokenClaims{Subject: strconv.FormatInt(userID, 10), Expiry: m.now().Add(m.ttl).Unix(), Version: version})
 	if err != nil {
 		return "", err
 	}
@@ -97,7 +106,13 @@ func (m *TokenManager) Parse(token string) (Claims, error) {
 	if err != nil || userID < 1 {
 		return Claims{}, ErrInvalidToken
 	}
-	return Claims{UserID: userID, Expiry: payloadClaims.Expiry}, nil
+	if payloadClaims.Version == 0 {
+		payloadClaims.Version = 1
+	} // tokens issued before the version rollout
+	if payloadClaims.Version < 1 {
+		return Claims{}, ErrInvalidToken
+	}
+	return Claims{UserID: userID, Expiry: payloadClaims.Expiry, Version: payloadClaims.Version}, nil
 }
 
 func (m *TokenManager) sign(value string) []byte {

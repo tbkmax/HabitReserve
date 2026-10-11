@@ -31,7 +31,7 @@ Splitting handlers and stores by feature does not create separate databases or
 change dependency construction: `cmd/server` still creates one `UserStore` and
 one `AuthHandler`. Registration, HabitReserve settlement, account deletion, and
 other multi-table operations must continue to commit as a single transaction.
-`internal/user` exposes narrow account, presence, ranking, HabitReserve, friend,
+`internal/user` exposes narrow account, security, presence, ranking, HabitReserve, friend,
 message, announcement, and desktop-session store interfaces; its aggregate
 `Store` embeds them for application composition. `AuthHandler` keeps each
 feature dependency under the corresponding narrow interface.
@@ -46,12 +46,17 @@ while `admin.Store` remains the aggregate accepted by `NewHandler`.
 
 | Method | Route | Login required | Purpose |
 | --- | --- | --- | --- |
-| `POST` | `/api/register` | No | Create an account |
-| `POST` | `/api/login` | No | Log in and create a session |
+| `POST` | `/api/register` | No | Legacy signup while the rollout setting is off |
+| `POST` | `/api/register/begin`, `/api/register/finish` | No | Complete new account creation after passkey registration |
+| `POST` | `/api/login` | No | Sign in with account username and password, or use the separate existing-email path |
+| `POST` | `/api/recovery/begin`, `/api/recovery/finish`, `/api/recovery/reset` | No | Prove passkey or recovery-code control and reset a password |
 | `POST` | `/api/logout` | No | Clear the session cookie and end active presence |
 | `GET` | `/api/me` | Yes | Get the current user and profile |
 | `GET` | `/api/me/settings` | Yes | Get profile settings |
 | `PATCH` | `/api/me/settings` | Yes | Update profile settings |
+| `POST` | `/api/me/security/step-up/begin`, `/api/me/security/step-up/finish` | Yes | One-time passkey proof for a sensitive action |
+| `GET` / `POST` | `/api/me/security/passkeys` and its `begin`, `finish`, `remove` routes | Yes | List, add, and remove passkeys |
+| `POST` | `/api/me/security/recovery-codes` | Yes | Regenerate one-time recovery codes after passkey proof |
 | `GET` | `/api/profiles/{id}` | No | Get a profile if its visibility allows it |
 | `GET` | `/api/time-bank` | Yes | Get the current timer state |
 | `POST` | `/api/time-bank` | Yes | Send `work`, `play`, `stop`, or `reset_activity` |
@@ -74,8 +79,9 @@ API responses use JSON. API errors have this shape:
 {"error":"message"}
 ```
 
-Registration requires a unique 2–40 character username in addition to the
-email and password fields. The username becomes the initial profile name.
+Account usernames are unique and independent of public display names. The
+passkey signup path requires no email and returns recovery codes only once.
+See [`account_recovery.md`](account_recovery.md) for the security contract.
 
 Web pages return HTML and `/health` returns plain text. See
 [`responses.md`](responses.md) for the complete response rule.
@@ -85,6 +91,8 @@ Web pages return HTML and `/health` returns plain text. See
 - Passwords are stored as bcrypt hashes, never as plain text.
 - Login returns a token and also sets an HTTP-only session cookie.
 - Protected routes accept either the session cookie or a Bearer token.
+- Public tokens carry an account auth version. Password resets and account
+  security changes revoke existing public tokens and desktop refresh sessions.
 - Cookie-authenticated `POST`, `PUT`, `PATCH`, and `DELETE` requests require
   the signed session-bound CSRF token added by the shared browser API helper.
 - Bearer requests do not require CSRF tokens. Login and registration require

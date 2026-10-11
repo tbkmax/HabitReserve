@@ -14,7 +14,8 @@
     <script src="/static/js/vendor/motion-14.0.0.js" defer></script>
     <script src="/static/js/site-motion.js?v=20261007.2" defer></script>
     <script src="/static/js/account-nav.js?v=20260925.2" defer></script>
-    <script src="/static/js/settings.js?v=20261009.1" defer></script>
+    <script src="/static/js/passkey.js?v=20261010.1" defer></script>
+    <script src="/static/js/settings.js?v=20261010.1" defer></script>
 </head>
 <body class="app-with-sidebar">
     <!-- APP_NAVIGATION -->
@@ -23,7 +24,7 @@
         <div class="settings-layout">
             <form class="settings-card" id="settingsForm" hidden>
                 <h2>Public profile</h2>
-                <div class="form-field"><label for="displayName">Username</label><input id="displayName" name="display_name" minlength="2" maxlength="40" required autocomplete="username"></div>
+                <div class="form-field"><label for="displayName">Display name</label><input id="displayName" name="display_name" minlength="2" maxlength="40" required autocomplete="nickname"><p class="settings-note">Your public name. Changing it does not change your account username.</p></div>
                 <div class="form-field"><label for="bio">Bio</label><textarea id="bio" name="bio" maxlength="280" placeholder="A short introduction"></textarea></div>
                 <div class="form-field"><label for="countryCode">Country code</label><input id="countryCode" name="country_code" minlength="2" maxlength="2" pattern="[A-Za-z]{2}" placeholder="US"></div>
                 <div class="form-field"><label for="accentColor">Profile accent</label><div class="color-row"><input id="accentColor" name="accent_color" type="color"><input aria-label="Accent color value" value="Used across your profile" disabled></div></div>
@@ -42,16 +43,30 @@
         </div>
         <form class="settings-card account-security" id="accountForm" hidden>
             <div><p class="eyebrow">Sign-in</p><h2>Account security</h2></div>
-            <div class="form-field"><label for="accountEmail">Email</label><input id="accountEmail" name="email" type="email" maxlength="254" required autocomplete="email"></div>
-            <div class="form-field"><label for="currentPassword">Current password</label><input id="currentPassword" name="current_password" type="password" minlength="8" maxlength="72" required autocomplete="current-password"><p class="settings-note">Required to change your email or password.</p></div>
-            <div class="form-field"><label for="newPassword">New password</label><input id="newPassword" name="new_password" type="password" minlength="8" maxlength="72" autocomplete="new-password" placeholder="Leave blank to keep the current password"></div>
+            <p class="settings-note" id="legacyEmailStatus"></p>
+            <div class="form-field"><label for="accountUsername">Account username</label><input id="accountUsername" name="login_name" minlength="2" maxlength="40" autocomplete="username"><p class="settings-note">Used to sign in. Change this separately from your password.</p></div>
+            <div class="form-field"><label for="currentPassword">Current password</label><input id="currentPassword" name="current_password" type="password" minlength="8" maxlength="72" required autocomplete="current-password"></div>
+            <div class="form-field"><label for="newPassword">New password</label><input id="newPassword" name="new_password" type="password" minlength="8" maxlength="72" autocomplete="new-password" placeholder="Leave blank to change only the username"></div>
+            <p class="settings-note">A passkey check is required. After either change, sign in again on this and other devices.</p>
             <p class="form-message" id="accountMessage" role="status"></p>
             <div class="settings-actions"><button class="button primary" type="submit">Update account</button></div>
         </form>
+        <section class="settings-card account-security" id="passkeyCard" hidden>
+            <div><p class="eyebrow">Account security</p><h2>Passkeys and recovery codes</h2></div>
+            <p class="settings-note">Password sign-in works on every device. A passkey protects recovery and sensitive changes. Windows Hello may keep a passkey on this PC; add one on your iPhone or use a synced credential manager for another way in.</p>
+            <ul id="passkeyList"></ul>
+            <div class="form-field"><label for="passkeyName">Name for new passkey</label><input id="passkeyName" maxlength="80" placeholder="e.g. iPhone"></div>
+            <div class="form-field" id="initialPasskeyPasswordField"><label for="initialPasskeyPassword">Current password for first passkey</label><input id="initialPasskeyPassword" type="password" autocomplete="current-password"></div>
+            <div class="form-field"><label for="managementRecoveryCode">Lost every passkey? Enter one saved recovery code</label><input id="managementRecoveryCode" autocomplete="off" spellcheck="false"></div>
+            <p class="form-message" id="passkeyMessage" role="status"></p>
+            <div class="settings-actions"><button class="button primary" id="addPasskey" type="button">Add passkey</button><button class="button" id="regenerateCodes" type="button">Regenerate recovery codes</button></div>
+            <div id="settingsRecoveryCodes" hidden><p class="settings-note">Save these codes now. They will not be shown again.</p><pre id="settingsRecoveryCodesText"></pre><div class="settings-actions"><button class="button" id="copySettingsCodes" type="button">Copy</button><button class="button" id="downloadSettingsCodes" type="button">Download</button><button class="button" id="printSettingsCodes" type="button">Print</button><button class="button primary" id="savedSettingsCodes" type="button">I saved them</button></div></div>
+            <p class="settings-note">If you lose your password, all passkeys, and all recovery codes, automatic recovery is unavailable.</p>
+        </section>
         <form class="settings-card danger-zone" id="deleteAccountForm" hidden>
             <div><p class="eyebrow">Danger zone</p><h2>Delete account</h2></div>
             <p class="settings-note">This permanently deletes your profile, completed sessions, friendships, rankings, and direct messages. This cannot be undone.</p>
-            <div class="form-field"><label for="deleteUsername">Enter your username to confirm</label><input id="deleteUsername" name="username" type="text" maxlength="40" required autocomplete="off" spellcheck="false"><p class="settings-note" id="deleteUsernameHint"></p></div>
+            <div class="form-field"><label for="deleteUsername">Enter your account username to confirm</label><input id="deleteUsername" name="username" type="text" maxlength="40" required autocomplete="off" spellcheck="false"><p class="settings-note" id="deleteUsernameHint"></p></div>
             <p class="form-message" id="deleteAccountMessage" role="status"></p>
             <div class="settings-actions"><button class="button danger" id="deleteAccountButton" type="submit" disabled>Delete account permanently</button></div>
         </form>

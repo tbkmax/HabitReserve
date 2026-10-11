@@ -27,6 +27,10 @@ func (h *AuthHandler) Register(w http.ResponseWriter, r *http.Request) {
 	if !requireBrowserMutation(w, r) {
 		return
 	}
+	if h.passkeySignupRequired {
+		writeError(w, http.StatusConflict, "passkey registration is required; use /api/register/begin")
+		return
+	}
 	client := directClientKey(r)
 	if !h.abuse.allowAPI(w, r, h.abuse.config.Registration, client) || !h.abuse.allowAPI(w, r, h.abuse.config.RegistrationDaily, client) {
 		return

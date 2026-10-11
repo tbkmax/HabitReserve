@@ -2,7 +2,7 @@
 
 # Keep the readable patch tag beside the immutable multi-platform digest. See
 # doc/container_verification.md for the required update and scan procedure.
-FROM golang:1.25.13-alpine3.23@sha256:42fc3368d1c50170a452f2bf4a1dfd292a065870c3f258d799aad4316671cb69 AS builder
+FROM golang:1.26.9-alpine3.23@sha256:6750308561953d451210ed1a8086d36c8c8bdcbf672d38d9d0d424b8a7a0216c AS builder
 
 WORKDIR /app
 

@@ -38,3 +38,18 @@ func TestCSRFTokenIsBoundToSession(t *testing.T) {
 		t.Fatal("mismatched CSRF token was accepted")
 	}
 }
+
+func TestTokenCarriesAuthVersion(t *testing.T) {
+	m := NewTokenManager("test-secret", time.Hour)
+	token, err := m.CreateVersion(42, 7)
+	if err != nil {
+		t.Fatal(err)
+	}
+	claims, err := m.Parse(token)
+	if err != nil || claims.UserID != 42 || claims.Version != 7 {
+		t.Fatalf("versioned claims = %+v, %v", claims, err)
+	}
+	if _, err := m.CreateVersion(42, 0); !errors.Is(err, ErrInvalidToken) {
+		t.Fatalf("zero auth version error = %v", err)
+	}
+}

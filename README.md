@@ -7,7 +7,7 @@
 </p>
 
 <p align="center">
-  <a href="https://go.dev/"><img src="https://img.shields.io/badge/Go-1.25-00ADD8?style=flat-square&logo=go&logoColor=white" alt="Go 1.25"></a>
+  <a href="https://go.dev/"><img src="https://img.shields.io/badge/Go-1.26-00ADD8?style=flat-square&logo=go&logoColor=white" alt="Go 1.26"></a>
   <a href="https://www.postgresql.org/"><img src="https://img.shields.io/badge/PostgreSQL-16+-4169E1?style=flat-square&logo=postgresql&logoColor=white" alt="PostgreSQL"></a>
   <img src="https://img.shields.io/badge/desktop-Windows-0078D4?style=flat-square&logo=windows11&logoColor=white" alt="Windows desktop client">
 </p>
@@ -44,7 +44,7 @@ The public site's `/download` page links directly to the [HabitReserve Clients G
 
 ### Docker Compose
 
-You need [Docker](https://docs.docker.com/get-docker/) with Compose and [Go 1.25+](https://go.dev/dl/) for the one-time local TLS certificate.
+You need [Docker](https://docs.docker.com/get-docker/) with Compose and [Go 1.26+](https://go.dev/dl/) for the one-time local TLS certificate.
 
 ```bash
 git clone https://github.com/tbkmax/go_server_template.git
@@ -70,6 +70,9 @@ go run ./cmd/server
 ```
 
 The public service listens on **http://localhost:8080** by default. The Go application reads environment variables directly; it does not load `.env` itself.
+Passkey setup and recovery require the HTTPS proxy at `https://localhost` (or the configured production origin).
+
+New account creation supports username, password, and passkey enrollment with one-time recovery codes. Password sign-in works on every device. During rollout, `PASSKEY_SIGNUP_REQUIRED=false` keeps the existing email-based registration path available; set it to `true` only after cross-device testing. Existing account email login remains a separate temporary compatibility path. Email addresses are unverified and cannot be used for recovery. See [account recovery](doc/account_recovery.md) and [reverse proxy setup](doc/reverse_proxy.md).
 
 ## Project layout
 

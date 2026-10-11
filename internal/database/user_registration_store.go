@@ -7,10 +7,32 @@ import (
 
 	"app/internal/user"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 )
 
 func (s *UserStore) Create(ctx context.Context, email, username, passwordHash string, initial user.TimeBankInitial) (user.User, error) {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return user.User{}, fmt.Errorf("begin create user: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	var handle []byte
+	err = tx.QueryRow(ctx, `SELECT decode(replace(gen_random_uuid()::text, '-', ''), 'hex')`).Scan(&handle)
+	if err != nil {
+		return user.User{}, fmt.Errorf("generate user handle: %w", err)
+	}
+	value, err := createUserTx(ctx, tx, email, username, passwordHash, handle, initial)
+	if err != nil {
+		return user.User{}, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return user.User{}, fmt.Errorf("commit create user: %w", err)
+	}
+	return value, nil
+}
+
+func createUserTx(ctx context.Context, tx pgx.Tx, email, username, passwordHash string, handle []byte, initial user.TimeBankInitial) (user.User, error) {
 	balanceMilliseconds := initial.BalanceSeconds * 1000
 	if initial.BalanceMilliseconds != nil {
 		balanceMilliseconds = *initial.BalanceMilliseconds
@@ -19,20 +41,18 @@ func (s *UserStore) Create(ctx context.Context, email, username, passwordHash st
 	if initial.ActivityMilliseconds != nil {
 		activityMilliseconds = *initial.ActivityMilliseconds
 	}
-	tx, err := s.pool.Begin(ctx)
-	if err != nil {
-		return user.User{}, fmt.Errorf("begin create user: %w", err)
-	}
-	defer func() { _ = tx.Rollback(ctx) }()
-
-	const query = `INSERT INTO users (email, password_hash) VALUES ($1, $2)
-		RETURNING id, email, password_hash, created_at`
+	const query = `INSERT INTO users (email, login_name, password_hash, webauthn_handle)
+		VALUES (NULLIF($1, ''), $2, $3, $4)
+		RETURNING id, COALESCE(email, ''), login_name, password_hash, webauthn_handle, auth_version, created_at`
 	var value user.User
-	err = tx.QueryRow(ctx, query, email, passwordHash).Scan(
-		&value.ID, &value.Email, &value.PasswordHash, &value.CreatedAt,
+	err := tx.QueryRow(ctx, query, email, username, passwordHash, handle).Scan(
+		&value.ID, &value.Email, &value.LoginName, &value.PasswordHash, &value.WebAuthnHandle, &value.AuthVersion, &value.CreatedAt,
 	)
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) && pgErr.Code == "23505" {
+		if pgErr.ConstraintName == "users_login_name_unique_idx" {
+			return user.User{}, user.ErrDisplayNameExists
+		}
 		return user.User{}, user.ErrEmailExists
 	}
 	if err != nil {
@@ -80,8 +100,8 @@ func (s *UserStore) Create(ctx context.Context, email, username, passwordHash st
 		WHERE is_demo = TRUE AND id <> $1 ON CONFLICT (user_id, friend_id) DO NOTHING`, value.ID); err != nil {
 		return user.User{}, fmt.Errorf("add demo friend: %w", err)
 	}
-	if err := tx.Commit(ctx); err != nil {
-		return user.User{}, fmt.Errorf("commit create user: %w", err)
+	if _, err := tx.Exec(ctx, `INSERT INTO user_security_events (user_id,event_type) VALUES ($1,'signup.completed')`, value.ID); err != nil {
+		return user.User{}, fmt.Errorf("record signup completion: %w", err)
 	}
 	return value, nil
 }

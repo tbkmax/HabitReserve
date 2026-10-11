@@ -74,6 +74,12 @@ API client will report the server certificate as untrusted until
 CA, server certificate, and private key are ignored by Git. Never use these
 development certificates for a public deployment.
 
+Passkey registration and recovery use this HTTPS origin. Keep
+`WEBAUTHN_RP_ID=localhost` and `WEBAUTHN_ORIGIN=https://localhost` for local
+Compose tests. The direct `http://localhost:8080` Go process cannot perform
+passkey ceremonies. Set `PASSKEY_SIGNUP_REQUIRED=true` only after the device
+matrix in [`account_recovery.md`](account_recovery.md) passes.
+
 For the admin dashboard, bootstrap an owner as described in
 [`admin_operations.md`](admin_operations.md), start `docker compose up -d
 --build admin-proxy`, and open `https://localhost:8444/login`. The admin proxy
@@ -195,6 +201,9 @@ of a deployment shortcut.
 For a real host:
 
 1. Set `PUBLIC_HOST` in `.env` to the exact public hostname.
+   Set `WEBAUTHN_RP_ID` to that hostname and `WEBAUTHN_ORIGIN` to the exact
+   `https://` origin. Keep these stable; changing an RP ID makes existing
+   passkeys unusable at the new domain.
 2. Replace `deploy/nginx/certs/tls.crt` and `tls.key` with a publicly trusted
    certificate and private key for that hostname. Keep both out of Git and
    restrict access to the private key.

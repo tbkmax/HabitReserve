@@ -45,7 +45,34 @@ func main() {
 	users := database.NewUserStore(pool)
 	tokens := auth.NewTokenManager(cfg.JWTSecret, cfg.TokenTTL)
 	authHandler := handler.NewAuthHandler(users, tokens, handler.NewAbuseProtection(cfg.RateLimits))
+	if err := authHandler.ConfigurePasskeys(cfg.WebAuthnRPID, cfg.WebAuthnOrigin, cfg.PasskeySignupRequired); err != nil {
+		pool.Close()
+		slog.Error("Passkey configuration is invalid", "error", err)
+		os.Exit(1)
+	}
 	cleanupCtx, stopCleanup := context.WithCancel(context.Background())
+	securityCleanupDone := make(chan struct{})
+	go func() {
+		defer close(securityCleanupDone)
+		prune := func() {
+			ctx, cancel := context.WithTimeout(cleanupCtx, 30*time.Second)
+			defer cancel()
+			if err := users.PruneExpiredSecurityState(ctx); err != nil && cleanupCtx.Err() == nil {
+				slog.Error("Could not prune expired security ceremonies", "error", err)
+			}
+		}
+		prune()
+		ticker := time.NewTicker(time.Hour)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-cleanupCtx.Done():
+				return
+			case <-ticker.C:
+				prune()
+			}
+		}
+	}()
 	if cfg.AccountCleanupExecutionEnabled {
 		accountcleanup.Runner{Store: users, Interval: time.Hour}.Start(cleanupCtx)
 		slog.Warn("Automatic account-cleanup execution is enabled")
@@ -66,6 +93,7 @@ func main() {
 	// 4. Graceful shutdown
 	slog.Info("Shutting down server...")
 	stopCleanup()
+	<-securityCleanupDone
 	authHandler.CloseEventStreams()
 	shutdownCtx, cancelShutdown := context.WithTimeout(context.Background(), cfg.ShutdownTimeout)
 	defer cancelShutdown()

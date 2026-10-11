@@ -10,7 +10,7 @@ import (
 	"time"
 )
 
-const frontendVersion = "20261009.1"
+const frontendVersion = "20261010.1"
 
 // getWebDir resolves the frontend root in development, tests, and the container.
 func getWebDir() string {
@@ -38,6 +38,10 @@ func DownloadPage(w http.ResponseWriter, r *http.Request) {
 
 func LoginPage(w http.ResponseWriter, r *http.Request) {
 	servePage(w, r, "login.html", "")
+}
+
+func ForgotPasswordPage(w http.ResponseWriter, r *http.Request) {
+	servePage(w, r, "forgot-password.html", "")
 }
 
 func RegisterPage(w http.ResponseWriter, r *http.Request) {
@@ -168,7 +172,7 @@ func TimeBankServer() http.Handler {
 				"leaderboard.html": {"leaderboard.html", "leaderboard"},
 				"download.html":    {"download.html", "download"},
 				"settings.html":    {"settings.html", ""}, "login.html": {"login.html", ""},
-				"register.html": {"register.html", ""},
+				"register.html": {"register.html", ""}, "forgot-password.html": {"forgot-password.html", ""},
 			}
 			base := filepath.Base(r.URL.Path)
 			if page, ok := pages[base]; ok && r.URL.Path == "/"+base {

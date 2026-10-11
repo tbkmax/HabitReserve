@@ -14,6 +14,9 @@ func setRequiredPublicEnvironment(t *testing.T) {
 	t.Setenv("JWT_SECRET", testJWTSecret)
 	t.Setenv("ADMIN_ENABLE_PERMANENT_DELETE", "")
 	t.Setenv("ACCOUNT_CLEANUP_EXECUTION_ENABLED", "")
+	t.Setenv("PASSKEY_SIGNUP_REQUIRED", "")
+	t.Setenv("WEBAUTHN_RP_ID", "")
+	t.Setenv("WEBAUTHN_ORIGIN", "")
 }
 
 func TestLoadPublic_Defaults(t *testing.T) {
@@ -38,6 +41,9 @@ func TestLoadPublic_Defaults(t *testing.T) {
 	if cfg.TrustedProxyCIDRs != "" {
 		t.Fatalf("expected no trusted proxies by default, got %q", cfg.TrustedProxyCIDRs)
 	}
+	if cfg.WebAuthnRPID != "localhost" || cfg.WebAuthnOrigin != "https://localhost" || cfg.PasskeySignupRequired {
+		t.Fatalf("unexpected passkey defaults: %#v", cfg)
+	}
 }
 
 func TestLoadPublic_CustomEnvironment(t *testing.T) {
@@ -54,6 +60,9 @@ func TestLoadPublic_CustomEnvironment(t *testing.T) {
 	t.Setenv("ADMIN_ENABLE_PERMANENT_DELETE", "true")
 	t.Setenv("ACCOUNT_CLEANUP_EXECUTION_ENABLED", "true")
 	t.Setenv("TRUSTED_PROXY_CIDRS", " 172.30.0.2/32 ")
+	t.Setenv("WEBAUTHN_RP_ID", "habitreserve.example")
+	t.Setenv("WEBAUTHN_ORIGIN", "https://habitreserve.example")
+	t.Setenv("PASSKEY_SIGNUP_REQUIRED", "true")
 	t.Setenv("RATE_LIMIT_MAX_ENTRIES", "1234")
 	t.Setenv("RATE_LIMIT_LOGIN_IP_REQUESTS", "12")
 	t.Setenv("RATE_LIMIT_LOGIN_IP_WINDOW", "2m")
@@ -84,6 +93,9 @@ func TestLoadPublic_CustomEnvironment(t *testing.T) {
 	}
 	if cfg.TrustedProxyCIDRs != "172.30.0.2/32" {
 		t.Fatalf("unexpected trusted proxy configuration: %q", cfg.TrustedProxyCIDRs)
+	}
+	if cfg.WebAuthnRPID != "habitreserve.example" || cfg.WebAuthnOrigin != "https://habitreserve.example" || !cfg.PasskeySignupRequired {
+		t.Fatalf("unexpected passkey configuration: %#v", cfg)
 	}
 	if cfg.RateLimits.MaxEntries != 1234 || cfg.RateLimits.LoginIP.Requests != 12 || cfg.RateLimits.LoginIP.Window != 2*time.Minute || cfg.RateLimits.LoginIP.Burst != 4 {
 		t.Fatalf("unexpected rate-limit configuration: %#v", cfg.RateLimits)
@@ -177,6 +189,14 @@ func TestLoad_StrictDestructiveFlags(t *testing.T) {
 				t.Fatalf("error = %v", err)
 			}
 		})
+	}
+}
+
+func TestLoadPublicRejectsInvalidPasskeyRolloutFlag(t *testing.T) {
+	setRequiredPublicEnvironment(t)
+	t.Setenv("PASSKEY_SIGNUP_REQUIRED", "yes")
+	if _, err := LoadPublic(); err == nil || !strings.Contains(err.Error(), "PASSKEY_SIGNUP_REQUIRED") {
+		t.Fatalf("invalid rollout flag error = %v", err)
 	}
 }
 

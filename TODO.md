@@ -87,8 +87,6 @@
 
 #### 20.1 Monitoring
 
-#### 20.2 Connect to Database locally
-
 #### 21 Final step before deploy (do later, before deploy) (check TODO 14 to 20 if require more detail about what already done and relate to this in completed TODO)
 - [ ] Do not mark this section complete from local Docker testing. Run it later on the real public hostname after DNS, the publicly trusted TLS certificate, firewall rules, and certificate renewal are configured.
 - [ ] Configure and verify every production network layer: give the host an intentional public route/address, allow inbound TCP 80 and 443 in the cloud firewall/security group and the VM operating-system firewall, restrict management access such as SSH to an operator IP or managed access service, and keep public inbound access to 8080, 8081, and 5432 closed. Test the result externally rather than only from inside the VM.
@@ -134,7 +132,7 @@
 #### 50 Auto tracking (still think about this don't touch it right now) (window clients)
 - [ ] This is a tab in installable HabitReserve program
 
-#### 51 Add new big feature "Program"
+#### 51 Add new feature "Program"
 - [ ] which make the timer that only use web timer as default time
 - [ ] The tracking of specific program's time will separately display in this tab (for example: Krita total time 124 hr, Minecraft total time -521 hr....)
 - [ ] 

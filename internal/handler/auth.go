@@ -2,10 +2,17 @@ package handler
 
 import (
 	"context"
+	"errors"
+	"net/url"
+	"strings"
+	"time"
 
 	"app/internal/accountcleanup"
 	appauth "app/internal/auth"
 	"app/internal/user"
+
+	"github.com/go-webauthn/webauthn/protocol"
+	"github.com/go-webauthn/webauthn/webauthn"
 )
 
 const (
@@ -31,22 +38,25 @@ type accountCleanupPolicyReader interface {
 }
 
 type AuthHandler struct {
-	accounts        user.AccountStore
-	presence        user.PresenceStore
-	rankings        user.RankingStore
-	timeBanks       user.TimeBankStore
-	friends         user.FriendStore
-	messages        user.DirectMessageStore
-	announcements   user.AnnouncementStore
-	desktopSessions user.DesktopSessionStore
-	retentionPolicy accountCleanupPolicyReader
-	tokens          *appauth.TokenManager
-	timeBankEvents  *timeBankEventHub
-	friendEvents    *friendEventHub
-	rankingEvents   *rankingEventHub
-	dmEvents        *directMessageEventHub
-	desktopAuth     *desktopAuthorizationCodes
-	abuse           *AbuseProtection
+	accounts              user.AccountStore
+	security              user.SecurityStore
+	webauthn              *webauthn.WebAuthn
+	passkeySignupRequired bool
+	presence              user.PresenceStore
+	rankings              user.RankingStore
+	timeBanks             user.TimeBankStore
+	friends               user.FriendStore
+	messages              user.DirectMessageStore
+	announcements         user.AnnouncementStore
+	desktopSessions       user.DesktopSessionStore
+	retentionPolicy       accountCleanupPolicyReader
+	tokens                *appauth.TokenManager
+	timeBankEvents        *timeBankEventHub
+	friendEvents          *friendEventHub
+	rankingEvents         *rankingEventHub
+	dmEvents              *directMessageEventHub
+	desktopAuth           *desktopAuthorizationCodes
+	abuse                 *AbuseProtection
 }
 
 func NewAuthHandler(users user.Store, tokens *appauth.TokenManager, protections ...*AbuseProtection) *AuthHandler {
@@ -56,13 +66,40 @@ func NewAuthHandler(users user.Store, tokens *appauth.TokenManager, protections 
 	}
 	retentionPolicy, _ := users.(accountCleanupPolicyReader)
 	return &AuthHandler{
-		accounts: users, presence: users, rankings: users, timeBanks: users,
+		accounts: users, security: users, presence: users, rankings: users, timeBanks: users,
 		friends: users, messages: users, announcements: users, desktopSessions: users,
 		retentionPolicy: retentionPolicy, tokens: tokens,
 		timeBankEvents: newTimeBankEventHub(), friendEvents: newFriendEventHub(),
 		rankingEvents: newRankingEventHub(), dmEvents: newDirectMessageEventHub(),
 		desktopAuth: newDesktopAuthorizationCodes(), abuse: protection,
 	}
+}
+
+func (h *AuthHandler) ConfigurePasskeys(rpID, origin string, signupRequired bool) error {
+	parsed, err := url.Parse(origin)
+	if err != nil || parsed.Scheme != "https" || parsed.Host == "" || parsed.Path != "" || parsed.RawQuery != "" || parsed.Fragment != "" {
+		return errors.New("WEBAUTHN_ORIGIN must be one HTTPS origin")
+	}
+	if strings.TrimSpace(rpID) != rpID || rpID == "" {
+		return errors.New("WEBAUTHN_RP_ID must be an exact domain")
+	}
+	instance, err := webauthn.New(&webauthn.Config{
+		RPID: rpID, RPDisplayName: "HabitReserve", RPOrigins: []string{origin},
+		Timeouts: webauthn.TimeoutsConfig{
+			Registration: webauthn.TimeoutConfig{Enforce: true, Timeout: 5 * time.Minute},
+			Login:        webauthn.TimeoutConfig{Enforce: true, Timeout: 2 * time.Minute},
+		},
+		AuthenticatorSelection: protocol.AuthenticatorSelection{
+			ResidentKey:      protocol.ResidentKeyRequirementPreferred,
+			UserVerification: protocol.VerificationRequired,
+		},
+	})
+	if err != nil {
+		return err
+	}
+	h.webauthn = instance
+	h.passkeySignupRequired = signupRequired
+	return nil
 }
 
 type credentials struct {

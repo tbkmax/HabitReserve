@@ -29,6 +29,9 @@ type Config struct {
 	AdminAllowInsecureLocalHTTP    bool
 	AccountCleanupExecutionEnabled bool
 	TrustedProxyCIDRs              string
+	WebAuthnRPID                   string
+	WebAuthnOrigin                 string
+	PasskeySignupRequired          bool
 	RateLimits                     abuse.Config
 }
 
@@ -41,6 +44,13 @@ func LoadPublic() (*Config, error) {
 		return nil, err
 	}
 	cfg.AccountCleanupExecutionEnabled = cleanupExecution
+	cfg.PasskeySignupRequired, err = getEnvBool("PASSKEY_SIGNUP_REQUIRED", false)
+	if err != nil {
+		return nil, err
+	}
+	if cfg.WebAuthnRPID == "" || cfg.WebAuthnOrigin == "" {
+		return nil, errors.New("WEBAUTHN_RP_ID and WEBAUTHN_ORIGIN are required")
+	}
 	if err := requireDatabaseURL(cfg); err != nil {
 		return nil, err
 	}
@@ -106,6 +116,8 @@ func load() *Config {
 		AdminBootstrapEmail:    strings.ToLower(strings.TrimSpace(os.Getenv("ADMIN_BOOTSTRAP_EMAIL"))),
 		AdminBootstrapPassword: os.Getenv("ADMIN_BOOTSTRAP_PASSWORD"),
 		TrustedProxyCIDRs:      strings.TrimSpace(os.Getenv("TRUSTED_PROXY_CIDRS")),
+		WebAuthnRPID:           getEnv("WEBAUTHN_RP_ID", "localhost"),
+		WebAuthnOrigin:         getEnv("WEBAUTHN_ORIGIN", "https://localhost"),
 		RateLimits:             loadRateLimits(),
 	}
 }

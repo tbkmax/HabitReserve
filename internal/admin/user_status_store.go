@@ -31,7 +31,7 @@ func (s *DatabaseStore) changeUserStatus(ctx context.Context, actor Administrato
 	var username string
 	var demo bool
 	var suspended, deletionPending bool
-	err = tx.QueryRow(ctx, `SELECT us.display_name,u.is_demo,u.suspended_at IS NOT NULL,u.deletion_due_at IS NOT NULL
+	err = tx.QueryRow(ctx, `SELECT u.login_name,u.is_demo,u.suspended_at IS NOT NULL,u.deletion_due_at IS NOT NULL
 		FROM users u JOIN user_settings us ON us.user_id=u.id WHERE u.id=$1 FOR UPDATE OF u`, id).Scan(&username, &demo, &suspended, &deletionPending)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ErrNotFound

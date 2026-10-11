@@ -178,7 +178,7 @@ mux.HandleFunc("POST /api/widgets", widgets.Create)
 
 Using method-aware patterns prevents the same handler from manually accepting
 or rejecting every HTTP method. This requires Go 1.22 or newer; this project
-currently targets Go 1.25.
+currently targets Go 1.26.
 
 Keep API routes under `/api/` because panic recovery uses that prefix to choose
 JSON error responses. Browser and static routes may live outside `/api/`.

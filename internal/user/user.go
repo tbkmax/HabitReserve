@@ -18,11 +18,14 @@ var (
 )
 
 type User struct {
-	ID            int64     `json:"id"`
-	Email         string    `json:"email"`
-	PasswordHash  string    `json:"-"`
-	CreatedAt     time.Time `json:"created_at"`
-	CanSelfDelete bool      `json:"can_self_delete"`
+	ID             int64     `json:"id"`
+	LoginName      string    `json:"login_name"`
+	Email          string    `json:"email,omitempty"`
+	PasswordHash   string    `json:"-"`
+	WebAuthnHandle []byte    `json:"-"`
+	AuthVersion    int64     `json:"-"`
+	CreatedAt      time.Time `json:"created_at"`
+	CanSelfDelete  bool      `json:"can_self_delete"`
 }
 
 type Visibility string
@@ -60,6 +63,7 @@ type SettingsUpdate struct {
 
 type AccountUpdate struct {
 	Email        string
+	LoginName    string
 	PasswordHash string
 }
 
@@ -178,8 +182,9 @@ type TimeBankStats struct {
 // DesktopSession is a revocable, long-lived session used only to rotate a
 // short-lived API token for the installed tracker. TokenHash is never exposed.
 type DesktopSession struct {
-	UserID    int64
-	ExpiresAt time.Time
+	UserID      int64
+	AuthVersion int64
+	ExpiresAt   time.Time
 }
 
 type Friend struct {
@@ -240,6 +245,7 @@ type DirectMessageReadReceipt struct {
 type AccountStore interface {
 	Create(ctx context.Context, email, username, passwordHash string, initial TimeBankInitial) (User, error)
 	ByEmail(ctx context.Context, email string) (User, error)
+	ByLoginName(ctx context.Context, loginName string) (User, error)
 	ByID(ctx context.Context, id int64) (User, error)
 	RecordActivity(ctx context.Context, id int64) error
 	ProfileByID(ctx context.Context, id int64) (Profile, error)
@@ -293,7 +299,7 @@ type AnnouncementStore interface {
 }
 
 type DesktopSessionStore interface {
-	CreateDesktopSession(ctx context.Context, userID int64, tokenHash []byte, expiresAt time.Time) error
+	CreateDesktopSession(ctx context.Context, userID, authVersion int64, tokenHash []byte, expiresAt time.Time) error
 	RotateDesktopSession(ctx context.Context, oldTokenHash, newTokenHash []byte, expiresAt time.Time) (DesktopSession, error)
 	DeleteDesktopSession(ctx context.Context, tokenHash []byte) error
 }
@@ -302,6 +308,7 @@ type DesktopSessionStore interface {
 // consumers can depend on one of the narrower capability interfaces above.
 type Store interface {
 	AccountStore
+	SecurityStore
 	PresenceStore
 	RankingStore
 	TimeBankStore

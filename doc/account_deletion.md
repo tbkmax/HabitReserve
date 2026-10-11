@@ -11,6 +11,9 @@ an audit record. The Settings deletion form appears only when the server reports
 that this permission is enabled. An authorized user must enter the current
 username exactly before the browser sends
 `DELETE /api/me/account` with `{"username":"current username"}`.
+The public browser must first complete a fresh, purpose-bound passkey check
+and include its one-use proof with the delete request. The confirmation uses
+the stable account username, which may differ from the public display name.
 Protected demo accounts cannot be granted this permission.
 
 The server checks the current permission and verifies the username inside a

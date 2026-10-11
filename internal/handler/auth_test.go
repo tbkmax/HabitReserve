@@ -36,6 +36,10 @@ type memoryUsers struct {
 	messages               []user.DirectMessage
 	announcements          []user.SystemAnnouncement
 	desktopSessions        map[string]user.DesktopSession
+	pendingSignups         map[string]user.PendingSignup
+	passkeys               map[int64][]user.Passkey
+	securityChallenges     map[string]user.SecurityChallenge
+	recoveryCodes          map[int64]map[string]bool
 }
 
 type memoryFriendship struct {
@@ -44,22 +48,22 @@ type memoryFriendship struct {
 }
 
 func newMemoryUsers() *memoryUsers {
-	return &memoryUsers{nextID: 1, byID: make(map[int64]user.User), suspended: make(map[int64]bool), profiles: make(map[int64]user.Profile), timeBanks: make(map[int64]user.TimeBankState), timeBankReceipts: make(map[string]user.TimeBankV2Result), timeBankReceiptActions: make(map[string]user.TimeBankV2Action), lastSeen: make(map[int64]time.Time), presences: make(map[int64]map[string]time.Time), friendships: make(map[[2]int64]memoryFriendship), desktopSessions: make(map[string]user.DesktopSession)}
+	return &memoryUsers{nextID: 1, byID: make(map[int64]user.User), suspended: make(map[int64]bool), profiles: make(map[int64]user.Profile), timeBanks: make(map[int64]user.TimeBankState), timeBankReceipts: make(map[string]user.TimeBankV2Result), timeBankReceiptActions: make(map[string]user.TimeBankV2Action), lastSeen: make(map[int64]time.Time), presences: make(map[int64]map[string]time.Time), friendships: make(map[[2]int64]memoryFriendship), desktopSessions: make(map[string]user.DesktopSession), pendingSignups: make(map[string]user.PendingSignup), passkeys: make(map[int64][]user.Passkey), securityChallenges: make(map[string]user.SecurityChallenge), recoveryCodes: make(map[int64]map[string]bool)}
 }
 
 func (m *memoryUsers) Create(_ context.Context, email, username, passwordHash string, initial user.TimeBankInitial) (user.User, error) {
 	for _, existing := range m.byID {
-		if existing.Email == email {
+		if email != "" && existing.Email == email {
 			return user.User{}, user.ErrEmailExists
 		}
 	}
-	created := user.User{ID: m.nextID, Email: email, PasswordHash: passwordHash, CreatedAt: time.Unix(1_000, 0).UTC()}
-	m.byID[created.ID] = created
+	created := user.User{ID: m.nextID, Email: email, LoginName: username, PasswordHash: passwordHash, AuthVersion: 1, CreatedAt: time.Unix(1_000, 0).UTC()}
 	for _, profile := range m.profiles {
 		if strings.EqualFold(profile.DisplayName, username) {
 			return user.User{}, user.ErrDisplayNameExists
 		}
 	}
+	m.byID[created.ID] = created
 	m.profiles[created.ID] = user.Profile{
 		UserID: created.ID, DisplayName: username, AccentColor: "#a0c3ec",
 		BannerPreset: "midnight", Visibility: user.VisibilityPublic, AllowFriendRequests: true, JoinedAt: created.CreatedAt, UpdatedAt: created.CreatedAt,
@@ -70,6 +74,18 @@ func (m *memoryUsers) Create(_ context.Context, email, username, passwordHash st
 	m.lastSeen[created.ID] = created.CreatedAt
 	m.nextID++
 	return created, nil
+}
+
+func (m *memoryUsers) ByLoginName(_ context.Context, loginName string) (user.User, error) {
+	for _, value := range m.byID {
+		if strings.EqualFold(value.LoginName, loginName) {
+			if m.suspended[value.ID] {
+				return user.User{}, user.ErrSuspended
+			}
+			return value, nil
+		}
+	}
+	return user.User{}, user.ErrNotFound
 }
 
 func (m *memoryUsers) RecordActivity(_ context.Context, id int64) error {
@@ -443,14 +459,19 @@ func (m *memoryUsers) StopAllTimeBanks(_ context.Context) error {
 	return nil
 }
 
-func (m *memoryUsers) CreateDesktopSession(_ context.Context, userID int64, tokenHash []byte, expiresAt time.Time) error {
-	m.desktopSessions[string(tokenHash)] = user.DesktopSession{UserID: userID, ExpiresAt: expiresAt}
+func (m *memoryUsers) CreateDesktopSession(_ context.Context, userID, version int64, tokenHash []byte, expiresAt time.Time) error {
+	account, exists := m.byID[userID]
+	if !exists || m.suspended[userID] || account.AuthVersion != version {
+		return user.ErrNotFound
+	}
+	m.desktopSessions[string(tokenHash)] = user.DesktopSession{UserID: userID, AuthVersion: version, ExpiresAt: expiresAt}
 	return nil
 }
 
 func (m *memoryUsers) RotateDesktopSession(_ context.Context, oldTokenHash, newTokenHash []byte, expiresAt time.Time) (user.DesktopSession, error) {
 	session, ok := m.desktopSessions[string(oldTokenHash)]
-	if !ok || !session.ExpiresAt.After(time.Now()) || m.suspended[session.UserID] {
+	if !ok || !session.ExpiresAt.After(time.Now()) || m.suspended[session.UserID] ||
+		m.byID[session.UserID].AuthVersion != session.AuthVersion {
 		return user.DesktopSession{}, user.ErrNotFound
 	}
 	delete(m.desktopSessions, string(oldTokenHash))
@@ -499,27 +520,37 @@ func (m *memoryUsers) UpdateAccount(_ context.Context, id int64, update user.Acc
 		return user.User{}, user.ErrNotFound
 	}
 	for otherID, existing := range m.byID {
-		if otherID != id && existing.Email == update.Email {
+		if otherID != id && update.Email != "" && existing.Email == update.Email {
 			return user.User{}, user.ErrEmailExists
+		}
+		if otherID != id && strings.EqualFold(existing.LoginName, update.LoginName) {
+			return user.User{}, user.ErrDisplayNameExists
 		}
 	}
 	value.Email = update.Email
+	value.LoginName = update.LoginName
+	value.AuthVersion++
 	if update.PasswordHash != "" {
 		value.PasswordHash = update.PasswordHash
 	}
 	m.byID[id] = value
+	for token, s := range m.desktopSessions {
+		if s.UserID == id {
+			delete(m.desktopSessions, token)
+		}
+	}
 	return value, nil
 }
 
 func (m *memoryUsers) DeleteAccount(_ context.Context, id int64, confirmedDisplayName string) error {
-	profile, ok := m.profiles[id]
+	_, ok := m.profiles[id]
 	if !ok {
 		return user.ErrNotFound
 	}
 	if !m.byID[id].CanSelfDelete {
 		return user.ErrForbidden
 	}
-	if profile.DisplayName != confirmedDisplayName {
+	if m.byID[id].LoginName != confirmedDisplayName {
 		return user.ErrConfirmationMismatch
 	}
 	delete(m.byID, id)
@@ -657,6 +688,39 @@ func requestJSON(t *testing.T, mux http.Handler, method, path string, body any, 
 	return response
 }
 
+func requestCookieJSON(t *testing.T, mux http.Handler, method, path string, body any, token string) *httptest.ResponseRecorder {
+	t.Helper()
+	data, err := json.Marshal(body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := httptest.NewRequest(method, "https://localhost"+path, bytes.NewReader(data))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("X-TimeBank-Browser", "1")
+	csrf := auth.NewTokenManager("unit-test-secret", time.Hour).CSRFToken(token)
+	req.Header.Set("X-CSRF-Token", csrf)
+	req.AddCookie(&http.Cookie{Name: "timebank_session", Value: token})
+	req.AddCookie(&http.Cookie{Name: "timebank_csrf", Value: csrf})
+	response := httptest.NewRecorder()
+	mux.ServeHTTP(response, req)
+	return response
+}
+
+func grantStepUp(t *testing.T, users *memoryUsers, token string, id int64, purpose string) map[string]string {
+	t.Helper()
+	proofID := "00000000-0000-4000-8000-000000000001"
+	secret := "one-time-security-proof"
+	sessionHash := sha256.Sum256([]byte(token))
+	secretHash := sha256.Sum256([]byte(secret))
+	err := users.CreateSecurityChallenge(context.Background(), user.SecurityChallenge{
+		ID: proofID, UserID: id, Purpose: "stepup:" + purpose, SessionHash: sessionHash[:], SecretHash: secretHash[:], ExpiresAt: time.Now().Add(time.Minute),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return map[string]string{"proof_id": proofID, "proof_token": secret}
+}
+
 func responseCookie(t *testing.T, response *httptest.ResponseRecorder, name string) *http.Cookie {
 	t.Helper()
 	for _, cookie := range response.Result().Cookies() {
@@ -745,7 +809,7 @@ func TestLoginProgressiveCooldownDoesNotRevealAccountExistence(t *testing.T) {
 
 			first := requestJSON(t, mux, http.MethodPost, "/api/login", map[string]string{"email": test.email, "password": "wrong password"}, "")
 			second := requestJSON(t, mux, http.MethodPost, "/api/login", map[string]string{"email": test.email, "password": "wrong password"}, "")
-			if first.Code != http.StatusUnauthorized || first.Body.String() != "{\"error\":\"invalid email or password\"}\n" {
+			if first.Code != http.StatusUnauthorized || first.Body.String() != "{\"error\":\"invalid username or password\"}\n" {
 				t.Fatalf("first failure = %d/%q", first.Code, first.Body.String())
 			}
 			if second.Code != http.StatusTooManyRequests || second.Header().Get("Retry-After") == "" || second.Body.String() != "{\"error\":\"too many requests; try again later\"}\n" {
@@ -1237,8 +1301,9 @@ func TestLoginAndPresenceRecordActivity(t *testing.T) {
 	}
 }
 
-func TestAccountEmailPasswordAndFriendPermissionSettings(t *testing.T) {
-	mux := authMux()
+func TestAccountPasswordChangeRequiresPasskeyProofAndRevokesToken(t *testing.T) {
+	users := newMemoryUsers()
+	mux := muxWithAbuse(users, relaxedAbuseConfig())
 	registration := map[string]string{"email": "before@example.com", "password": "correct horse", "password_confirmation": "correct horse"}
 	requestJSON(t, mux, http.MethodPost, "/api/register", registration, "")
 	loginResponse := requestJSON(t, mux, http.MethodPost, "/api/login", map[string]string{"email": "before@example.com", "password": "correct horse"}, "")
@@ -1254,15 +1319,23 @@ func TestAccountEmailPasswordAndFriendPermissionSettings(t *testing.T) {
 	if response.Code != http.StatusOK || !bytes.Contains(response.Body.Bytes(), []byte(`"allow_friend_requests":false`)) {
 		t.Fatalf("settings status=%d body=%s", response.Code, response.Body.String())
 	}
-	response = requestJSON(t, mux, http.MethodPatch, "/api/me/account", map[string]string{"email": "after@example.com", "current_password": "wrong password", "new_password": "new password"}, login.Token)
+	response = requestJSON(t, mux, http.MethodPatch, "/api/me/account", map[string]string{"current_password": "wrong password", "new_password": "new password"}, login.Token)
 	if response.Code != http.StatusUnauthorized {
 		t.Fatalf("wrong current password status=%d", response.Code)
 	}
-	response = requestJSON(t, mux, http.MethodPatch, "/api/me/account", map[string]string{"email": "after@example.com", "current_password": "correct horse", "new_password": "new password"}, login.Token)
+	response = requestJSON(t, mux, http.MethodPatch, "/api/me/account", map[string]string{"current_password": "correct horse", "new_password": "new password"}, login.Token)
+	if response.Code != http.StatusForbidden {
+		t.Fatalf("password change without proof status=%d", response.Code)
+	}
+	proof := grantStepUp(t, users, login.Token, 1, "password-change")
+	response = requestCookieJSON(t, mux, http.MethodPatch, "/api/me/account", map[string]string{"current_password": "correct horse", "new_password": "new password", "proof_id": proof["proof_id"], "proof_token": proof["proof_token"]}, login.Token)
 	if response.Code != http.StatusOK {
 		t.Fatalf("account update status=%d body=%s", response.Code, response.Body.String())
 	}
-	response = requestJSON(t, mux, http.MethodPost, "/api/login", map[string]string{"email": "after@example.com", "password": "new password"}, "")
+	if response = requestJSON(t, mux, http.MethodGet, "/api/me", nil, login.Token); response.Code != http.StatusUnauthorized {
+		t.Fatalf("old token status=%d", response.Code)
+	}
+	response = requestJSON(t, mux, http.MethodPost, "/api/login", map[string]string{"username": "before", "password": "new password"}, "")
 	if response.Code != http.StatusOK {
 		t.Fatalf("new login status=%d body=%s", response.Code, response.Body.String())
 	}
@@ -1301,14 +1374,16 @@ func TestAccountDeletionRequiresPermissionAndExactUsername(t *testing.T) {
 	if response := requestJSON(t, mux, http.MethodDelete, "/api/me/account", map[string]string{}, login.Token); response.Code != http.StatusBadRequest {
 		t.Fatalf("missing username status=%d body=%s", response.Code, response.Body.String())
 	}
-	if response := requestJSON(t, mux, http.MethodDelete, "/api/me/account", map[string]string{"username": "person"}, login.Token); response.Code != http.StatusBadRequest {
+	proof := grantStepUp(t, users, login.Token, 1, "self-delete")
+	if response := requestCookieJSON(t, mux, http.MethodDelete, "/api/me/account", map[string]string{"username": "person", "proof_id": proof["proof_id"], "proof_token": proof["proof_token"]}, login.Token); response.Code != http.StatusBadRequest {
 		t.Fatalf("case-mismatched username status=%d body=%s", response.Code, response.Body.String())
 	}
 	if response := requestJSON(t, mux, http.MethodDelete, "/api/me/account", map[string]string{"username": "Person", "unexpected": "field"}, login.Token); response.Code != http.StatusBadRequest {
 		t.Fatalf("unknown field status=%d body=%s", response.Code, response.Body.String())
 	}
 
-	response := requestJSON(t, mux, http.MethodDelete, "/api/me/account", map[string]string{"username": "Person"}, login.Token)
+	proof = grantStepUp(t, users, login.Token, 1, "self-delete")
+	response := requestCookieJSON(t, mux, http.MethodDelete, "/api/me/account", map[string]string{"username": "Person", "proof_id": proof["proof_id"], "proof_token": proof["proof_token"]}, login.Token)
 	if response.Code != http.StatusNoContent || response.Body.Len() != 0 {
 		t.Fatalf("delete status=%d body=%s", response.Code, response.Body.String())
 	}

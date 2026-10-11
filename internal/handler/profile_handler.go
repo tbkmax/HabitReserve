@@ -135,9 +135,10 @@ func (h *AuthHandler) Account(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var input struct {
-		Email           string `json:"email"`
+		LoginName       string `json:"login_name"`
 		CurrentPassword string `json:"current_password"`
 		NewPassword     string `json:"new_password"`
+		proofInput
 	}
 	if err := decodeJSON(w, r, &input); err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
@@ -152,12 +153,17 @@ func (h *AuthHandler) Account(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUnauthorized, "current password is incorrect")
 		return
 	}
-	email := strings.ToLower(strings.TrimSpace(input.Email))
-	if err := validateEmail(email); err != nil {
-		writeError(w, http.StatusBadRequest, err.Error())
+	input.LoginName = strings.TrimSpace(input.LoginName)
+	if input.NewPassword == "" && input.LoginName == "" {
+		writeError(w, http.StatusBadRequest, "enter a new password or account username")
+		return
+	}
+	if input.NewPassword != "" && input.LoginName != "" {
+		writeError(w, http.StatusBadRequest, "change password and account username separately")
 		return
 	}
 	passwordHash := ""
+	loginName := found.LoginName
 	if input.NewPassword != "" {
 		if err := validatePassword(input.NewPassword); err != nil {
 			writeError(w, http.StatusBadRequest, err.Error())
@@ -168,22 +174,42 @@ func (h *AuthHandler) Account(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusInternalServerError, "could not update account")
 			return
 		}
+		if err := h.consumeProof(r, id, "password-change", input.proofInput); err != nil {
+			writeError(w, http.StatusForbidden, "recent passkey check required")
+			return
+		}
+	} else {
+		if err := validateUsername(input.LoginName); err != nil {
+			writeError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		loginName = input.LoginName
+		if strings.EqualFold(loginName, found.LoginName) {
+			writeError(w, http.StatusBadRequest, "choose a different account username")
+			return
+		}
+		if err := h.consumeProof(r, id, "username-change", input.proofInput); err != nil {
+			writeError(w, http.StatusForbidden, "recent passkey check required")
+			return
+		}
 	}
-	updated, err := h.accounts.UpdateAccount(r.Context(), id, user.AccountUpdate{Email: email, PasswordHash: passwordHash})
-	if errors.Is(err, user.ErrEmailExists) {
-		writeError(w, http.StatusConflict, "email already exists")
+	updated, err := h.accounts.UpdateAccount(r.Context(), id, user.AccountUpdate{Email: found.Email, LoginName: loginName, PasswordHash: passwordHash})
+	if errors.Is(err, user.ErrDisplayNameExists) {
+		writeError(w, http.StatusConflict, "account username is already in use")
 		return
 	}
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "could not update account")
 		return
 	}
+	h.clearSessionCookies(w, r)
 	writeJSON(w, http.StatusOK, map[string]any{"user": updated})
 }
 
 func (h *AuthHandler) deleteAccount(w http.ResponseWriter, r *http.Request, id int64) {
 	var input struct {
 		Username string `json:"username"`
+		proofInput
 	}
 	if err := decodeJSON(w, r, &input); err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
@@ -192,6 +218,10 @@ func (h *AuthHandler) deleteAccount(w http.ResponseWriter, r *http.Request, id i
 	input.Username = strings.TrimSpace(input.Username)
 	if input.Username == "" {
 		writeError(w, http.StatusBadRequest, "username is required")
+		return
+	}
+	if err := h.consumeProof(r, id, "self-delete", input.proofInput); err != nil {
+		writeError(w, http.StatusForbidden, "recent passkey check required")
 		return
 	}
 	if err := h.accounts.DeleteAccount(r.Context(), id, input.Username); err != nil {

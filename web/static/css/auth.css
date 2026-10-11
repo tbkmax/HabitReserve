@@ -22,5 +22,8 @@
 
 .auth-card h1 { margin: 0; font-size: 32px; font-weight: 400; letter-spacing: -0.6px; }
 .auth-card p { margin: 0; }
-.auth-actions { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.auth-actions { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 16px; }
 .auth-actions a { color: var(--body); font-size: 14px; }
+.auth-card details summary { color: var(--body); font-size: 14px; cursor: pointer; }
+.auth-card details[open] { display: grid; gap: 12px; }
+.auth-card pre { overflow-wrap: anywhere; white-space: pre-wrap; padding: 16px; background: var(--canvas-soft); border: 1px solid var(--hairline); border-radius: var(--radius); color: var(--ink); }

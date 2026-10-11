@@ -25,10 +25,10 @@ func (s *DatabaseStore) Users(ctx context.Context, search string, page, pageSize
 	}
 	result := UserPage{Users: make([]UserSummary, 0), Page: page, PageSize: pageSize}
 	if err := s.pool.QueryRow(ctx, `SELECT COUNT(*) FROM users u JOIN user_settings us ON us.user_id=u.id
-		WHERE $1='%%' OR LOWER(u.email) LIKE $1 OR LOWER(us.display_name) LIKE $1`, pattern).Scan(&result.TotalUsers); err != nil {
+		WHERE $1='%%' OR LOWER(u.email) LIKE $1 OR LOWER(u.login_name) LIKE $1 OR LOWER(us.display_name) LIKE $1`, pattern).Scan(&result.TotalUsers); err != nil {
 		return UserPage{}, fmt.Errorf("count admin users: %w", err)
 	}
-	query := `SELECT u.id,us.display_name,u.email,u.created_at,
+	query := `SELECT u.id,u.login_name,COALESCE(u.email,''),u.created_at,
 		GREATEST(u.created_at,u.last_seen_at,us.updated_at,COALESCE(activity.last_session,u.created_at),COALESCE(messages.last_message,u.created_at)),
 		CASE WHEN u.is_demo OR w.user_id IS NOT NULL THEN 'protected' WHEN NOT p.enabled THEN 'auto_delete_off' ELSE 'active' END,
 		CASE WHEN u.deletion_due_at IS NOT NULL THEN 'deletion_pending' WHEN u.suspended_at IS NOT NULL THEN 'suspended' ELSE 'active' END,u.deletion_due_at,
@@ -39,7 +39,7 @@ func (s *DatabaseStore) Users(ctx context.Context, search string, page, pageSize
 		LEFT JOIN account_auto_delete_whitelist w ON w.user_id=u.id
 		LEFT JOIN LATERAL (SELECT MAX(ended_at) AS last_session FROM time_bank_sessions WHERE user_id=u.id) activity ON TRUE
 		LEFT JOIN LATERAL (SELECT MAX(created_at) AS last_message FROM direct_messages WHERE sender_id=u.id OR recipient_id=u.id) messages ON TRUE
-		WHERE $1='%%' OR LOWER(u.email) LIKE $1 OR LOWER(us.display_name) LIKE $1
+		WHERE $1='%%' OR LOWER(u.email) LIKE $1 OR LOWER(u.login_name) LIKE $1 OR LOWER(us.display_name) LIKE $1
 		ORDER BY ` + orderColumn + ` ` + orderDirection + `,u.id DESC LIMIT $2 OFFSET $3`
 	rows, err := s.pool.Query(ctx, query, pattern, pageSize, (page-1)*pageSize)
 	if err != nil {
@@ -62,7 +62,7 @@ func (s *DatabaseStore) Users(ctx context.Context, search string, page, pageSize
 
 func (s *DatabaseStore) UserDetail(ctx context.Context, id int64) (UserDetail, error) {
 	var value UserDetail
-	err := s.pool.QueryRow(ctx, `SELECT u.id,us.display_name,u.email,u.created_at,
+	err := s.pool.QueryRow(ctx, `SELECT u.id,u.login_name,COALESCE(u.email,''),u.created_at,
 		GREATEST(u.created_at,u.last_seen_at,us.updated_at,
 			COALESCE(activity.last_session,u.created_at),COALESCE(messages.last_message,u.created_at)),
 		CASE WHEN u.is_demo OR w.user_id IS NOT NULL THEN 'protected' WHEN NOT p.enabled THEN 'auto_delete_off' ELSE 'active' END,
@@ -105,8 +105,8 @@ func (s *DatabaseStore) SetSelfDeletionPermission(ctx context.Context, actor Adm
 	var username string
 	var current bool
 	var demo bool
-	err = tx.QueryRow(ctx, `SELECT us.display_name,u.can_self_delete,u.is_demo FROM users u
-		JOIN user_settings us ON us.user_id=u.id WHERE u.id=$1 FOR UPDATE OF u`, id).Scan(&username, &current, &demo)
+	err = tx.QueryRow(ctx, `SELECT u.login_name,u.can_self_delete,u.is_demo FROM users u
+		WHERE u.id=$1 FOR UPDATE OF u`, id).Scan(&username, &current, &demo)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ErrNotFound
 	}
@@ -138,7 +138,7 @@ func (s *DatabaseStore) SetSelfDeletionPermission(ctx context.Context, actor Adm
 
 func (s *DatabaseStore) DeletionPreview(ctx context.Context, id int64) (DeletionPreview, error) {
 	var value DeletionPreview
-	err := s.pool.QueryRow(ctx, `SELECT u.id,us.display_name,u.email,u.created_at,
+	err := s.pool.QueryRow(ctx, `SELECT u.id,u.login_name,COALESCE(u.email,''),u.created_at,
 		GREATEST(u.created_at,us.updated_at,COALESCE((SELECT MAX(ended_at) FROM time_bank_sessions WHERE user_id=u.id),u.created_at),COALESCE((SELECT MAX(created_at) FROM direct_messages WHERE sender_id=u.id OR recipient_id=u.id),u.created_at)),
 		'active',CASE WHEN u.deletion_due_at IS NOT NULL THEN 'deletion_pending' WHEN u.suspended_at IS NOT NULL THEN 'suspended' ELSE 'active' END,u.deletion_due_at,
 		u.is_demo,COALESCE(ls.work_seconds,0),COALESCE(ls.play_seconds,0),COALESCE(ls.work_seconds-ls.play_seconds,0),
@@ -172,7 +172,7 @@ func (s *DatabaseStore) ScheduleUserDeletion(ctx context.Context, actor Administ
 	var username string
 	var demo bool
 	var dueAt *time.Time
-	err = tx.QueryRow(ctx, `SELECT us.display_name,u.is_demo,u.deletion_due_at FROM users u JOIN user_settings us ON us.user_id=u.id WHERE u.id=$1 FOR UPDATE OF u`, targetID).Scan(&username, &demo, &dueAt)
+	err = tx.QueryRow(ctx, `SELECT u.login_name,u.is_demo,u.deletion_due_at FROM users u WHERE u.id=$1 FOR UPDATE OF u`, targetID).Scan(&username, &demo, &dueAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ErrNotFound
 	}

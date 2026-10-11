@@ -12,6 +12,9 @@
 .toggle-field strong { font-weight: 400; color: var(--ink); }
 .toggle-field small { color: var(--mute); font-size: 13px; }
 .account-security { max-width: calc(100% - 304px); margin-top: 24px; }
+#passkeyList { display: grid; gap: 8px; list-style: none; margin: 0; padding: 0; }
+#passkeyList li { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; padding: 12px; border: 1px solid var(--hairline); border-radius: var(--radius); }
+#settingsRecoveryCodes pre { overflow-wrap: anywhere; white-space: pre-wrap; padding: 16px; background: var(--canvas-soft); border: 1px solid var(--hairline); border-radius: var(--radius); }
 .danger-zone { max-width: calc(100% - 304px); margin-top: 24px; border-color: #ff7a17; }
 .button.danger { color: #ff7a17; border-color: #ff7a17; }
 .button.danger:hover:not(:disabled), .button.danger:focus-visible:not(:disabled) { color: #0a0a0a; background: #ff7a17; }

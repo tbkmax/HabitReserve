@@ -146,7 +146,7 @@
     try {
       const detail = await jsonFetch(`/api/users/${user.id}`);
       if (detailTarget?.id !== user.id || backdrop.hidden) return;
-      const fields = [['Email', detail.user.email], ['Account ID', `#${detail.user.id}`],
+      const fields = [['Legacy email (unverified)', detail.user.email || 'None'], ['Account ID', `#${detail.user.id}`],
         ['Created', formatDateTime(detail.user.created_at)], ['Last activity', formatDateTime(detail.user.last_activity)],
         ['Cleanup status', detail.user.status.replaceAll('_', ' ')], ['Account status', (detail.user.moderation_status || 'active').replaceAll('_', ' ')],
         ['Deletion due', formatDateTime(detail.user.deletion_due_at)],
