@@ -207,16 +207,14 @@ host loopback on port 8081 for health and explicit direct access, while the
 separate admin HTTPS proxy binds only to `127.0.0.1:8444`. The public Go port
 8080 and PostgreSQL remain inside their Compose networks. The admin container
 joins the private database network and a separate admin access bridge; the
-admin proxy joins only the latter. The initial owner is created once with
-`docker compose run --rm -e
-ADMIN_BOOTSTRAP_EMAIL -e ADMIN_BOOTSTRAP_PASSWORD admin bootstrap-owner`.
-Bootstrap refuses to run after any administrator exists, and those credentials
-are not passed to the long-running admin container. An operator can
-deliberately apply a new password with `docker compose run --rm -e
-ADMIN_BOOTSTRAP_EMAIL -e ADMIN_BOOTSTRAP_PASSWORD admin reset-password`; this
+admin proxy joins only the latter. Run `python3 scripts/generate_env.py` before
+the first start to enter an initial owner email and password. `docker compose up -d --build`
+starts a short-lived `admin-init` container that creates the owner
+only when the database has no administrators. Those credentials are not passed
+to the long-running admin container. An operator can deliberately apply a new
+password with `docker compose run --rm -e ADMIN_BOOTSTRAP_EMAIL -e ADMIN_BOOTSTRAP_PASSWORD admin reset-password`; this
 revokes that administrator's existing sessions and appends an audit event.
-Then run `docker compose up -d --build admin-proxy` and open
-`https://localhost:8444/login`. Trust the local development CA or accept the
+Open `https://localhost:8444/login`. Trust the local development CA or accept the
 browser's certificate warning as described in the reverse proxy guide.
 
 Immediate administrator deletion additionally requires the deployment flag

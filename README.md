@@ -44,22 +44,26 @@ The public site's `/download` page links directly to the [HabitReserve Clients G
 
 ### Docker Compose
 
-You need [Docker](https://docs.docker.com/get-docker/) with Compose and [Go 1.26+](https://go.dev/dl/) for the one-time local TLS certificate.
+You need [Docker](https://docs.docker.com/get-docker/) with Compose, Python 3 for the configuration generator, and [Go 1.26+](https://go.dev/dl/) for the one-time local TLS certificate.
 
 ```bash
 git clone https://github.com/tbkmax/go_server_template.git
 cd go_server_template
-cp .env.example .env
+python3 scripts/generate_env.py
 ```
 
-Set `POSTGRES_PASSWORD` and a random `JWT_SECRET` of at least 32 characters in `.env`, then run:
+Choose `1` for local or `2` for cloud, then enter an initial admin email and password. The script generates the database password and JWT secret. If you already have a `.env`, use `python3 scripts/generate_env.py --update` instead. It preserves your existing database password and JWT secret while adding the owner credentials.
+
+For local development, run:
 
 ```bash
 go run ./scripts/generate_dev_tls.go
-docker compose up --build -d proxy
+docker compose up --build -d
 ```
 
-Open **https://localhost**. The generated certificate is development-only, so your browser may ask you to trust it. After [bootstrapping an admin owner](doc/admin_operations.md#local-access), start the private HTTPS gateway with `docker compose up -d --build admin-proxy` and open **https://localhost:8444/login**. Both local sites use the same development certificate; the admin gateway binds only to host loopback.
+Open **https://localhost** and **https://localhost:8444/login**. Compose initializes the admin owner on a fresh database before starting the admin service. The generated certificate is development-only, so your browser may ask you to trust it. For cloud deployment, provide a real TLS certificate and key in `TLS_CERTS_DIR` before starting Compose; see [reverse proxy setup](doc/reverse_proxy.md). The admin gateway remains bound to host loopback.
+
+For a development reset, run `bash scripts/resetDb.sh` and confirm with `RESET`, then run `docker compose up -d --build`. This clears the configured Compose database, including public users and admin accounts; the next start recreates the schema and initial owner from `.env`.
 
 ### Local Go development
 

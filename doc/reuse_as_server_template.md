@@ -319,9 +319,10 @@ In `Dockerfile`:
 - replace `/app/html` if the new project has different static assets;
 - update `EXPOSE` if the default port changes.
 
-Update or delete `scripts/resetDb.sh`. It currently assumes Docker, `sudo`, the
-PostgreSQL user `postgres`, and the database name `myapp`. It destroys all data
-in that database and is suitable only for local development.
+Update or delete `scripts/resetDb.sh` when reusing this foundation. It uses the
+configured Compose database and destroys all application data, including the
+admin owner. The next Compose start runs migrations and `admin-init` again.
+Keep this reset operation limited to disposable development data.
 
 Review the Makefile output name and commands. Keep `bin` and `.env` in
 `.gitignore`.

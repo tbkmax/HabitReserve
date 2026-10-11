@@ -54,13 +54,13 @@ runtime posture and clean-host checks.
 Create a development-only certificate before starting Compose:
 
 ```text
-copy .env.example to the ignored .env file and fill its required blank values
+python3 scripts/generate_env.py
 go run ./scripts/generate_dev_tls.go
-docker compose up --build proxy
+docker compose up -d --build
 ```
 
-See [`production_configuration.md`](production_configuration.md) for secret
-generation and the one-shot owner bootstrap procedure.
+See [`production_configuration.md`](production_configuration.md) for the
+configuration generator and automatic owner initialization.
 
 If the development certificate is regenerated while Compose is already
 running, re-import the certificate and recreate both proxies with
@@ -80,9 +80,9 @@ Compose tests. The direct `http://localhost:8080` Go process cannot perform
 passkey ceremonies. Set `PASSKEY_SIGNUP_REQUIRED=true` only after the device
 matrix in [`account_recovery.md`](account_recovery.md) passes.
 
-For the admin dashboard, bootstrap an owner as described in
-[`admin_operations.md`](admin_operations.md), start `docker compose up -d
---build admin-proxy`, and open `https://localhost:8444/login`. The admin proxy
+For the admin dashboard, the full Compose startup initializes the owner as
+described in [`admin_operations.md`](admin_operations.md). Open
+`https://localhost:8444/login`. The admin proxy
 uses the same local certificate. Port 8444 is bound to host loopback only and
 must be forwarded through an SSH tunnel when Docker runs on another host.
 

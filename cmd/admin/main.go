@@ -31,7 +31,7 @@ func main() {
 	if len(os.Args) > 1 {
 		command = os.Args[1]
 	}
-	if command != "serve" && command != "bootstrap-owner" && command != "reset-password" {
+	if command != "serve" && command != "bootstrap-owner" && command != "ensure-owner" && command != "reset-password" {
 		slog.Error("Unknown admin command", "command", command)
 		os.Exit(1)
 	}
@@ -51,13 +51,16 @@ func main() {
 	case "bootstrap-owner":
 		bootstrapAdministrator(cfg, store, pool)
 		return
+	case "ensure-owner":
+		ensureAdministrator(cfg, store, pool)
+		return
 	case "reset-password":
 		resetAdministratorPassword(cfg, store, pool)
 		return
 	}
 	if cfg.AdminBootstrapEmail != "" || cfg.AdminBootstrapPassword != "" {
 		pool.Close()
-		slog.Error("Bootstrap credentials are accepted only by the explicit bootstrap-owner or reset-password command")
+		slog.Error("Bootstrap credentials are not accepted by the long-running admin service")
 		os.Exit(1)
 	}
 	hasAdministrators, err := store.HasAdministrators(context.Background())
@@ -68,7 +71,7 @@ func main() {
 	}
 	if !hasAdministrators {
 		pool.Close()
-		slog.Error("No administrator exists; run the bootstrap-owner command before starting the admin service")
+		slog.Error("No administrator exists; run the Compose admin-init service or bootstrap-owner before starting the admin service")
 		os.Exit(1)
 	}
 	requestResolver, err := requestinfo.New(cfg.TrustedProxyCIDRs)
@@ -124,6 +127,44 @@ func main() {
 	stopWorker()
 	<-workerDone
 	pool.Close()
+}
+
+// ensureAdministrator is for the short-lived Compose initialization container.
+// Existing administrators are never changed by subsequent starts.
+func ensureAdministrator(cfg *config.Config, store *admin.DatabaseStore, pool interface{ Close() }) {
+	defer pool.Close()
+	hasAdministrators, err := store.HasAdministrators(context.Background())
+	if err != nil {
+		slog.Error("Could not check administrator bootstrap state", "error", err)
+		os.Exit(1)
+	}
+	if hasAdministrators {
+		slog.Info("Administrator already exists; keeping existing credentials")
+		return
+	}
+	if err := validateAdministratorCredentials(cfg); err != nil {
+		slog.Error("Initial administrator credentials are required", "error", err)
+		os.Exit(1)
+	}
+	passwordHash, err := auth.HashPassword(cfg.AdminBootstrapPassword)
+	if err != nil {
+		slog.Error("Could not hash initial administrator password", "error", err)
+		os.Exit(1)
+	}
+	requestID, err := newRequestID()
+	if err != nil {
+		slog.Error("Could not create administrator-bootstrap request ID", "error", err)
+		os.Exit(1)
+	}
+	if err := store.BootstrapAdmin(context.Background(), cfg.AdminBootstrapEmail, passwordHash, requestID); err != nil {
+		if errors.Is(err, admin.ErrAlreadyBootstrapped) {
+			slog.Info("Administrator was initialized by another process")
+			return
+		}
+		slog.Error("Could not initialize administrator", "error", err)
+		os.Exit(1)
+	}
+	slog.Info("Owner administrator created", "email", cfg.AdminBootstrapEmail, "request_id", requestID)
 }
 
 func bootstrapAdministrator(cfg *config.Config, store *admin.DatabaseStore, pool interface{ Close() }) {

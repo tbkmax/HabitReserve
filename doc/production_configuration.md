@@ -38,27 +38,29 @@ existing deployment can roll forward without an abrupt `.env` migration. New
 configuration should use `HABITRESERVE_IMAGE_TAG`.
 
 The checked-in `.env.example` deliberately leaves passwords and signing
-secrets blank. Copy it to the ignored `.env` file, fill the blank values, and
-never commit that file. Direct `go run` commands need an explicit
+secrets blank. Run `python3 scripts/generate_env.py` to create the ignored
+`.env` file. Choose local (`1`) or cloud (`2`), then enter the initial owner
+email and password. The generator supplies random database and JWT secrets,
+creates `.env` with mode `0600`. For an existing `.env`, run
+`python3 scripts/generate_env.py --update`; this preserves the database
+password and JWT secret while adding or changing owner initialization values.
+Keep it private: it contains the initial owner password for future resets.
+Direct `go run` commands need an explicit
 `DATABASE_URL`; Compose does not use the host-oriented example URL.
 
 ## First administrator
 
-Administrator creation is an explicit one-shot operation. Bootstrap
-credentials are not part of the long-running admin container environment.
-Start the public stack and database first, then provide a unique password of at
-least 16 characters to the command through the current shell:
+Compose starts a short-lived `admin-init` container after the public service is
+healthy. On an empty database, it creates one owner and an audit record from
+the credentials in `.env`; the long-running admin service does not receive
+those credentials. On subsequent starts, existing owners and passwords are
+left unchanged. Start the full stack with:
 
 ```text
-docker compose up -d proxy
-docker compose run --rm -e ADMIN_BOOTSTRAP_EMAIL -e ADMIN_BOOTSTRAP_PASSWORD admin bootstrap-owner
-docker compose up -d admin-proxy
+docker compose up -d --build
 ```
 
-Set `ADMIN_BOOTSTRAP_EMAIL` and `ADMIN_BOOTSTRAP_PASSWORD` in the shell running
-the second command. Avoid putting the password directly in the command line.
-Bootstrap succeeds only while the database has no administrator. It creates
-one owner and an audit record. The admin dashboard is then available through
+The admin dashboard is then available through
 the loopback-only HTTPS gateway at `https://localhost:8444/login`. It uses the
 same certificate as the public local site. When Docker runs on another host,
 forward local port 8444 through an SSH tunnel to that host's
@@ -70,9 +72,11 @@ Later recovery uses the separate command:
 docker compose run --rm -e ADMIN_BOOTSTRAP_EMAIL -e ADMIN_BOOTSTRAP_PASSWORD admin reset-password
 ```
 
-Password reset revokes the selected administrator's existing sessions and
-writes an audit record. Normal admin-service startup rejects bootstrap
-credentials and refuses to start if no administrator exists.
+For an intentional later password reset, set `ADMIN_BOOTSTRAP_EMAIL` and
+`ADMIN_BOOTSTRAP_PASSWORD` in the shell before running the recovery command;
+Compose does not automatically reset an existing account. Password reset
+revokes the selected administrator's existing sessions and writes an audit
+record. Direct admin-service startup still refuses to serve an empty database.
 
 ## Destructive-operation interlocks
 
