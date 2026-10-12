@@ -7,6 +7,18 @@ import (
 	"app/internal/config"
 )
 
+type trackedPool struct{ closed bool }
+
+func (pool *trackedPool) Close() { pool.closed = true }
+
+func TestEnsureAdministratorDisabledDoesNotRequireCredentialsOrStore(t *testing.T) {
+	pool := &trackedPool{}
+	ensureAdministrator(&config.Config{}, nil, pool)
+	if !pool.closed {
+		t.Fatal("admin initialization did not close the database pool")
+	}
+}
+
 func TestValidateAdministratorCredentials(t *testing.T) {
 	for _, test := range []struct {
 		name     string

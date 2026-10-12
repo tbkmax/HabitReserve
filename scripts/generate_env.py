@@ -65,15 +65,17 @@ def main(update=False):
         lambda v: bool(HOST.fullmatch(v)) and "." in v and ".." not in v,
         "Enter a DNS hostname, for example app.example.com.",
     )
-    email = ask("Initial admin email: ", lambda v: bool(EMAIL.fullmatch(v)) and ".." not in v, "Enter a valid email address.").lower()
-    password = ask_password()
     values = {
         "PUBLIC_HOST": host,
         "WEBAUTHN_RP_ID": host,
         "WEBAUTHN_ORIGIN": f"https://{host}",
-        "ADMIN_BOOTSTRAP_EMAIL": email,
-        "ADMIN_BOOTSTRAP_PASSWORD": password,
+        "ADMIN_AUTO_BOOTSTRAP": "true" if mode == "1" else "false",
+        "ADMIN_BOOTSTRAP_EMAIL": "",
+        "ADMIN_BOOTSTRAP_PASSWORD": "",
     }
+    if mode == "1":
+        values["ADMIN_BOOTSTRAP_EMAIL"] = ask("Initial admin email: ", lambda v: bool(EMAIL.fullmatch(v)) and ".." not in v, "Enter a valid email address.").lower()
+        values["ADMIN_BOOTSTRAP_PASSWORD"] = ask_password()
     source = (OUTPUT if update else TEMPLATE).read_text(encoding="utf-8")
     if update:
         for key in ("JWT_SECRET", "POSTGRES_PASSWORD"):
@@ -101,7 +103,9 @@ def main(update=False):
         fd = os.open(OUTPUT, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
         with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as stream:
             stream.write(content)
-    print(f"{'Updated' if update else 'Created'} {OUTPUT}. Keep it private; it contains the initial admin password.")
+    print(f"{'Updated' if update else 'Created'} {OUTPUT}. Keep it private; it contains database and JWT secrets.")
+    if mode == "2":
+        print("Automatic owner creation is off. Run bootstrap-owner once before starting the admin service.")
     return 0
 
 

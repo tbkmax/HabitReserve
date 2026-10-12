@@ -1,9 +1,46 @@
 import unittest
+from unittest.mock import patch
+from uuid import uuid4
 
 import generate_env
 
 
 class GenerateEnvTests(unittest.TestCase):
+    def test_cloud_update_disables_auto_bootstrap_and_clears_credentials(self):
+        output = generate_env.ROOT / f".test_generate_env_{uuid4().hex}"
+        try:
+            output.write_text(
+                "JWT_SECRET=" + "a" * 64 + "\n"
+                "POSTGRES_PASSWORD=" + "b" * 64 + "\n"
+                "ADMIN_AUTO_BOOTSTRAP=true\n"
+                "ADMIN_BOOTSTRAP_EMAIL=owner@example.test\n"
+                "ADMIN_BOOTSTRAP_PASSWORD=long-admin-password\n",
+                encoding="utf-8",
+            )
+            with patch.object(generate_env, "OUTPUT", output), patch.object(generate_env, "ask", side_effect=["2", "app.example.com"]), patch.object(generate_env, "ask_password") as password_prompt:
+                self.assertEqual(generate_env.main(update=True), 0)
+            password_prompt.assert_not_called()
+            content = output.read_text(encoding="utf-8")
+            self.assertIn("ADMIN_AUTO_BOOTSTRAP=false\n", content)
+            self.assertIn("ADMIN_BOOTSTRAP_EMAIL=\n", content)
+            self.assertIn("ADMIN_BOOTSTRAP_PASSWORD=\n", content)
+            self.assertNotIn("long-admin-password", content)
+            self.assertIn("JWT_SECRET=" + "a" * 64 + "\n", content)
+        finally:
+            output.unlink(missing_ok=True)
+
+    def test_local_generation_enables_auto_bootstrap(self):
+        output = generate_env.ROOT / f".test_generate_env_{uuid4().hex}"
+        try:
+            with patch.object(generate_env, "OUTPUT", output), patch.object(generate_env, "ask", side_effect=["1", "owner@example.test"]), patch.object(generate_env, "ask_password", return_value="long-admin-password"):
+                self.assertEqual(generate_env.main(), 0)
+            content = output.read_text(encoding="utf-8")
+            self.assertIn("ADMIN_AUTO_BOOTSTRAP=true\n", content)
+            self.assertIn("ADMIN_BOOTSTRAP_EMAIL=owner@example.test\n", content)
+            self.assertIn("ADMIN_BOOTSTRAP_PASSWORD=long-admin-password\n", content)
+        finally:
+            output.unlink(missing_ok=True)
+
     def test_template_values_are_filled_once(self):
         rendered = generate_env.render(
             generate_env.TEMPLATE.read_text(encoding="utf-8"),

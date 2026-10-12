@@ -12,6 +12,7 @@ func setRequiredPublicEnvironment(t *testing.T) {
 	t.Helper()
 	t.Setenv("DATABASE_URL", "postgres://timebank:test-password@localhost:5432/timebank?sslmode=disable")
 	t.Setenv("JWT_SECRET", testJWTSecret)
+	t.Setenv("ADMIN_AUTO_BOOTSTRAP", "")
 	t.Setenv("ADMIN_ENABLE_PERMANENT_DELETE", "")
 	t.Setenv("ACCOUNT_CLEANUP_EXECUTION_ENABLED", "")
 	t.Setenv("PASSKEY_SIGNUP_REQUIRED", "")
@@ -139,6 +140,24 @@ func TestLoadAdmin_DoesNotRequireJWTSecret(t *testing.T) {
 	t.Setenv("ACCOUNT_CLEANUP_EXECUTION_ENABLED", "false")
 	if _, err := LoadAdmin(); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestLoadAdminAutoBootstrapDefaultsOffAndRequiresBoolean(t *testing.T) {
+	setRequiredPublicEnvironment(t)
+	t.Setenv("ADMIN_AUTO_BOOTSTRAP", "")
+	cfg, err := LoadAdmin()
+	if err != nil || cfg.AdminAutoBootstrap {
+		t.Fatalf("default auto bootstrap = %#v, %v", cfg, err)
+	}
+	t.Setenv("ADMIN_AUTO_BOOTSTRAP", "true")
+	cfg, err = LoadAdmin()
+	if err != nil || !cfg.AdminAutoBootstrap {
+		t.Fatalf("enabled auto bootstrap = %#v, %v", cfg, err)
+	}
+	t.Setenv("ADMIN_AUTO_BOOTSTRAP", "yes")
+	if _, err := LoadAdmin(); err == nil || !strings.Contains(err.Error(), "ADMIN_AUTO_BOOTSTRAP must be true or false") {
+		t.Fatalf("invalid auto bootstrap flag error = %v", err)
 	}
 }
 

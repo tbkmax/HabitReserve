@@ -25,6 +25,7 @@ type Config struct {
 	AdminSessionTTL                time.Duration
 	AdminBootstrapEmail            string
 	AdminBootstrapPassword         string
+	AdminAutoBootstrap             bool
 	AdminEnablePermanentDelete     bool
 	AdminAllowInsecureLocalHTTP    bool
 	AccountCleanupExecutionEnabled bool
@@ -71,6 +72,10 @@ func LoadAdmin() (*Config, error) {
 		return nil, err
 	}
 	cfg.AdminAllowInsecureLocalHTTP, err = getEnvBool("ADMIN_ALLOW_INSECURE_LOCAL_HTTP", false)
+	if err != nil {
+		return nil, err
+	}
+	cfg.AdminAutoBootstrap, err = getEnvBool("ADMIN_AUTO_BOOTSTRAP", false)
 	if err != nil {
 		return nil, err
 	}

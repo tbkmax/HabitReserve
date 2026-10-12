@@ -39,26 +39,42 @@ configuration should use `HABITRESERVE_IMAGE_TAG`.
 
 The checked-in `.env.example` deliberately leaves passwords and signing
 secrets blank. Run `python3 scripts/generate_env.py` to create the ignored
-`.env` file. Choose local (`1`) or cloud (`2`), then enter the initial owner
-email and password. The generator supplies random database and JWT secrets,
-creates `.env` with mode `0600`. For an existing `.env`, run
+`.env` file. Choose local (`1`) to enter initial owner credentials and enable
+automatic owner creation, or cloud (`2`) to leave it disabled and omit those
+credentials. The generator supplies random database and JWT secrets and creates
+`.env` with mode `0600`. For an existing `.env`, run
 `python3 scripts/generate_env.py --update`; this preserves the database
-password and JWT secret while adding or changing owner initialization values.
-Keep it private: it contains the initial owner password for future resets.
+password and JWT secret. Keep it private: it contains those secrets and, in
+local mode, the initial owner password.
 Direct `go run` commands need an explicit
 `DATABASE_URL`; Compose does not use the host-oriented example URL.
 
 ## First administrator
 
 Compose starts a short-lived `admin-init` container after the public service is
-healthy. On an empty database, it creates one owner and an audit record from
-the credentials in `.env`; the long-running admin service does not receive
-those credentials. On subsequent starts, existing owners and passwords are
-left unchanged. Start the full stack with:
+healthy. With `ADMIN_AUTO_BOOTSTRAP=true` (local mode), it creates one owner
+and an audit record on an empty database from the credentials in `.env`. Existing
+owners and passwords are left unchanged. With the flag false or absent (cloud
+mode), it does not create an owner; normal admin startup requires an existing
+owner. The long-running admin service does not receive bootstrap credentials.
+For local development, start the full stack with:
 
 ```text
 docker compose up -d --build
 ```
+
+For cloud deployment, set the initial owner email and password only for the
+one-shot `bootstrap-owner` command, then remove them from the operator
+environment. Keep `ADMIN_AUTO_BOOTSTRAP=false`:
+
+```text
+docker compose build
+docker compose run --rm -e ADMIN_BOOTSTRAP_EMAIL -e ADMIN_BOOTSTRAP_PASSWORD admin bootstrap-owner
+docker compose up -d --build
+```
+
+Export `ADMIN_BOOTSTRAP_EMAIL` and `ADMIN_BOOTSTRAP_PASSWORD` in the shell before
+the one-shot command, then unset both values afterward.
 
 The admin dashboard is then available through
 the loopback-only HTTPS gateway at `https://localhost:8444/login`. It uses the

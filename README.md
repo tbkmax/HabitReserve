@@ -52,7 +52,7 @@ cd go_server_template
 python3 scripts/generate_env.py
 ```
 
-Choose `1` for local or `2` for cloud, then enter an initial admin email and password. The script generates the database password and JWT secret. If you already have a `.env`, use `python3 scripts/generate_env.py --update` instead. It preserves your existing database password and JWT secret while adding the owner credentials.
+Choose `1` for local or `2` for cloud. Local mode asks for the initial admin email and password and enables automatic owner creation. Cloud mode disables automatic owner creation and leaves bootstrap credentials blank. The script generates the database password and JWT secret. If you already have a `.env`, use `python3 scripts/generate_env.py --update` instead; it preserves the existing database password and JWT secret.
 
 For local development, run:
 
@@ -61,7 +61,7 @@ go run ./scripts/generate_dev_tls.go
 docker compose up --build -d
 ```
 
-Open **https://localhost** and **https://localhost:8444/login**. Compose initializes the admin owner on a fresh database before starting the admin service. The generated certificate is development-only, so your browser may ask you to trust it. For cloud deployment, provide a real TLS certificate and key in `TLS_CERTS_DIR` before starting Compose; see [reverse proxy setup](doc/reverse_proxy.md). The admin gateway remains bound to host loopback.
+Open **https://localhost** and **https://localhost:8444/login**. In local mode, Compose initializes the admin owner on a fresh database before starting the admin service. The generated certificate is development-only, so your browser may ask you to trust it. For cloud deployment, provide a real TLS certificate and key in `TLS_CERTS_DIR` and run `bootstrap-owner` once before starting the admin service; see [production configuration](doc/production_configuration.md) and [reverse proxy setup](doc/reverse_proxy.md). The admin gateway remains bound to host loopback.
 
 For a development reset, run `bash scripts/resetDb.sh` and confirm with `RESET`, then run `docker compose up -d --build`. This clears the configured Compose database, including public users and admin accounts; the next start recreates the schema and initial owner from `.env`.
 

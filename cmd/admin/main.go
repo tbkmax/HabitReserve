@@ -71,7 +71,7 @@ func main() {
 	}
 	if !hasAdministrators {
 		pool.Close()
-		slog.Error("No administrator exists; run the Compose admin-init service or bootstrap-owner before starting the admin service")
+		slog.Error("No administrator exists; use local auto-bootstrap or run bootstrap-owner before starting the admin service")
 		os.Exit(1)
 	}
 	requestResolver, err := requestinfo.New(cfg.TrustedProxyCIDRs)
@@ -129,10 +129,14 @@ func main() {
 	pool.Close()
 }
 
-// ensureAdministrator is for the short-lived Compose initialization container.
+// ensureAdministrator is for the short-lived local Compose initialization container.
 // Existing administrators are never changed by subsequent starts.
 func ensureAdministrator(cfg *config.Config, store *admin.DatabaseStore, pool interface{ Close() }) {
 	defer pool.Close()
+	if !cfg.AdminAutoBootstrap {
+		slog.Info("Automatic administrator bootstrap is disabled")
+		return
+	}
 	hasAdministrators, err := store.HasAdministrators(context.Background())
 	if err != nil {
 		slog.Error("Could not check administrator bootstrap state", "error", err)
