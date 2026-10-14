@@ -10,7 +10,10 @@ import (
 	"time"
 )
 
-const frontendVersion = "20261010.1"
+const (
+	frontendVersion = "20261010.1"
+	pageIconLinks   = `<link rel="icon" href="/static/icons/habitreserve.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/static/icons/habitreserve-192.png"><link rel="manifest" href="/static/icons/site.webmanifest">`
+)
 
 // getWebDir resolves the frontend root in development, tests, and the container.
 func getWebDir() string {
@@ -68,6 +71,7 @@ func servePageWithReplacements(w http.ResponseWriter, r *http.Request, name, act
 	for key, value := range replacements {
 		content = strings.ReplaceAll(content, key, value)
 	}
+	content = withPageIcons(content)
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	_, _ = w.Write([]byte(content))
 }
@@ -114,9 +118,13 @@ func servePage(w http.ResponseWriter, r *http.Request, name, active string) {
 		return
 	}
 	content := strings.Replace(pageText, "<!-- APP_NAVIGATION -->", appNavigation(active), 1)
-	content = strings.Replace(content, "</head>", `<link rel="icon" href="/static/icons/habitreserve.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/static/icons/habitreserve-192.png"><link rel="manifest" href="/static/icons/site.webmanifest"></head>`, 1)
+	content = withPageIcons(content)
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	_, _ = w.Write([]byte(content))
+}
+
+func withPageIcons(content string) string {
+	return strings.Replace(content, "</head>", pageIconLinks+"</head>", 1)
 }
 
 func writeRateLimitPage(w http.ResponseWriter, r *http.Request, retryAfter time.Duration) {

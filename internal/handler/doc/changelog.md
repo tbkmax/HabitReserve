@@ -1,5 +1,31 @@
 # `internal/handler` changelog
 
+### Fixed
+
+#### 2026-10-14 - Restored the Register tab icon
+
+- Pages rendered with dynamic replacements now receive the same favicon, touch icon, and manifest links as other public pages.
+
+#### Migration and upgrade notes
+
+No operator action or database migration is required. Browser tabs will load the existing icon asset after the updated server is deployed.
+
+#### 2026-10-14 - Marked the current inactivity period for display
+
+- The registration notice wraps its trusted numeric day count in markup so the page can highlight the current admin setting.
+
+#### Migration and upgrade notes
+
+No database migration is required.
+
+#### 2026-10-14 - Reflected current cleanup policy on registration
+
+- The registration notice now uses the current database inactivity threshold on every page request and reflects a disabled policy. It no longer presents the old 30-day default after an admin change.
+
+#### Migration and upgrade notes
+
+No database migration is required. The policy remains global for all accounts.
+
 ### Added
 
 #### 2026-10-14 - Added passkey login

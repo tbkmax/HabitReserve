@@ -8,7 +8,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="/static/css/pages.css?v=20261011.1">
-    <link rel="stylesheet" href="/static/css/auth.css?v=20261014.2">
+    <link rel="stylesheet" href="/static/css/auth.css?v=20261014.3">
     <link rel="stylesheet" href="/static/css/account-nav.css">
     <script src="/static/js/vendor/motion-14.0.0.js" defer></script>
     <script src="/static/js/site-motion.js?v=20261007.2" defer></script>
@@ -22,9 +22,8 @@
         <form class="auth-card" data-auth-form data-endpoint="/api/register">
             <p class="eyebrow">New account</p>
             <h1>Register</h1>
-            <p class="body-copy">Create a profile and carry your current local HabitReserve balance into it.</p>
-            <p class="settings-note">ACCOUNT_RETENTION_NOTICE</p>
-            <div class="form-field"><label for="username">Account username</label><input id="username" name="username" type="text" minlength="2" maxlength="40" autocomplete="username" required><p class="settings-note">Use this username to sign in. You can change your public display name later.</p></div>
+            <p class="auth-retention-note">ACCOUNT_RETENTION_NOTICE</p>
+            <div class="form-field"><label for="username">Account username</label><input id="username" name="username" type="text" minlength="2" maxlength="40" autocomplete="username" required></div>
             <p class="auth-passkey-note">After this, you’ll set up a passkey. You can add more later.</p>
             <div class="form-field"><label for="password">Password</label><input id="password" name="password" type="password" minlength="8" maxlength="72" autocomplete="new-password" required></div>
             <div class="form-field"><label for="password-confirmation">Confirm password</label><input id="password-confirmation" name="password_confirmation" type="password" minlength="8" maxlength="72" autocomplete="new-password" required></div>

@@ -16,8 +16,9 @@ boundaries remain independent.
 | Windows desktop | `desktop/assets/icons/habitreserve.ico` | PyInstaller executable and Windows shortcut metadata |
 
 The public server injects the favicon, Apple touch icon, and manifest links
-into every public page. The private admin server injects its own favicon and
-serves only its explicitly allowed icon path. Neither service exposes the
+into every public page, including the dynamically rendered Register page. The
+private admin server injects its own favicon and serves only its explicitly
+allowed icon path. Neither service exposes the
 other service's asset directory.
 
 ## Required sizes

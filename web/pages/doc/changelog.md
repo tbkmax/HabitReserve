@@ -2,6 +2,14 @@
 
 ### Changed
 
+#### 2026-10-14 - Streamlined registration copy
+
+- Removed the profile-import introduction and account-username helper sentence. The current inactivity period receives its own accent treatment.
+
+#### Migration and upgrade notes
+
+No operator action or database migration is required.
+
 #### 2026-10-14 - Simplified registration guidance
 
 - Replaced device-specific passkey instructions with a short next-step note. Recovery-code guidance now refers to any device.

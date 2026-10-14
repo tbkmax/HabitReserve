@@ -25,10 +25,14 @@ deleting anything. The Policies page separately reports whether deployment
 configuration permits execution, so an enabled product policy cannot hide a
 deployment lock.
 
-The registration page explains the 30-day default. If an administrator raises
-the threshold above two months, it uses a generic message instead of showing
-the exact default period. Infrastructure settings, credentials, and the
-separate admin service remain outside this product policy.
+The registration page reads the current database policy on each visit. It shows
+the configured inactivity period when the policy is enabled and says when the
+policy is off. If the policy cannot be read, it shows a neutral message without
+claiming a specific number. The current day count is highlighted with the
+site's breeze accent. The threshold is global: an admin change applies
+to existing accounts as well as accounts registered afterward. Infrastructure
+settings, credentials, and the separate admin service remain outside this
+product policy.
 
 The admin Users page shows each user ID and supports sorting by ID, creation
 date, and status. The Policies page shows protected accounts and provides a

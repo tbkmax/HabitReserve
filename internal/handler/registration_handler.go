@@ -2,6 +2,7 @@ package handler
 
 import (
 	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 
@@ -10,10 +11,15 @@ import (
 )
 
 func (h *AuthHandler) RegisterPage(w http.ResponseWriter, r *http.Request) {
-	notice := "Accounts inactive for 30 days may be automatically deleted. This period can be changed by an administrator."
+	notice := "An administrator controls automatic deletion of inactive accounts."
 	if h.retentionPolicy != nil {
-		if policy, err := h.retentionPolicy.AccountCleanupPolicy(r.Context()); err == nil && policy.InactivityDays > 60 {
-			notice = "Accounts may be automatically deleted after a period of inactivity set by the administrator."
+		if policy, err := h.retentionPolicy.AccountCleanupPolicy(r.Context()); err == nil {
+			switch {
+			case !policy.Enabled:
+				notice = "Automatic deletion of inactive accounts is currently off. An administrator can change this setting."
+			case policy.InactivityDays > 0:
+				notice = fmt.Sprintf("Accounts inactive for <strong class=\"auth-retention-days\">%d days</strong> may be automatically deleted. An administrator can change this period.", policy.InactivityDays)
+			}
 		}
 	}
 	servePageWithReplacements(w, r, "register.html", "", map[string]string{"ACCOUNT_RETENTION_NOTICE": notice})
