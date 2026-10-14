@@ -7,6 +7,7 @@ Create and maintain a practical, implementation-ready backlog for this project.
 
 Every backlog creation should be ask from user, don't add or change anything before asking user.
 Don't create ANY backlog if didn't ask the user
+Still need to Create backlog.md files there, just leave it blank if there isn't any to write
 
 ## Goals
 
