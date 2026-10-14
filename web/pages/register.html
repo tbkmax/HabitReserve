@@ -14,7 +14,7 @@
     <script src="/static/js/site-motion.js?v=20261007.2" defer></script>
     <script src="/static/js/account-nav.js?v=20260925.2" defer></script>
     <script src="/static/js/passkey.js?v=20261011.1" defer></script>
-    <script src="/static/js/auth-form.js?v=20261011.1" defer></script>
+    <script src="/static/js/auth-form.js?v=20261014.1" defer></script>
 </head>
 <body>
     <main class="auth-shell">
@@ -25,9 +25,7 @@
             <p class="body-copy">Create a profile and carry your current local HabitReserve balance into it.</p>
             <p class="settings-note">ACCOUNT_RETENTION_NOTICE</p>
             <div class="form-field"><label for="username">Account username</label><input id="username" name="username" type="text" minlength="2" maxlength="40" autocomplete="username" required><p class="settings-note">Use this username to sign in. You can change your public display name later.</p></div>
-            <div class="form-field" id="legacyEmailField"><label for="email">Email for current signup path</label><input id="email" name="email" type="email" autocomplete="email" required><p class="settings-note">This address is unverified and cannot be used to recover your account.</p></div>
-            <label class="settings-note" id="passkeyModeLabel"><input id="passkeyMode" type="checkbox"> Create this account with a passkey</label>
-            <p class="settings-note" id="passkeyAdvice" hidden>Windows Hello usually keeps a passkey on this PC. A synced credential manager may share one with your iPhone, or your browser may offer a nearby-phone QR flow. You can add another passkey later. Save the recovery codes somewhere separate from this PC.</p>
+            <p class="settings-note">You’ll create a passkey after entering your password. Windows Hello usually keeps a passkey on this PC. A synced credential manager may share one with your iPhone, or your browser may offer a nearby-phone QR flow. You can add another passkey later. Save the recovery codes somewhere separate from this PC.</p>
             <div class="form-field"><label for="password">Password</label><input id="password" name="password" type="password" minlength="8" maxlength="72" autocomplete="new-password" required></div>
             <div class="form-field"><label for="password-confirmation">Confirm password</label><input id="password-confirmation" name="password_confirmation" type="password" minlength="8" maxlength="72" autocomplete="new-password" required></div>
             <p class="form-message" role="alert"></p>

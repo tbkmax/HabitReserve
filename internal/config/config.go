@@ -45,7 +45,7 @@ func LoadPublic() (*Config, error) {
 		return nil, err
 	}
 	cfg.AccountCleanupExecutionEnabled = cleanupExecution
-	cfg.PasskeySignupRequired, err = getEnvBool("PASSKEY_SIGNUP_REQUIRED", false)
+	cfg.PasskeySignupRequired, err = getEnvBool("PASSKEY_SIGNUP_REQUIRED", true)
 	if err != nil {
 		return nil, err
 	}

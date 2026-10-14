@@ -29,6 +29,8 @@ func NewMux(authHandlers ...*AuthHandler) *http.ServeMux {
 		mux.HandleFunc("/api/register/begin", auth.RegisterBegin)
 		mux.HandleFunc("/api/register/finish", auth.RegisterFinish)
 		mux.HandleFunc("/api/login", auth.Login)
+		mux.HandleFunc("/api/login/passkey/begin", auth.PasskeyLoginBegin)
+		mux.HandleFunc("/api/login/passkey/finish", auth.PasskeyLoginFinish)
 		mux.HandleFunc("/api/recovery/begin", auth.RecoveryBegin)
 		mux.HandleFunc("/api/recovery/finish", auth.RecoveryFinish)
 		mux.HandleFunc("/api/recovery/reset", auth.RecoveryReset)

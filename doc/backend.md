@@ -46,9 +46,10 @@ while `admin.Store` remains the aggregate accepted by `NewHandler`.
 
 | Method | Route | Login required | Purpose |
 | --- | --- | --- | --- |
-| `POST` | `/api/register` | No | Legacy signup while the rollout setting is off |
+| `POST` | `/api/register` | No | Legacy signup only when `PASSKEY_SIGNUP_REQUIRED=false` is explicitly configured |
 | `POST` | `/api/register/begin`, `/api/register/finish` | No | Complete new account creation after passkey registration |
-| `POST` | `/api/login` | No | Sign in with account username and password, or use the separate existing-email path |
+| `POST` | `/api/login` | No | Sign in with account username and password; existing-email login is available only with the explicit rollback setting |
+| `POST` | `/api/login/passkey/begin`, `/api/login/passkey/finish` | No | Sign in with an account username and passkey |
 | `POST` | `/api/recovery/begin`, `/api/recovery/finish`, `/api/recovery/reset` | No | Prove passkey or recovery-code control and reset a password |
 | `POST` | `/api/logout` | No | Clear the session cookie and end active presence |
 | `GET` | `/api/me` | Yes | Get the current user and profile |

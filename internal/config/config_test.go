@@ -42,8 +42,20 @@ func TestLoadPublic_Defaults(t *testing.T) {
 	if cfg.TrustedProxyCIDRs != "" {
 		t.Fatalf("expected no trusted proxies by default, got %q", cfg.TrustedProxyCIDRs)
 	}
-	if cfg.WebAuthnRPID != "localhost" || cfg.WebAuthnOrigin != "https://localhost" || cfg.PasskeySignupRequired {
+	if cfg.WebAuthnRPID != "localhost" || cfg.WebAuthnOrigin != "https://localhost" || !cfg.PasskeySignupRequired {
 		t.Fatalf("unexpected passkey defaults: %#v", cfg)
+	}
+}
+
+func TestLoadPublic_PasskeySignupRollbackOverride(t *testing.T) {
+	setRequiredPublicEnvironment(t)
+	t.Setenv("PASSKEY_SIGNUP_REQUIRED", "false")
+	cfg, err := LoadPublic()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.PasskeySignupRequired {
+		t.Fatal("explicit rollback override did not disable passkey signup requirement")
 	}
 }
 

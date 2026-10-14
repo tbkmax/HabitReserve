@@ -76,7 +76,7 @@ go run ./cmd/server
 The public service listens on **http://localhost:8080** by default. The Go application reads environment variables directly; it does not load `.env` itself.
 Passkey setup and recovery require the HTTPS proxy at `https://localhost` (or the configured production origin).
 
-New account creation supports username, password, and passkey enrollment with one-time recovery codes. Password sign-in works on every device. During rollout, `PASSKEY_SIGNUP_REQUIRED=false` keeps the existing email-based registration path available; set it to `true` only after cross-device testing. Existing account email login remains a separate temporary compatibility path. Email addresses are unverified and cannot be used for recovery. See [account recovery](doc/account_recovery.md) and [reverse proxy setup](doc/reverse_proxy.md).
+New account creation requires a username, password, passkey, and saved one-time recovery codes. Browser sign-in offers password or passkey using the account username; the Windows client continues to use browser/PKCE sign-in. `PASSKEY_SIGNUP_REQUIRED` defaults to `true`, closing the old direct email signup and email login paths. An explicit `false` override restores those paths for rollback. Passkeys require the configured HTTPS origin. See [account recovery](doc/account_recovery.md) and [reverse proxy setup](doc/reverse_proxy.md).
 
 ## Project layout
 

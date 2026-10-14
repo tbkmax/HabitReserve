@@ -30,11 +30,15 @@ func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 	input.Email = strings.ToLower(strings.TrimSpace(input.Email))
 	input.Username = strings.TrimSpace(input.Username)
 	legacyEmail := input.Email != "" && input.Username == ""
+	if legacyEmail && h.passkeySignupRequired {
+		writeError(w, http.StatusBadRequest, "enter an account username")
+		return
+	}
 	if (input.Email == "") == (input.Username == "") {
 		writeError(w, http.StatusBadRequest, "enter an account username or existing account email")
 		return
 	}
-	identity := privateKey(strings.ToLower(input.Username) + "\x00" + input.Email)
+	identity := loginIdentity(input.Username, input.Email)
 	if decision := h.abuse.guard.LoginAllowed(identity); !decision.Allowed {
 		h.abuse.denyAPI(w, r, "login.identity", decision.RetryAfter)
 		return
@@ -70,6 +74,14 @@ func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.abuse.guard.LoginSucceeded(identity)
+	h.completeLogin(w, r, found)
+}
+
+func loginIdentity(username, email string) string {
+	return privateKey(strings.ToLower(username) + "\x00" + email)
+}
+
+func (h *AuthHandler) completeLogin(w http.ResponseWriter, r *http.Request, found user.User) {
 	token, err := h.tokens.CreateVersion(found.ID, found.AuthVersion)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "could not log in")

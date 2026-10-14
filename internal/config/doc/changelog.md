@@ -1,5 +1,15 @@
 # `internal/config` changelog
 
+### Changed
+
+#### 2026-10-14 - Made passkey enrollment the default
+
+- `PASSKEY_SIGNUP_REQUIRED` now defaults to `true`, matching the Compose and example environment defaults. Existing explicit overrides still apply.
+
+#### Migration and upgrade notes
+
+Remove any `PASSKEY_SIGNUP_REQUIRED=false` override to require passkeys for new accounts. No database migration is required.
+
 ### Added
 
 #### 2026-10-14 - Added package configuration documentation

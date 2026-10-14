@@ -8,12 +8,13 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="/static/css/pages.css">
-    <link rel="stylesheet" href="/static/css/auth.css">
+    <link rel="stylesheet" href="/static/css/auth.css?v=20261014.1">
     <link rel="stylesheet" href="/static/css/account-nav.css">
     <script src="/static/js/vendor/motion-14.0.0.js" defer></script>
     <script src="/static/js/site-motion.js?v=20261007.2" defer></script>
     <script src="/static/js/account-nav.js?v=20260925.2" defer></script>
-    <script src="/static/js/auth-form.js?v=20261010.1" defer></script>
+    <script src="/static/js/passkey.js?v=20261011.1" defer></script>
+    <script src="/static/js/auth-form.js?v=20261014.1" defer></script>
 </head>
 <body>
     <main class="auth-shell">
@@ -23,10 +24,10 @@
             <h1>Log in</h1>
             <p class="body-copy">Sign in to load your saved HabitReserve on this device.</p>
             <div class="form-field"><label for="username">Account username</label><input id="username" name="username" type="text" autocomplete="username" required></div>
-            <details><summary>Use existing account email instead</summary><p class="settings-note">This temporary path is for accounts created before account usernames were added. Email is unverified and cannot recover an account.</p><div class="form-field"><label for="email">Existing account email</label><input id="email" name="email" type="email" autocomplete="email"></div></details>
             <div class="form-field"><label for="password">Password</label><input id="password" name="password" type="password" autocomplete="current-password" required></div>
             <p class="form-message" role="alert"></p>
-            <div class="auth-actions"><a href="/register">Create account</a><a href="/forgot-password">Forgot password?</a><button class="button primary" type="submit">Log in</button></div>
+            <div class="auth-methods"><button class="button primary" type="submit">Log in with password</button><button class="button" id="passkeyLogin" type="button">Log in with passkey</button></div>
+            <div class="auth-actions"><a href="/register">Create account</a><a href="/forgot-password">Forgot password?</a></div>
         </form>
     </main>
 </body>

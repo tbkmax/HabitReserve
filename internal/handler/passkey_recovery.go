@@ -96,6 +96,10 @@ func (h *AuthHandler) finishAssertion(r *http.Request, id int64, purpose string,
 }
 
 func (h *AuthHandler) RecoveryBegin(w http.ResponseWriter, r *http.Request) {
+	h.publicAssertionBegin(w, r, "password-recovery")
+}
+
+func (h *AuthHandler) publicAssertionBegin(w http.ResponseWriter, r *http.Request, purpose string) {
 	if r.Method != http.MethodPost {
 		methodNotAllowed(w, http.MethodPost)
 		return
@@ -125,7 +129,7 @@ func (h *AuthHandler) RecoveryBegin(w http.ResponseWriter, r *http.Request) {
 	id := uuid.NewString()
 	found, err := h.accounts.ByLoginName(r.Context(), input.Username)
 	if err == nil {
-		if actualID, options, beginErr := h.beginAssertion(r, found.ID, "password-recovery", nil); beginErr == nil {
+		if actualID, options, beginErr := h.beginAssertion(r, found.ID, purpose, nil); beginErr == nil {
 			padRecoveryOptions(options)
 			w.Header().Set("Cache-Control", "no-store")
 			writeJSON(w, http.StatusOK, map[string]any{"challenge_id": actualID, "options": options})
@@ -140,7 +144,7 @@ func (h *AuthHandler) RecoveryBegin(w http.ResponseWriter, r *http.Request) {
 	dummy := passkeyUser{handle: handle, name: "account", credentials: []webauthn.Credential{{ID: credentialID}}}
 	options, _, err := h.webauthn.BeginLogin(dummy, webauthn.WithLoginOrigin(h.webauthn.Config.RPOrigins[0]), webauthn.WithUserVerification(protocol.VerificationRequired))
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, "could not start recovery")
+		writeError(w, http.StatusInternalServerError, "could not start passkey check")
 		return
 	}
 	padRecoveryOptions(options)

@@ -77,8 +77,8 @@ development certificates for a public deployment.
 Passkey registration and recovery use this HTTPS origin. Keep
 `WEBAUTHN_RP_ID=localhost` and `WEBAUTHN_ORIGIN=https://localhost` for local
 Compose tests. The direct `http://localhost:8080` Go process cannot perform
-passkey ceremonies. Set `PASSKEY_SIGNUP_REQUIRED=true` only after the device
-matrix in [`account_recovery.md`](account_recovery.md) passes.
+passkey ceremonies. `PASSKEY_SIGNUP_REQUIRED` defaults to `true`; use the
+configured HTTPS origin for new account registration and passkey sign-in.
 
 For the admin dashboard, the full Compose startup initializes the owner as
 described in [`admin_operations.md`](admin_operations.md). Open

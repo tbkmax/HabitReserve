@@ -54,7 +54,7 @@ parses `ACCOUNT_CLEANUP_EXECUTION_ENABLED` and `PASSKEY_SIGNUP_REQUIRED`.
 | `TOKEN_TTL` | Defaults to `24h`; invalid duration strings fall back. | Public token manager |
 | `ADMIN_SESSION_TTL` | Admin load defaults to `30m` and requires 5–60 minutes. | [`internal/admin`](../../admin/handler.go) |
 | `TRUSTED_PROXY_CIDRS` | Trimmed string; syntax and trust are checked later by `requestinfo.New`. Empty means no trusted proxies. | [`internal/requestinfo`](../../requestinfo/requestinfo.go) |
-| `WEBAUTHN_RP_ID`, `WEBAUTHN_ORIGIN`, `PASSKEY_SIGNUP_REQUIRED` | Public load defaults to `localhost`, `https://localhost`, and `false`; passkey setup validates the effective values later. | Public auth handler |
+| `WEBAUTHN_RP_ID`, `WEBAUTHN_ORIGIN`, `PASSKEY_SIGNUP_REQUIRED` | Public load defaults to `localhost`, `https://localhost`, and `true`; passkey setup validates the effective values later. | Public auth handler |
 | `RATE_LIMIT_*` | Positive integer/duration overrides; invalid or nonpositive values fall back to defaults. Maximum login cooldown is raised to at least the base delay. | [`internal/abuse`](../../abuse/abuse.go) and public handlers |
 | Deletion and cleanup gates | Strict literal `true`/`false`; both execution gates default to false. | Public cleanup runner; admin handler and deletion worker |
 

@@ -22,6 +22,7 @@ run-admin:
 test:
 	go test -v ./...
 	node --test web/static/js/account-nav.test.js
+	node --test web/static/js/auth-form.test.js
 	node --test web/static/js/direct-messages.test.js
 	node --test web/static/js/home.test.js
 	node --test web/static/js/passkey.test.js

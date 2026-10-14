@@ -4,40 +4,7 @@
     const message = form.querySelector('.form-message');
     const submit = form.querySelector('[type="submit"]');
     const isRegister = form.dataset.endpoint === '/api/register';
-    const passkeyMode = document.getElementById('passkeyMode');
-    const emailField = document.getElementById('legacyEmailField');
-    const passkeyAdvice = document.getElementById('passkeyAdvice');
-    const emailDetails = form.querySelector('details');
-
-    if (emailDetails) {
-        const updateLoginMethod = () => {
-            form.querySelector('[name="username"]').required = !emailDetails.open;
-            form.querySelector('[name="email"]').required = emailDetails.open;
-        };
-        emailDetails.addEventListener('toggle', updateLoginMethod);
-        updateLoginMethod();
-    }
-    if (isRegister) {
-        const updateSignupMode = () => {
-            const passkey = passkeyMode.checked;
-            emailField.hidden = passkey;
-            emailField.querySelector('input').required = !passkey;
-            passkeyAdvice.hidden = !passkey;
-        };
-        passkeyMode.addEventListener('change', updateSignupMode);
-        window.TimeBankAuth.api('/api/security/config').then(response => response.json()).then(config => {
-            if (config.signup_required) {
-                passkeyMode.checked = true;
-                passkeyMode.disabled = true;
-                document.getElementById('passkeyModeLabel').hidden = true;
-            }
-            if (!config.available && !config.signup_required) {
-                passkeyMode.disabled = true;
-                document.getElementById('passkeyModeLabel').title = 'Passkey signup needs HTTPS.';
-            }
-            updateSignupMode();
-        }).catch(() => { message.textContent = 'Could not load registration options. Refresh this page.'; submit.disabled = true; });
-    }
+    const passkeyLogin = document.getElementById('passkeyLogin');
 
 	function responseError(response, result, fallback) {
 		const retryAfter = Math.max(0, Number.parseInt(response.headers.get('Retry-After') || '0', 10) || 0);
@@ -128,6 +95,42 @@
         card.hidden = true;
     }
 
+    function finishLogin() {
+        window.TimeBankAuth.setToken('');
+        const next = new URLSearchParams(window.location.search).get('next');
+        window.location.assign(next && next.startsWith('/') && !next.startsWith('//') ? next : '/');
+    }
+
+    if (passkeyLogin) passkeyLogin.addEventListener('click', async () => {
+        message.textContent = '';
+        const username = form.username.value.trim();
+        if (!username) { form.username.reportValidity(); return; }
+        passkeyLogin.disabled = true;
+        submit.disabled = true;
+        try {
+            let response = await window.TimeBankAuth.api('/api/login/passkey/begin', {
+                method: 'POST', body: JSON.stringify({ username }),
+            });
+            let result = await response.json();
+            if (!response.ok) throw responseError(response, result, 'Could not start passkey login.');
+            const credential = await window.HabitReservePasskey.get(result.options);
+            response = await window.TimeBankAuth.api('/api/login/passkey/finish', {
+                method: 'POST', body: JSON.stringify({ username, challenge_id: result.challenge_id, credential }),
+            });
+            result = await response.json();
+            if (!response.ok) throw responseError(response, result, 'Could not log in with passkey.');
+            finishLogin();
+        } catch (error) {
+            message.textContent = window.HabitReservePasskey.message(error);
+            if (error.retryAfter > 0) {
+                window.setTimeout(() => { passkeyLogin.disabled = false; submit.disabled = false; }, error.retryAfter * 1000);
+            } else {
+                passkeyLogin.disabled = false;
+                submit.disabled = false;
+            }
+        }
+    });
+
     form.addEventListener('submit', async event => {
         event.preventDefault();
         message.textContent = '';
@@ -138,8 +141,7 @@
         if (isRegister) values.time_bank = localTimeBank();
         try {
             let response, result;
-            if (isRegister && passkeyMode.checked) {
-                delete values.email;
+            if (isRegister) {
                 response = await window.TimeBankAuth.api('/api/register/begin', { method: 'POST', body: JSON.stringify(values) });
                 result = await response.json();
                 if (!response.ok) throw responseError(response, result, 'Could not start passkey registration.');
@@ -151,33 +153,24 @@
                 accountCreated = true;
                 await showRecoveryCodes(result.recovery_codes);
             } else {
-                if (!isRegister) {
-                    const useEmail = emailDetails && emailDetails.open;
-                    if (useEmail) delete values.username; else delete values.email;
-                }
                 response = await window.TimeBankAuth.api(form.dataset.endpoint, { method: 'POST', body: JSON.stringify(values) });
                 result = await response.json();
                 if (!response.ok) throw responseError(response, result, 'Something went wrong');
-                if (isRegister) accountCreated = true;
             }
             if (isRegister) {
                 response = await window.TimeBankAuth.api('/api/login', {
                     method: 'POST',
-                    body: JSON.stringify(passkeyMode.checked
-                        ? { username: values.username, password: values.password }
-                        : { email: values.email, password: values.password }),
+                    body: JSON.stringify({ username: values.username, password: values.password }),
                 });
                 result = await response.json();
                 if (!response.ok) throw responseError(response, result, 'Account created. Please log in.');
             }
-            window.TimeBankAuth.setToken('');
-			const next = new URLSearchParams(window.location.search).get('next');
-			window.location.assign(next && next.startsWith('/') && !next.startsWith('//') ? next : '/');
+            finishLogin();
         } catch (error) {
 			message.textContent = accountCreated ? `Account created. ${error.message} Use “Already registered?” to continue.`
 				: (passkeyFinishSubmitted
 					? `${window.HabitReservePasskey.message(error)} If the account was created, sign in and regenerate recovery codes in Settings.`
-					: (isRegister && passkeyMode.checked ? window.HabitReservePasskey.message(error) : error.message));
+					: (isRegister ? window.HabitReservePasskey.message(error) : error.message));
 			if (accountCreated) return;
 			if (error.retryAfter > 0) {
 				window.setTimeout(() => { submit.disabled = false; }, error.retryAfter * 1000);

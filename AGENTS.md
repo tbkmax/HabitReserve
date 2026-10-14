@@ -28,6 +28,14 @@ Treat this repository's code, `go.mod`, `.env.example`, and `docker-compose.yml`
 - `HabitReserve_Clients/src/time_bank_tracker` in the separate checkout: Qt desktop UI, browser/PKCE login, API client, overlay, and hotkeys.
 - `doc/DESIGN.txt`: UI rules.
 
+## Package-local documentation
+
+- Code directories may have a colocated `doc/` folder, such as `internal/config/doc/`. When investigating or editing code, read that directory's existing documentation first and use it alongside the source and tests. The code remains authoritative if documentation is stale.
+- When editing code in a directory with a `doc/` folder, update the affected local documentation and record the change in its `doc/changelog.md`. Keep diagrams and behavior descriptions aligned with the implementation.
+- When editing code in a directory without a `doc/` folder, create only that directory's `doc/changelog.md` and record the change there. Do not create architecture, backlog, or workflow files merely because the directory lacks them.
+- Follow the corresponding files in `templates/doc/` for the format and content of each package-local document. Remove template prompt text from completed docs. Keep these folders beside their code, not in a `root_doc/` folder.
+- Continue to update the focused repository-level `doc/` file when a change affects a broader feature contract or operational procedure.
+
 ## Architecture and boundaries
 
 Normal public requests follow:
