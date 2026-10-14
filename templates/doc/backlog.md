@@ -2,10 +2,15 @@
 # Backlog Documentation Prompt
 
 Create and maintain a practical, implementation-ready backlog for this project.
-Every backlog creation should be ask from user, don't add or change anything before asking user
+
+## Important
+
+Every backlog creation should be ask from user, don't add or change anything before asking user.
+Don't create ANY backlog if didn't ask the user
 
 ## Goals
 
+- Don't create ANY backlog if didn't ask the user
 - Capture unfinished work, known defects, technical debt, documentation gaps, and operational improvements.
 - Make each item specific enough that a developer can understand the desired outcome without reconstructing the request from scattered notes.
 - Preserve the project's architecture, security model, compatibility requirements, and user-facing behavior.
@@ -14,6 +19,7 @@ Every backlog creation should be ask from user, don't add or change anything bef
 
 For every backlog item, include:
 
+- Don't create ANY backlog if didn't ask the user
 - **Title:** a short, action-oriented summary.
 - **Problem or opportunity:** what is missing, broken, risky, or worth improving.
 - **Desired outcome:** the observable result that defines completion.
@@ -25,14 +31,17 @@ For every backlog item, include:
 
 ## Writing rules
 
-1. Base items on the current repository and its authoritative documentation.
-2. Do not duplicate completed work or describe speculative implementation details as facts.
-3. Separate independent tasks and identify dependencies explicitly.
-4. Prefer small deliverables that can be reviewed and verified independently.
-5. For security, data-loss, account-lifecycle, or schema work, state the required safeguards and rollback or recovery considerations.
-6. Mark questions and decisions that require product or operator input instead of silently choosing a behavior.
-7. Keep completed items out of the active backlog, or clearly label them in a history section.
+1. Don't create ANY backlog if didn't ask the user
+2. Base items on the current repository and its authoritative documentation.
+3. Do not duplicate completed work or describe speculative implementation details as facts.
+4. Separate independent tasks and identify dependencies explicitly.
+5. Prefer small deliverables that can be reviewed and verified independently.
+6. For security, data-loss, account-lifecycle, or schema work, state the required safeguards and rollback or recovery considerations.
+7. Mark questions and decisions that require product or operator input instead of silently choosing a behavior.
+8. Keep completed items out of the active backlog, or clearly label them in a history section.
 
 ## Output
+
+Don't create ANY backlog if didn't ask the user
 
 Return Markdown organized by priority or workstream. Use checkboxes for actionable items and keep each item self-contained. Include a short “How to use this backlog” section if the document will be used by multiple contributors.
