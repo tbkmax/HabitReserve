@@ -35,12 +35,14 @@ func (s *UserStore) CreatePendingSignup(ctx context.Context, value user.PendingS
 	if _, err = tx.Exec(ctx, `DELETE FROM pending_signups WHERE expires_at < now()`); err != nil {
 		return err
 	}
-	var pending int
-	if err = tx.QueryRow(ctx, `SELECT count(*) FROM pending_signups WHERE client_hash=$1 AND completed_at IS NULL`, value.ClientHash).Scan(&pending); err != nil {
-		return err
-	}
-	if pending >= 3 {
-		return user.ErrPendingLimit
+	if !value.SkipPendingLimit {
+		var pending int
+		if err = tx.QueryRow(ctx, `SELECT count(*) FROM pending_signups WHERE client_hash=$1 AND completed_at IS NULL`, value.ClientHash).Scan(&pending); err != nil {
+			return err
+		}
+		if pending >= 3 {
+			return user.ErrPendingLimit
+		}
 	}
 	initial, err := json.Marshal(value.InitialTimeBank)
 	if err != nil {

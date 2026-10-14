@@ -5,6 +5,8 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/json"
+	"errors"
+	"log/slog"
 	"net/http"
 	"strings"
 	"time"
@@ -60,39 +62,83 @@ func (h *AuthHandler) beginAssertion(r *http.Request, id int64, purpose string, 
 
 func (h *AuthHandler) finishAssertion(r *http.Request, id int64, purpose string, sessionHash []byte, challengeID string, response json.RawMessage) (int64, error) {
 	challenge, err := h.security.TakeSecurityChallenge(r.Context(), challengeID, purpose, sessionHash)
-	if err != nil || challenge.UserID != id {
+	if err != nil {
+		logPasskeyAssertionFailure(purpose, "challenge", err)
+		return 0, user.ErrRecoveryInvalid
+	}
+	if challenge.UserID != id {
+		logPasskeyAssertionFailure(purpose, "account", nil)
 		return 0, user.ErrRecoveryInvalid
 	}
 	identity, keys, err := h.passkeyIdentity(r, id)
 	if err != nil {
+		logPasskeyAssertionFailure(purpose, "credential_load", err)
 		return 0, err
 	}
 	var session webauthn.SessionData
 	if err := json.Unmarshal(challenge.Ceremony, &session); err != nil {
+		logPasskeyAssertionFailure(purpose, "session_decode", err)
 		return 0, err
 	}
 	parsed, err := protocol.ParseCredentialRequestResponseBytes(response)
 	if err != nil {
+		logPasskeyAssertionFailure(purpose, "response_parse", err)
 		return 0, user.ErrRecoveryInvalid
 	}
 	credential, err := h.webauthn.ValidateLogin(identity, session, parsed)
 	if err != nil {
+		logPasskeyAssertionFailure(purpose, "verification", err)
 		return 0, user.ErrRecoveryInvalid
 	}
 	for _, key := range keys {
 		if bytes.Equal(key.CredentialID, credential.ID) {
 			data, err := json.Marshal(credential)
 			if err != nil {
+				logPasskeyAssertionFailure(purpose, "credential_encode", err)
 				return 0, err
 			}
 			key.Data = data
 			if err := h.security.UpdatePasskey(r.Context(), key); err != nil {
+				logPasskeyAssertionFailure(purpose, "credential_update", err)
 				return 0, err
 			}
 			return key.ID, nil
 		}
 	}
+	logPasskeyAssertionFailure(purpose, "credential_match", nil)
 	return 0, user.ErrRecoveryInvalid
+}
+
+// Keep proof and credential bytes out of logs. WebAuthn's protocol error
+// details are fixed verification descriptions, useful for diagnosing a failed
+// assertion without exposing the response to a browser or an operator.
+func logPasskeyAssertionFailure(purpose, stage string, err error) {
+	if errors.Is(err, user.ErrChallengeExpired) {
+		slog.Warn("passkey assertion failed", "purpose", purpose, "stage", stage, "error_type", "expired_or_used")
+		return
+	}
+	var protocolErr *protocol.Error
+	if errors.As(err, &protocolErr) {
+		reason := protocolErr.Details
+		if protocolErr.Type == "verification_error" && reason == "Error validating the authenticator response" {
+			switch {
+			case strings.HasPrefix(protocolErr.DevInfo, "RP Hash mismatch"):
+				reason = "rp_id_mismatch"
+			case strings.HasPrefix(protocolErr.DevInfo, "User presence required"):
+				reason = "user_presence_missing"
+			case strings.HasPrefix(protocolErr.DevInfo, "User verification required"):
+				reason = "user_verification_missing"
+			}
+		}
+		slog.Warn("passkey assertion failed", "purpose", purpose, "stage", stage,
+			"error_type", protocolErr.Type, "reason", reason)
+		return
+	}
+	if err != nil {
+		slog.Warn("passkey assertion failed", "purpose", purpose, "stage", stage, "error_type", "internal")
+		return
+	}
+	slog.Warn("passkey assertion failed", "purpose", purpose, "stage", stage)
 }
 
 func (h *AuthHandler) RecoveryBegin(w http.ResponseWriter, r *http.Request) {

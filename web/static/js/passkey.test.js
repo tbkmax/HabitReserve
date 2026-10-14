@@ -3,15 +3,16 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 
-function browser() {
+function browser(parseRequestOptionsFromJSON) {
     const calls = [];
     const copied = [];
     const element = () => ({ children: [], listeners: {}, append(...items) { this.children.push(...items); },
         replaceChildren() { this.children = []; }, addEventListener(name, callback) { this.listeners[name] = callback; } });
     const credential = { toJSON: () => ({ id: 'credential-1', response: { clientDataJSON: 'AQID' } }) };
+    const publicKeyCredential = parseRequestOptionsFromJSON ? { parseRequestOptionsFromJSON } : {};
     const context = {
-        window: { PublicKeyCredential: {} },
-        PublicKeyCredential: {},
+        window: { PublicKeyCredential: publicKeyCredential },
+        PublicKeyCredential: publicKeyCredential,
         document: { createElement: element },
         navigator: { clipboard: { writeText: async value => { copied.push(value); } }, credentials: {
             create: async options => { calls.push(['create', options]); return credential; },
@@ -34,8 +35,16 @@ test('WebAuthn options decode base64url data and return serializable credentials
     assert.deepEqual(Array.from(calls[0][1].publicKey.user.id), [4, 5, 6]);
     assert.deepEqual(Array.from(calls[0][1].publicKey.excludeCredentials[0].id), [7, 8, 9]);
 
-    await passkey.get({ publicKey: { challenge: 'AQID', allowCredentials: [{ id: 'BwgJ', type: 'public-key' }] } });
+    await passkey.get({ publicKey: { challenge: 'AQID', userVerification: 'required', allowCredentials: [{ id: 'BwgJ', type: 'public-key' }] } });
     assert.deepEqual(Array.from(calls[1][1].publicKey.allowCredentials[0].id), [7, 8, 9]);
+    assert.equal(calls[1][1].publicKey.userVerification, 'required');
+});
+
+test('native option parsing cannot drop required user verification', async () => {
+    const { passkey, calls } = browser(() => ({ challenge: new Uint8Array([1, 2, 3]) }));
+    const credential = await passkey.get({ publicKey: { challenge: 'AQID', userVerification: 'required' } });
+    assert.equal(credential.id, 'credential-1');
+    assert.equal(calls[0][1].publicKey.userVerification, 'required');
 });
 
 test('cancelled and unsupported passkey ceremonies have useful messages', () => {

@@ -14,15 +14,16 @@ var (
 )
 
 type PendingSignup struct {
-	ID              string
-	ClientHash      []byte
-	LoginName       string
-	PasswordHash    string
-	WebAuthnHandle  []byte
-	InitialTimeBank TimeBankInitial
-	Ceremony        json.RawMessage
-	ExpiresAt       time.Time
-	Completed       bool
+	ID               string
+	SkipPendingLimit bool
+	ClientHash       []byte
+	LoginName        string
+	PasswordHash     string
+	WebAuthnHandle   []byte
+	InitialTimeBank  TimeBankInitial
+	Ceremony         json.RawMessage
+	ExpiresAt        time.Time
+	Completed        bool
 }
 
 type Passkey struct {

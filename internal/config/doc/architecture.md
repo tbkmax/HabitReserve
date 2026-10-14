@@ -38,7 +38,8 @@ when `AdminEnablePermanentDelete` is true. These composition and shutdown
 sequences are owned by the two `main` packages, not by `internal/config`.
 
 `load()` supplies common fields to both loaders. `LoadPublic` specifically
-parses `ACCOUNT_CLEANUP_EXECUTION_ENABLED` and `PASSKEY_SIGNUP_REQUIRED`.
+parses `ACCOUNT_CLEANUP_EXECUTION_ENABLED`, `PASSKEY_SIGNUP_REQUIRED`, and
+`LOCAL_DEV_DISABLE_RATE_LIMITS`.
 `LoadAdmin` specifically parses `ADMIN_ALLOW_INSECURE_LOCAL_HTTP`,
 `ADMIN_AUTO_BOOTSTRAP`, `ADMIN_ENABLE_PERMANENT_DELETE`, and
 `ACCOUNT_CLEANUP_EXECUTION_ENABLED`, and checks `ADMIN_SESSION_TTL` is within
@@ -56,6 +57,7 @@ parses `ACCOUNT_CLEANUP_EXECUTION_ENABLED` and `PASSKEY_SIGNUP_REQUIRED`.
 | `TRUSTED_PROXY_CIDRS` | Trimmed string; syntax and trust are checked later by `requestinfo.New`. Empty means no trusted proxies. | [`internal/requestinfo`](../../requestinfo/requestinfo.go) |
 | `WEBAUTHN_RP_ID`, `WEBAUTHN_ORIGIN`, `PASSKEY_SIGNUP_REQUIRED` | Public load defaults to `localhost`, `https://localhost`, and `true`; passkey setup validates the effective values later. | Public auth handler |
 | `RATE_LIMIT_*` | Positive integer/duration overrides; invalid or nonpositive values fall back to defaults. Maximum login cooldown is raised to at least the base delay. | [`internal/abuse`](../../abuse/abuse.go) and public handlers |
+| `LOCAL_DEV_DISABLE_RATE_LIMITS` | Strict default-off Boolean; enabled only with `WEBAUTHN_RP_ID=localhost` and `WEBAUTHN_ORIGIN=https://localhost`. It bypasses public request throttles, login cooldowns, and the pending-signup cap. | Public auth handler and security store |
 | Deletion and cleanup gates | Strict literal `true`/`false`; both execution gates default to false. | Public cleanup runner; admin handler and deletion worker |
 
 The config package persists no rows, owns no event stream, and schedules no job.

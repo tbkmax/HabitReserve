@@ -49,6 +49,13 @@ func LoadPublic() (*Config, error) {
 	if err != nil {
 		return nil, err
 	}
+	cfg.RateLimits.Disabled, err = getEnvBool("LOCAL_DEV_DISABLE_RATE_LIMITS", false)
+	if err != nil {
+		return nil, err
+	}
+	if cfg.RateLimits.Disabled && (cfg.WebAuthnRPID != "localhost" || cfg.WebAuthnOrigin != "https://localhost") {
+		return nil, errors.New("LOCAL_DEV_DISABLE_RATE_LIMITS requires WEBAUTHN_RP_ID=localhost and WEBAUTHN_ORIGIN=https://localhost")
+	}
 	if cfg.WebAuthnRPID == "" || cfg.WebAuthnOrigin == "" {
 		return nil, errors.New("WEBAUTHN_RP_ID and WEBAUTHN_ORIGIN are required")
 	}

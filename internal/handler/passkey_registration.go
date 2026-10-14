@@ -114,7 +114,7 @@ func (h *AuthHandler) RegisterBegin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	clientHash := sha256.Sum256([]byte(client))
-	pending := user.PendingSignup{ID: id, ClientHash: clientHash[:], LoginName: input.Username, PasswordHash: hash, WebAuthnHandle: handle,
+	pending := user.PendingSignup{ID: id, SkipPendingLimit: h.abuse.config.Disabled, ClientHash: clientHash[:], LoginName: input.Username, PasswordHash: hash, WebAuthnHandle: handle,
 		InitialTimeBank: initial, Ceremony: sessionJSON, ExpiresAt: session.Expires}
 	if err := h.security.CreatePendingSignup(r.Context(), pending); err != nil {
 		if errors.Is(err, user.ErrPendingLimit) {

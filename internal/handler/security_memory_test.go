@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/hex"
 	"strings"
+	"testing"
 	"time"
 
 	"app/internal/user"
@@ -17,11 +18,27 @@ func (m *memoryUsers) CreatePendingSignup(_ context.Context, p user.PendingSignu
 			count++
 		}
 	}
-	if count >= 3 {
+	if count >= 3 && !p.SkipPendingLimit {
 		return user.ErrPendingLimit
 	}
 	m.pendingSignups[p.ID] = p
 	return nil
+}
+
+func TestPendingSignupLimitOverrideInMemoryStore(t *testing.T) {
+	m := newMemoryUsers()
+	clientHash := []byte("client")
+	for i := 0; i < 3; i++ {
+		if err := m.CreatePendingSignup(context.Background(), user.PendingSignup{ID: string(rune('a' + i)), ClientHash: clientHash, ExpiresAt: time.Now().Add(time.Minute)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := m.CreatePendingSignup(context.Background(), user.PendingSignup{ID: "blocked", ClientHash: clientHash, ExpiresAt: time.Now().Add(time.Minute)}); err != user.ErrPendingLimit {
+		t.Fatalf("ordinary pending limit error = %v", err)
+	}
+	if err := m.CreatePendingSignup(context.Background(), user.PendingSignup{ID: "local", ClientHash: clientHash, ExpiresAt: time.Now().Add(time.Minute), SkipPendingLimit: true}); err != nil {
+		t.Fatalf("local pending signup was limited: %v", err)
+	}
 }
 func (m *memoryUsers) PendingSignup(_ context.Context, id string, clientHash []byte) (user.PendingSignup, error) {
 	v, ok := m.pendingSignups[id]

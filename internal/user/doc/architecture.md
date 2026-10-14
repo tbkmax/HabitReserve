@@ -15,6 +15,9 @@ library, or event-hub implementation. Instead, it defines:
 - security workflow values and persistence operations for passkeys, recovery,
   and step-up challenges.
 
+`PendingSignup.SkipPendingLimit` is an in-memory request option for a validated
+localhost development override; it is not persisted with the signup row.
+
 The source of truth for the contracts is
 [`user.go`](../user.go) and [`security.go`](../security.go). The concrete
 PostgreSQL implementation is in

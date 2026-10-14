@@ -1,6 +1,25 @@
 # `internal/handler` changelog
 
+### Changed
+
+#### 2026-10-14 - Allowed repeated localhost signup tests
+
+- Registration begin passes the validated local development override to the pending-signup store, so repeated abandoned ceremonies do not hit its three-row cap while the override is enabled.
+
+#### Migration and upgrade notes
+
+No database migration is required.
+
 ### Fixed
+
+#### 2026-10-14 - Logged passkey assertion failure stages
+
+- Passkey login, password recovery, and settings security checks now log which server-side stage failed. WebAuthn verification logs its protocol error type and fixed reason; challenge IDs, passkey responses, and recovery codes are never logged.
+- Browser responses remain generic so an invalid assertion does not reveal account or credential details.
+
+#### Migration and upgrade notes
+
+No database migration is required. Inspect the public service logs for `passkey assertion failed` after a new failed attempt.
 
 #### 2026-10-14 - Restored the Register tab icon
 

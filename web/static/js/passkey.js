@@ -27,10 +27,14 @@
     }
     function requestOptions(source) {
         const json = source.publicKey || source;
-        if (PublicKeyCredential.parseRequestOptionsFromJSON) return PublicKeyCredential.parseRequestOptionsFromJSON(json);
+        if (json.userVerification !== 'required') throw new Error('This passkey request cannot verify your identity. Please try again.');
+        if (PublicKeyCredential.parseRequestOptionsFromJSON) {
+            return { ...PublicKeyCredential.parseRequestOptionsFromJSON(json), userVerification: 'required' };
+        }
         return {
             ...json, challenge: decode(json.challenge),
             allowCredentials: (json.allowCredentials || []).map(item => ({ ...item, id: decode(item.id) })),
+            userVerification: 'required',
         };
     }
     function serialize(credential) {

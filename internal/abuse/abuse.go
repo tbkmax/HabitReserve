@@ -34,6 +34,7 @@ type LoginPolicy struct {
 
 // Config contains the public-service abuse policies.
 type Config struct {
+	Disabled           bool
 	MaxEntries         int
 	Registration       Limit
 	RegistrationDaily  Limit
@@ -120,6 +121,9 @@ func (g *Guard) Config() Config { return g.config }
 
 // Allow spends one token for policy/key.
 func (g *Guard) Allow(policy Limit, key string) Decision {
+	if g.config.Disabled {
+		return Decision{Allowed: true}
+	}
 	if policy.Requests < 1 || policy.Window <= 0 || policy.Burst < 1 {
 		return Decision{Allowed: false, RetryAfter: time.Minute}
 	}
@@ -153,6 +157,9 @@ func (g *Guard) Allow(policy Limit, key string) Decision {
 
 // LoginAllowed checks the cooldown for a normalized identity digest.
 func (g *Guard) LoginAllowed(key string) Decision {
+	if g.config.Disabled {
+		return Decision{Allowed: true}
+	}
 	now := g.now()
 	g.mu.Lock()
 	defer g.mu.Unlock()
@@ -166,6 +173,9 @@ func (g *Guard) LoginAllowed(key string) Decision {
 
 // LoginFailed records one failed sign-in and starts or extends the cooldown.
 func (g *Guard) LoginFailed(key string) Decision {
+	if g.config.Disabled {
+		return Decision{Allowed: true}
+	}
 	now := g.now()
 	policy := g.config.LoginFailures
 	g.mu.Lock()
@@ -200,6 +210,9 @@ func (g *Guard) LoginFailed(key string) Decision {
 }
 
 func (g *Guard) LoginSucceeded(key string) {
+	if g.config.Disabled {
+		return
+	}
 	g.mu.Lock()
 	delete(g.failures, key)
 	g.mu.Unlock()

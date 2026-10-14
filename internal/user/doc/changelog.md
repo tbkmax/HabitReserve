@@ -1,3 +1,13 @@
+## Changed
+
+### 2026-10-14 - Added pending-signup limit control
+
+- `PendingSignup.SkipPendingLimit` carries the validated local development override from registration to persistence without changing the stored signup schema.
+
+### Migration and upgrade notes
+
+No database migration is required.
+
 ## Added
 
 ### 2026-10-13 - Documented the `internal/user` contract

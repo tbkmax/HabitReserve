@@ -63,6 +63,8 @@ docker compose up --build -d
 
 Open **https://localhost** and **https://localhost:8444/login**. In local mode, Compose initializes the admin owner on a fresh database before starting the admin service. The generated certificate is development-only, so your browser may ask you to trust it. For cloud deployment, provide a real TLS certificate and key in `TLS_CERTS_DIR` and run `bootstrap-owner` once before starting the admin service; see [production configuration](doc/production_configuration.md) and [reverse proxy setup](doc/reverse_proxy.md). The admin gateway remains bound to host loopback.
 
+For repeated registration or login tests on an isolated `https://localhost` deployment, set `LOCAL_DEV_DISABLE_RATE_LIMITS=true` in `.env` and recreate the public service with `docker compose up -d --no-deps app`. This also removes the three-live-pending-registration cap while enabled. The setting defaults to false and is rejected for a non-local passkey origin. Compose binds the public proxy to all host interfaces by default, so restrict access to the development host before enabling this override.
+
 For a development reset, run `bash scripts/resetDb.sh` and confirm with `RESET`, then run `docker compose up -d --build`. This clears the configured Compose database, including public users and admin accounts; the next start recreates the schema and initial owner from `.env`.
 
 ### Local Go development

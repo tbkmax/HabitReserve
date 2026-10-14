@@ -8,6 +8,10 @@ Browser sign-in accepts an account username with either a password or a passkey.
 
 `WEBAUTHN_RP_ID` is the exact hostname, without scheme or port. `WEBAUTHN_ORIGIN` is the exact HTTPS origin, including a nonstandard port if used. Production and `https://localhost` passkeys are distinct. Keep the production RP ID stable across deployments. A trusted TLS certificate and same-origin pages/API are required.
 
+If a passkey prompt succeeds but login or a settings security check reports failure, inspect the public service log for `passkey assertion failed` from that attempt. The `stage` field separates challenge lookup, response parsing, WebAuthn verification, and credential persistence. A verification failure includes the library's error type and reason. Keep the browser response generic and do not collect assertion payloads or recovery codes in support logs.
+
+The browser passes `userVerification: required` to the authenticator, and the server checks the signed UV flag on every assertion. A PIN prompt alone does not prove that the assertion set that flag. If the flag is absent, password sign-in and saved recovery codes remain available; do not treat an unsigned UI prompt as equivalent to verified authenticator data.
+
 Before applying migration `000021`, check old accounts whose display name cannot become an account username:
 
 ```sql
@@ -22,6 +26,8 @@ For an installation that has not yet applied migration `000021`, resolve any row
 ## New account
 
 `POST /api/register/begin` validates the 2–40 character account username, password, and bounded guest timer import. It stores a bcrypt password hash, random WebAuthn user handle, ceremony session, and import in a short-lived PostgreSQL pending row. The row is bound to the initiating client address and does not reserve the username. A per-client limit of three live rows and existing short/daily request limits apply to begin and finish separately, so two people on one connection can complete their ceremonies. Expired signup and security-challenge rows are pruned at startup and hourly, independently of the optional inactive-account deletion runner.
+
+For repeated local tests on an isolated deployment, `LOCAL_DEV_DISABLE_RATE_LIMITS=true` bypasses public request throttles, login cooldowns, and the three-live-pending-signup cap. It defaults to `false` and public startup rejects it unless the passkey RP ID and origin are `localhost` and `https://localhost`. Compose binds the public proxy to all host interfaces by default, so restrict access before enabling this override. It does not bypass password checks, CSRF, or passkey verification. Restart the public service after changing it.
 
 The browser calls `navigator.credentials.create()` with the server's options. `POST /api/register/finish` checks challenge, RP ID, exact origin, user verification, credential ownership and signature through `go-webauthn`. The pending row is locked and can finish once. One transaction creates the user, initial display name, timer state/history, passkey, security events, and ten recovery-code hashes. If the response is lost, sign in and regenerate codes; plaintext cannot be recovered from storage.
 

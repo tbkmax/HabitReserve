@@ -64,6 +64,7 @@ func TestPasskeyLoginIssuesSessionAndRejectsReplay(t *testing.T) {
 		Options     struct {
 			PublicKey struct {
 				Challenge        string `json:"challenge"`
+			UserVerification string `json:"userVerification"`
 				AllowCredentials []any  `json:"allowCredentials"`
 			} `json:"publicKey"`
 		} `json:"options"`
@@ -71,7 +72,7 @@ func TestPasskeyLoginIssuesSessionAndRejectsReplay(t *testing.T) {
 	if err := json.Unmarshal(begin.Body.Bytes(), &started); err != nil {
 		t.Fatal(err)
 	}
-	if started.ChallengeID == "" || len(started.Options.PublicKey.AllowCredentials) != 8 {
+	if started.ChallengeID == "" || started.Options.PublicKey.UserVerification != "required" || len(started.Options.PublicKey.AllowCredentials) != 8 {
 		t.Fatalf("unexpected begin options: %s", begin.Body.String())
 	}
 	clientData, err := json.Marshal(map[string]string{"type": "webauthn.get", "challenge": started.Options.PublicKey.Challenge, "origin": "https://localhost"})

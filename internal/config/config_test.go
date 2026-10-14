@@ -18,6 +18,29 @@ func setRequiredPublicEnvironment(t *testing.T) {
 	t.Setenv("PASSKEY_SIGNUP_REQUIRED", "")
 	t.Setenv("WEBAUTHN_RP_ID", "")
 	t.Setenv("WEBAUTHN_ORIGIN", "")
+	t.Setenv("LOCAL_DEV_DISABLE_RATE_LIMITS", "")
+}
+
+func TestLoadPublicLocalDevelopmentRateLimitOverride(t *testing.T) {
+	setRequiredPublicEnvironment(t)
+	cfg, err := LoadPublic()
+	if err != nil || cfg.RateLimits.Disabled {
+		t.Fatalf("default rate limits = %#v, %v", cfg, err)
+	}
+	t.Setenv("LOCAL_DEV_DISABLE_RATE_LIMITS", "true")
+	cfg, err = LoadPublic()
+	if err != nil || !cfg.RateLimits.Disabled {
+		t.Fatalf("localhost override = %#v, %v", cfg, err)
+	}
+	t.Setenv("WEBAUTHN_ORIGIN", "https://example.test")
+	if _, err := LoadPublic(); err == nil || !strings.Contains(err.Error(), "LOCAL_DEV_DISABLE_RATE_LIMITS requires") {
+		t.Fatalf("non-local origin error = %v", err)
+	}
+	t.Setenv("WEBAUTHN_ORIGIN", "https://localhost")
+	t.Setenv("LOCAL_DEV_DISABLE_RATE_LIMITS", "yes")
+	if _, err := LoadPublic(); err == nil || !strings.Contains(err.Error(), "LOCAL_DEV_DISABLE_RATE_LIMITS must be true or false") {
+		t.Fatalf("invalid override error = %v", err)
+	}
 }
 
 func TestLoadPublic_Defaults(t *testing.T) {

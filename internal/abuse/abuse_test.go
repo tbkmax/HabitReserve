@@ -28,6 +28,23 @@ func TestTokenBucketDeniesAndRefills(t *testing.T) {
 	}
 }
 
+func TestDisabledGuardSkipsThrottleAndCooldown(t *testing.T) {
+	config := DefaultConfig()
+	config.Disabled = true
+	guard := New(config)
+	for range 10 {
+		if decision := guard.Allow(config.Registration, "client"); !decision.Allowed {
+			t.Fatalf("disabled bucket denied: %#v", decision)
+		}
+		if decision := guard.LoginFailed("identity"); !decision.Allowed {
+			t.Fatalf("disabled cooldown denied: %#v", decision)
+		}
+	}
+	if !guard.LoginAllowed("identity").Allowed || len(guard.buckets) != 0 || len(guard.failures) != 0 {
+		t.Fatal("disabled guard stored throttling state")
+	}
+}
+
 func TestTokenBucketConcurrentBurst(t *testing.T) {
 	guard := New(DefaultConfig())
 	policy := Limit{Name: "concurrent", Requests: 10, Window: time.Hour, Burst: 10}

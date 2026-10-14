@@ -1,5 +1,15 @@
 # `internal/config` changelog
 
+### Added
+
+#### 2026-10-14 - Added a localhost rate-limit override
+
+- Public configuration accepts `LOCAL_DEV_DISABLE_RATE_LIMITS=true` only for the localhost passkey RP ID and HTTPS origin; it defaults to false. Admin configuration is unchanged.
+
+#### Migration and upgrade notes
+
+No database migration is required. Restart the public service to apply the setting.
+
 ### Changed
 
 #### 2026-10-14 - Made passkey enrollment the default
