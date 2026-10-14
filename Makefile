@@ -36,6 +36,7 @@ exe:
 
 setup:
 	[ ! -f .env ] && cp .env.example .env
+	python3 ./scripts/generate_env.py
 
 dev-cert:
 	go run ./scripts/generate_dev_tls.go
