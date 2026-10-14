@@ -8,7 +8,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="/static/css/pages.css?v=20261011.1">
-    <link rel="stylesheet" href="/static/css/auth.css?v=20261011.1">
+    <link rel="stylesheet" href="/static/css/auth.css?v=20261014.2">
     <link rel="stylesheet" href="/static/css/account-nav.css">
     <script src="/static/js/vendor/motion-14.0.0.js" defer></script>
     <script src="/static/js/site-motion.js?v=20261007.2" defer></script>
@@ -25,7 +25,7 @@
             <p class="body-copy">Create a profile and carry your current local HabitReserve balance into it.</p>
             <p class="settings-note">ACCOUNT_RETENTION_NOTICE</p>
             <div class="form-field"><label for="username">Account username</label><input id="username" name="username" type="text" minlength="2" maxlength="40" autocomplete="username" required><p class="settings-note">Use this username to sign in. You can change your public display name later.</p></div>
-            <p class="settings-note">You’ll create a passkey after entering your password. Windows Hello usually keeps a passkey on this PC. A synced credential manager may share one with your iPhone, or your browser may offer a nearby-phone QR flow. You can add another passkey later. Save the recovery codes somewhere separate from this PC.</p>
+            <p class="auth-passkey-note">After this, you’ll set up a passkey. You can add more later.</p>
             <div class="form-field"><label for="password">Password</label><input id="password" name="password" type="password" minlength="8" maxlength="72" autocomplete="new-password" required></div>
             <div class="form-field"><label for="password-confirmation">Confirm password</label><input id="password-confirmation" name="password_confirmation" type="password" minlength="8" maxlength="72" autocomplete="new-password" required></div>
             <p class="form-message" role="alert"></p>
@@ -33,7 +33,7 @@
         </form>
         <section class="auth-card" id="recoveryCodesCard" hidden>
             <p class="eyebrow">Save now</p><h2>Recovery codes</h2>
-            <p class="body-copy">These codes appear once. Store them somewhere separate from this PC. Each code works only once. To recover, paste just one code line.</p>
+            <p class="body-copy">These codes appear once. Store them somewhere separate from this device. Each code works only once. To recover, paste just one code line.</p>
             <ol class="recovery-code-list" id="recoveryCodesText"></ol>
             <div class="auth-actions"><button class="button" id="copyRecoveryCodes" type="button">Copy all for backup</button><button class="button" id="downloadRecoveryCodes" type="button">Download</button><button class="button" id="printRecoveryCodes" type="button">Print</button></div>
             <button class="button primary" id="savedRecoveryCodes" type="button">I saved these codes</button>

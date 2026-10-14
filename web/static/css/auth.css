@@ -24,6 +24,7 @@
 .auth-card p { margin: 0; }
 .auth-actions { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 16px; }
 .auth-methods { display: grid; gap: 12px; }
+.auth-passkey-note { padding-left: 12px; border-left: 2px solid var(--accent); color: var(--body); font-size: 14px; line-height: 20px; }
 .auth-actions a { color: var(--body); font-size: 14px; }
 .auth-card details summary { color: var(--body); font-size: 14px; cursor: pointer; }
 .auth-card details[open] { display: grid; gap: 12px; }

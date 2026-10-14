@@ -2,6 +2,14 @@
 
 ### Changed
 
+#### 2026-10-14 - Simplified registration guidance
+
+- Replaced device-specific passkey instructions with a short next-step note. Recovery-code guidance now refers to any device.
+
+#### Migration and upgrade notes
+
+No operator action or database migration is required.
+
 #### 2026-10-14 - Updated account entry pages
 
 - Registration now presents passkey enrollment as the required path. Login offers password and passkey buttons with an account username. Removed the rollout and existing-email controls from these pages.
