@@ -2,6 +2,16 @@
 
 ### Changed
 
+#### 2026-10-14 - Updated frontend motion asset checks
+
+- Page-serving tests now verify the current motion helper and friends stylesheet cache versions. Public/admin route boundaries and existing modal layout checks remain covered.
+
+#### Migration and upgrade notes
+
+No operator action or database migration is required.
+
+### Changed
+
 #### 2026-10-14 - Allowed repeated localhost signup tests
 
 - Registration begin passes the validated local development override to the pending-signup store, so repeated abandoned ceremonies do not hit its three-row cap while the override is enabled.

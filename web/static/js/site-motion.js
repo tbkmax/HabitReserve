@@ -26,6 +26,9 @@
         record.elements.forEach((element, index) => {
             if (activeByElement.get(element) !== record) return;
             activeByElement.delete(element);
+            // Motion 14 queues its final style write for the next render step.
+            // Flush it before restoring CSS, or a finished toast can reappear.
+            motion.styleEffect?.flush?.(element);
             element.style.opacity = record.styles[index].opacity;
             element.style.transform = record.styles[index].transform;
         });
@@ -34,15 +37,29 @@
     function stop(element) {
         const record = activeByElement.get(element);
         if (!record) return;
-        record.controls.stop();
-        restore(record);
+        try {
+            record.controls.stop();
+        } catch (_) {
+            // Animation failures must never prevent a dialog from closing.
+        } finally {
+            restore(record);
+        }
     }
 
     function run(elements, keyframes, options) {
         if (!canAnimate()) return;
-        const targets = Array.from(elements).filter(isVisible);
+        const targets = [...new Set(elements)].filter(isVisible);
         if (!targets.length) return;
+        // A direct action takes priority over an entrance on its parent.
+        // Settle related targets first so their translations never compound.
+        Array.from(activeAnimations).forEach(record => {
+            if (record.elements.some(active => targets.some(target =>
+                active.contains?.(target) || target.contains?.(active)))) stop(record.elements[0]);
+        });
         targets.forEach(stop);
+        const activeCount = Array.from(activeAnimations).reduce((count, record) => count + record.elements.length, 0);
+        targets.splice(Math.max(0, 19 - activeCount));
+        if (!targets.length) return;
         const styles = targets.map(element => ({
             opacity: element.style.opacity,
             transform: element.style.transform,
@@ -105,7 +122,11 @@
 
     function revealItems(items) {
         if (!canAnimate()) return;
-        const visibleItems = Array.from(items).filter(isVisible).slice(0, 12);
+        // A fast initial fetch may finish during the page entrance. Its rows
+        // already arrive with the parent; don't interrupt or double that reveal.
+        const visibleItems = Array.from(items).filter(isInViewport).filter(item =>
+            !Array.from(activeAnimations).some(record => record.elements.some(parent =>
+                parent !== item && parent.contains?.(item)))).slice(0, 12);
         run(visibleItems, { opacity: [0, 1] }, {
             duration: 0.28,
             delay: motion.stagger(0.025),
@@ -131,6 +152,11 @@
         if (panel) stop(panel);
     }
 
+    function showNotification(notification) {
+        // Keep the toast's CSS centering transform and its text stationary.
+        run([notification], { opacity: [0.45, 1] }, { duration: 0.18, ease: 'easeOut' });
+    }
+
     function stopAll() {
         Array.from(activeAnimations).forEach(record => stop(record.elements[0]));
     }
@@ -142,7 +168,7 @@
         if (document.visibilityState === 'hidden') stopAll();
     });
 
-    window.HabitReserveMotion = { closeDialog, modeChange, openDialog, revealItems };
+    window.HabitReserveMotion = { closeDialog, modeChange, openDialog, revealItems, showNotification };
     if (document.readyState === 'loading') {
         document.addEventListener('DOMContentLoaded', revealPage, { once: true });
     } else {

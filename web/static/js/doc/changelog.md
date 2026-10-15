@@ -1,5 +1,17 @@
 # `web/static/js` changelog
 
+### Fixed
+
+#### 2026-10-14 - Aligned motion triggers and cleanup with the motion contract
+
+- Timer mode feedback now follows confirmed server changes; initial hydration, optimistic previews, rejected actions, and repeated snapshots stay quiet. Guest actions remain immediate.
+- Shared motion settles animated parents before child interactions, limits list fades to the visible viewport, and keeps concurrent work below twenty elements. Completion flushes Motion 14’s pending style writes before restoring the resting CSS state, including interrupted dialogs and notifications.
+- Toasts use a short fade without moving their text. Escape no longer lets a closed account menu steal focus from a closing message dialog. Regression tests cover confirmation, cancellation, reduced motion, missing/failed animation, cleanup, and focus.
+
+#### Migration and upgrade notes
+
+No operator action or database migration is required.
+
 ### Changed
 
 #### 2026-10-14 - Preserved required verification in passkey requests

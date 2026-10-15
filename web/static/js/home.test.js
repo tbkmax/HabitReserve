@@ -156,6 +156,42 @@ test('timer motion runs on mode changes, not on every repaint', async () => {
     assert.equal(modeChanges, 2);
 });
 
+test('signed-in mode motion waits for confirmation and ignores hydration and ticks', async () => {
+    const acknowledgement = deferred();
+    let posted;
+    let modeChanges = 0;
+    const app = timerHarness(async (_, options = {}) => {
+        if (options.method === 'POST') {
+            posted = JSON.parse(options.body);
+            return acknowledgement.promise;
+        }
+        return { ok: true, json: async () => ({ time_bank: stateV2('working', 1, epoch) }) };
+    }, { modeChange() { modeChanges++; } });
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(modeChanges, 0);
+    const action = app.click('btnStop');
+    assert.equal(modeChanges, 0);
+    acknowledgement.resolve({ ok: true, json: async () => ({
+        action_id: posted.action_id, time_bank: stateV2('idle', 2, epoch),
+    }) });
+    await action;
+    assert.equal(modeChanges, 1);
+    app.tick();
+    app.tick();
+    assert.equal(modeChanges, 1);
+});
+
+test('a rejected optimistic mode change does not animate its rollback', async () => {
+    let modeChanges = 0;
+    const app = timerHarness(async (_, options = {}) => options.method === 'POST'
+        ? { ok: false, status: 409 }
+        : { ok: true, json: async () => ({ time_bank: stateV2('idle', 1, epoch) }) },
+    { modeChange() { modeChanges++; } });
+    await new Promise(resolve => setImmediate(resolve));
+    await app.click('btnWork');
+    assert.equal(modeChanges, 0);
+});
+
 test('guest V2 storage changes on actions, not repaints', async () => {
     const app = timerHarness(async () => ({ status: 401 }));
     await new Promise(resolve => setImmediate(resolve));

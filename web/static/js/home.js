@@ -529,9 +529,10 @@
         if (isAlert) {
             toast.classList.add('alert-toast');
         }
-        void toast.offsetWidth;
         toast.classList.add('visible');
+        window.HabitReserveMotion?.showNotification?.(toast);
         toastTimeout = setTimeout(() => {
+            window.HabitReserveMotion?.closeDialog?.(toast);
             toast.classList.remove('visible');
             toastTimeout = null;
         }, isAlert ? 4000 : 2200);
@@ -599,10 +600,17 @@
         }
 
         updateModeUI();
-        if (displayedMode !== null && displayedMode !== mode) {
-            window.HabitReserveMotion?.modeChange(modeIndicator);
+        // Optimistic previews remain immediate, but motion acknowledges only
+        // committed state. Initial account hydration establishes the baseline.
+        if (authResolved) {
+            const confirmedMode = signedIn ? v2CommittedState?.mode : mode;
+            if (confirmedMode != null) {
+                if (displayedMode !== null && displayedMode !== confirmedMode && mode === confirmedMode) {
+                    window.HabitReserveMotion?.modeChange(modeIndicator);
+                }
+                displayedMode = confirmedMode;
+            }
         }
-        displayedMode = mode;
         updateButtonStates();
         updatePageTitle();
     }
@@ -724,15 +732,7 @@
     }
 
     function handleZeroCrossing() {
-        // Flash warning effects without stopping timer
-        timerCard.classList.add('alarm-flash');
-        timeDisplay.classList.add('warning-pulse');
-        setTimeout(() => {
-            timerCard.classList.remove('alarm-flash');
-            timeDisplay.classList.remove('warning-pulse');
-        }, 2000);
-
-        // Alert user they are borrowing time
+        // Keep the balance readable; the debt color and message carry the alert.
         playAlarm();
         showBrowserNotification();
         showToast('⏰ Balance at zero! Continuing will borrow future time (Time Debt).', true);

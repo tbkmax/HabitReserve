@@ -179,7 +179,7 @@
             }
         });
         document.addEventListener('keydown', event => {
-            if (event.key === 'Escape') {
+            if (event.key === 'Escape' && !menu.hidden) {
                 menu.hidden = true;
                 trigger.setAttribute('aria-expanded', 'false');
                 trigger.focus();

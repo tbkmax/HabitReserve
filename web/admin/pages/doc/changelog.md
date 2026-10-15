@@ -1,0 +1,11 @@
+# `web/admin/pages` changelog
+
+### Changed
+
+#### 2026-10-14 - Refreshed the admin stylesheet for immediate navigation
+
+- Added this package changelog and refreshed the stylesheet URL while retaining the server-provided admin frontend version.
+
+#### Migration and upgrade notes
+
+No operator action or database migration is required.

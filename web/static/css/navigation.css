@@ -134,3 +134,7 @@
 @media (max-width: 480px) {
     .sidebar-link { padding: 8px 4px; font-size: 10px; }
 }
+
+@media (prefers-reduced-motion: reduce) {
+    .sidebar-link { transition: none; }
+}

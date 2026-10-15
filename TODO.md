@@ -86,6 +86,7 @@
 - [ ] 
 
 #### 20.1 Monitoring
+- [ ] use Prometheus + Grafana for Monitoring
 
 #### 21 Final step before deploy (do later, before deploy) (check TODO 14 to 20 if require more detail about what already done and relate to this in completed TODO)
 - [ ] Do not mark this section complete from local Docker testing. Run it later on the real public hostname after DNS, the publicly trusted TLS certificate, firewall rules, and certificate renewal are configured.
@@ -113,6 +114,11 @@
 - [ ] Restore a real stored backup into an isolated production-like database, using the pinned application image and migration set, then complete the data-integrity and public/admin smoke checks without exposing the restored copy to normal users or external side effects.
 - [ ] Rehearse at least a failed release/migration scenario and an accidental deletion/cleanup scenario. Record the recovery point chosen, expected data loss, measured RPO/RTO, validation evidence, reviewer approval, follow-up actions, and next drill date.
 - [ ] Only after the real-host drill succeeds, explicitly enable `ADMIN_ENABLE_PERMANENT_DELETE` and/or `ACCOUNT_CLEANUP_EXECUTION_ENABLED`, confirm the dashboard reports the expected gates, run a dry-run/impact preview, observe the first execution and audit records, and keep the documented disable/rollback command ready.
+  
+#### 22 Publicly deploy
+- [ ] write the Github Actions for make docker image make .tar.gz and make it to Release
+- [ ] gartering required information for make deploy CD actions and create it
+- [ ] Deploy it
 
 #### 30 rename this project
 - [x] Rename the product to HabitReserve to reflect its goal: helping users improve their habits by earning meaningful free time
@@ -123,7 +129,6 @@
 - [ ] add export the current user's Time relate data (play work time, and charts)
 - [ ] This is in settings page
 - [ ] This is only for export time to local, in case some user want to switch to local or web end of services
-- [ ] 
 
 #### 40 change language
 - [ ] add change language in left of top right's user icon, now only English option

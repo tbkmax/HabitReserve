@@ -2,6 +2,16 @@
 
 ### Changed
 
+#### 2026-10-14 - Refreshed shared motion assets
+
+- Public pages request the updated motion, navigation, and affected timer/friends assets. Account recovery now loads the same pinned, self-hosted Motion bundle and shared entrance helper as the other account pages.
+
+#### Migration and upgrade notes
+
+No operator action or database migration is required.
+
+### Changed
+
 #### 2026-10-14 - Streamlined registration copy
 
 - Removed the profile-import introduction and account-username helper sentence. The current inactivity period receives its own accent treatment.
