@@ -1,5 +1,20 @@
 # Scripts changelog
 
+## Changed
+
+### 2026-10-15 - Generated the local owner password automatically
+
+- The environment generator now prompts only for local or cloud mode and, in
+  local mode, the initial owner email. It generates and displays a random
+  Compose-safe owner password instead of prompting for one.
+- `--update` preserves an existing local owner password and cloud hostname.
+  New cloud environments must set their public HTTPS hostname before launch.
+
+## Migration and upgrade notes
+
+- Save the generated local owner password when shown. Updating `.env` does not
+  change an administrator password already stored in PostgreSQL.
+
 ## Added
 
 ### 2026-10-15 - Added host backup monitoring output

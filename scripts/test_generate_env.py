@@ -17,9 +17,9 @@ class GenerateEnvTests(unittest.TestCase):
                 "ADMIN_BOOTSTRAP_PASSWORD=long-admin-password\n",
                 encoding="utf-8",
             )
-            with patch.object(generate_env, "OUTPUT", output), patch.object(generate_env, "ask", side_effect=["2", "app.example.com"]), patch.object(generate_env, "ask_password") as password_prompt:
+            with patch.object(generate_env, "OUTPUT", output), patch.object(generate_env, "ask", side_effect=["2"]) as prompt:
                 self.assertEqual(generate_env.main(update=True), 0)
-            password_prompt.assert_not_called()
+            self.assertEqual(prompt.call_count, 1)
             content = output.read_text(encoding="utf-8")
             self.assertIn("ADMIN_AUTO_BOOTSTRAP=false\n", content)
             self.assertIn("ADMIN_BOOTSTRAP_EMAIL=\n", content)
@@ -32,12 +32,45 @@ class GenerateEnvTests(unittest.TestCase):
     def test_local_generation_enables_auto_bootstrap(self):
         output = generate_env.ROOT / f".test_generate_env_{uuid4().hex}"
         try:
-            with patch.object(generate_env, "OUTPUT", output), patch.object(generate_env, "ask", side_effect=["1", "owner@example.test"]), patch.object(generate_env, "ask_password", return_value="long-admin-password"):
+            with patch.object(generate_env, "OUTPUT", output), patch.object(generate_env, "ask", side_effect=["1", "owner@example.test"]) as prompt:
                 self.assertEqual(generate_env.main(), 0)
+            self.assertEqual(prompt.call_count, 2)
             content = output.read_text(encoding="utf-8")
             self.assertIn("ADMIN_AUTO_BOOTSTRAP=true\n", content)
             self.assertIn("ADMIN_BOOTSTRAP_EMAIL=owner@example.test\n", content)
-            self.assertIn("ADMIN_BOOTSTRAP_PASSWORD=long-admin-password\n", content)
+            password = next(line.split("=", 1)[1] for line in content.splitlines() if line.startswith("ADMIN_BOOTSTRAP_PASSWORD="))
+            self.assertRegex(password, r"^[0-9a-f]{48}$")
+            self.assertIsNotNone(generate_env.PASSWORD.fullmatch(password))
+        finally:
+            output.unlink(missing_ok=True)
+
+    def test_local_update_preserves_existing_admin_password(self):
+        output = generate_env.ROOT / f".test_generate_env_{uuid4().hex}"
+        try:
+            output.write_text(
+                "JWT_SECRET=" + "a" * 64 + "\n"
+                "POSTGRES_PASSWORD=" + "b" * 64 + "\n"
+                "ADMIN_BOOTSTRAP_EMAIL=owner@example.test\n"
+                "ADMIN_BOOTSTRAP_PASSWORD=long-admin-password\n",
+                encoding="utf-8",
+            )
+            with patch.object(generate_env, "OUTPUT", output), patch.object(generate_env, "ask", side_effect=["1", "owner@example.test"]):
+                self.assertEqual(generate_env.main(update=True), 0)
+            self.assertIn("ADMIN_BOOTSTRAP_PASSWORD=long-admin-password\n", output.read_text(encoding="utf-8"))
+        finally:
+            output.unlink(missing_ok=True)
+
+    def test_new_cloud_generation_requires_only_mode_prompt(self):
+        output = generate_env.ROOT / f".test_generate_env_{uuid4().hex}"
+        try:
+            with patch.object(generate_env, "OUTPUT", output), patch.object(generate_env, "ask", side_effect=["2"]) as prompt:
+                self.assertEqual(generate_env.main(), 0)
+            self.assertEqual(prompt.call_count, 1)
+            content = output.read_text(encoding="utf-8")
+            self.assertIn("PUBLIC_HOST=localhost\n", content)
+            self.assertIn("ADMIN_AUTO_BOOTSTRAP=false\n", content)
+            self.assertIn("ADMIN_BOOTSTRAP_EMAIL=\n", content)
+            self.assertIn("ADMIN_BOOTSTRAP_PASSWORD=\n", content)
         finally:
             output.unlink(missing_ok=True)
 

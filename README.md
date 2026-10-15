@@ -52,7 +52,7 @@ cd go_server_template
 python3 scripts/generate_env.py
 ```
 
-Choose `1` for local or `2` for cloud. Local mode asks for the initial admin email and password and enables automatic owner creation. Cloud mode disables automatic owner creation and leaves bootstrap credentials blank. The script generates the database password, JWT secret, and Grafana admin password. If you already have a `.env`, use `python3 scripts/generate_env.py --update` instead; it preserves existing secrets.
+Choose `1` for local or `2` for cloud. Local mode asks only for the initial admin email, generates and displays an admin password, and enables automatic owner creation. Cloud mode disables automatic owner creation and leaves bootstrap credentials blank; set the public hostname and WebAuthn origin in `.env` before deployment. The script also generates the database password, JWT secret, and Grafana admin password. If you already have a `.env`, use `python3 scripts/generate_env.py --update` instead; it preserves existing secrets, including the local admin password.
 
 For local development, run:
 

@@ -39,13 +39,18 @@ configuration should use `HABITRESERVE_IMAGE_TAG`.
 
 The checked-in `.env.example` deliberately leaves passwords and signing
 secrets blank. Run `python3 scripts/generate_env.py` to create the ignored
-`.env` file. Choose local (`1`) to enter initial owner credentials and enable
-automatic owner creation, or cloud (`2`) to leave it disabled and omit those
-credentials. The generator supplies random database and JWT secrets and creates
+`.env` file. Choose local (`1`) to enter the initial owner email; the generator
+creates and displays a random owner password and enables automatic owner
+creation. Choose cloud (`2`) to leave automatic owner creation disabled and
+omit bootstrap credentials. The generator supplies random database and JWT
+secrets and creates
 `.env` with mode `0600`. For an existing `.env`, run
 `python3 scripts/generate_env.py --update`; this preserves the database
-password, JWT secret, and any existing Grafana admin password. Keep it private: it contains those secrets and, in
-local mode, the initial owner password.
+password, JWT secret, and any existing Grafana and local owner passwords. Keep
+it private: it contains those secrets and, in local mode, the initial owner
+password. A new cloud `.env` retains `localhost` as a placeholder; set
+`PUBLIC_HOST`, `WEBAUTHN_RP_ID`, and `WEBAUTHN_ORIGIN` for the real HTTPS origin
+before deployment. An existing cloud hostname is preserved by `--update`.
 The default Compose stack also starts monitoring. Before cloud deployment,
 replace the local Mailpit alert receiver using `ALERTMANAGER_CONFIG_FILE` and
 test off-host alert delivery. See [monitoring](monitoring.md).

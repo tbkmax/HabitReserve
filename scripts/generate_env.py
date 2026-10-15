@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
-"""Interactively create a Compose .env for a local or single-host deployment."""
+"""Create a Compose .env with generated secrets and minimal prompts."""
 
-import getpass
 import os
 from pathlib import Path
 import re
@@ -14,8 +13,8 @@ ROOT = Path(__file__).resolve().parent.parent
 TEMPLATE = ROOT / ".env.example"
 OUTPUT = ROOT / ".env"
 EMAIL = re.compile(r"^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$")
-HOST = re.compile(r"^(?=.{1,253}$)[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?$")
 PASSWORD = re.compile(r"^[A-Za-z0-9@%+=:,._!?/-]{16,72}$")
+INVALID_ADMIN_PASSWORDS = {"replaceWithAtLeast12Characters", "development-admin-change-me"}
 
 
 def ask(prompt, validator, message):
@@ -24,18 +23,6 @@ def ask(prompt, validator, message):
         if validator(value):
             return value
         print(message, file=sys.stderr)
-
-
-def ask_password():
-    while True:
-        value = getpass.getpass("Initial admin password (at least 16 characters): ")
-        if not PASSWORD.fullmatch(value):
-            print("Use 16 to 72 characters from letters, digits, and @%+=:,._!?/- (Compose-safe).", file=sys.stderr)
-            continue
-        if value != getpass.getpass("Repeat admin password: "):
-            print("Passwords did not match.", file=sys.stderr)
-            continue
-        return value
 
 
 def render(template, values):
@@ -59,12 +46,12 @@ def main(update=False):
         action = "Use --update to preserve existing database and JWT secrets." if OUTPUT.exists() else "No .env exists to update."
         print(action, file=sys.stderr)
         return 1
+    source = (OUTPUT if update else TEMPLATE).read_text(encoding="utf-8")
     mode = ask("Environment: local [1] or cloud [2]? ", lambda v: v in ("1", "2"), "Enter 1 or 2.")
-    host = "localhost" if mode == "1" else ask(
-        "Public hostname (no scheme or path): ",
-        lambda v: bool(HOST.fullmatch(v)) and "." in v and ".." not in v,
-        "Enter a DNS hostname, for example app.example.com.",
-    )
+    existing_host = re.search(r"^PUBLIC_HOST=(.*)$", source, re.MULTILINE)
+    host = "localhost"
+    if mode == "2" and update and existing_host and existing_host.group(1).strip():
+        host = existing_host.group(1).strip()
     values = {
         "PUBLIC_HOST": host,
         "WEBAUTHN_RP_ID": host,
@@ -73,10 +60,16 @@ def main(update=False):
         "ADMIN_BOOTSTRAP_EMAIL": "",
         "ADMIN_BOOTSTRAP_PASSWORD": "",
     }
+    generated_admin_password = None
     if mode == "1":
         values["ADMIN_BOOTSTRAP_EMAIL"] = ask("Initial admin email: ", lambda v: bool(EMAIL.fullmatch(v)) and ".." not in v, "Enter a valid email address.").lower()
-        values["ADMIN_BOOTSTRAP_PASSWORD"] = ask_password()
-    source = (OUTPUT if update else TEMPLATE).read_text(encoding="utf-8")
+        existing_password = re.search(r"^ADMIN_BOOTSTRAP_PASSWORD=(.*)$", source, re.MULTILINE) if update else None
+        password = existing_password.group(1).strip() if existing_password else ""
+        if PASSWORD.fullmatch(password) and password not in INVALID_ADMIN_PASSWORDS:
+            values["ADMIN_BOOTSTRAP_PASSWORD"] = password
+        else:
+            generated_admin_password = secrets.token_hex(24)
+            values["ADMIN_BOOTSTRAP_PASSWORD"] = generated_admin_password
     if update:
         for key in ("JWT_SECRET", "POSTGRES_PASSWORD"):
             match = re.search(rf"^{key}=(.*)$", source, re.MULTILINE)
@@ -108,8 +101,13 @@ def main(update=False):
         with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as stream:
             stream.write(content)
     print(f"{'Updated' if update else 'Created'} {OUTPUT}. Keep it private; it contains database and JWT secrets.")
+    if generated_admin_password:
+        print(f"Generated initial admin password: {generated_admin_password}")
+        print("Save it now. Existing administrator passwords are not changed by updating .env.")
     if mode == "2":
         print("Automatic owner creation is off. Run bootstrap-owner once before starting the admin service.")
+        if host == "localhost":
+            print("Set PUBLIC_HOST, WEBAUTHN_RP_ID, and WEBAUTHN_ORIGIN in .env before cloud deployment.")
     return 0
 
 
