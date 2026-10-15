@@ -121,6 +121,9 @@ that whole VM. For production resilience, move the monitoring services to an
 independent host and use a private connection for scrapes. The exporters and
 instrumented Go processes remain with the application. Provisioned dashboards,
 alert rules, and scrape configuration are portable to that host.
+The cloud rollout gates, including reversal of the VirtualBox host-binding
+override and private Grafana access, are in
+[cloud monitoring requirements](cloud_monitoring_requirements.md).
 
 Prometheus keeps at most 14 days or 2 GB of local samples, whichever limit is
 reached first. Watch the monitoring volume and increase it only after measuring

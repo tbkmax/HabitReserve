@@ -1,5 +1,18 @@
 # Monitoring deployment changelog
 
+## Added
+
+### 2026-10-15 - Documented cloud monitoring release gates
+
+- Added a monitoring backlog linked to the cloud requirements and the
+  repository predeployment checklist. It covers private Grafana access, real
+  alert delivery, independent outage detection, and verified off-host backups.
+
+## Migration and upgrade notes
+
+- No running-service change. Complete these checks on the actual cloud host
+  before public launch; local VirtualBox verification does not satisfy them.
+
 ## Fixed
 
 ### 2026-10-15 - Kept the Prometheus data source loaded
