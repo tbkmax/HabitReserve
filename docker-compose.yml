@@ -360,7 +360,7 @@ services:
     tmpfs:
       - /tmp:rw,noexec,nosuid,nodev,size=16m,uid=472,gid=472
     depends_on: [prometheus]
-    networks: [private]
+    networks: [private, monitoring-access]
 
   blackbox-exporter:
     image: prom/blackbox-exporter:v0.28.0
@@ -417,7 +417,7 @@ services:
       - MP_DATABASE=/data/mailpit.db
     volumes:
       - mailpit-data:/data
-    networks: [private]
+    networks: [private, monitoring-access]
 
   # An isolated, non-published target used only by the recovery drill. Its
   # database lives in tmpfs, so stopping the container removes the restored
@@ -527,6 +527,7 @@ networks:
         - subnet: ${ADMIN_NETWORK_SUBNET:-172.31.0.0/24}
   private:
     internal: true
+  monitoring-access:
   recovery:
     internal: true
 

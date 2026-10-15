@@ -1,5 +1,19 @@
 # Monitoring deployment changelog
 
+## Fixed
+
+### 2026-10-15 - Made Grafana and Mailpit host ports reachable
+
+- Attached both services to a non-internal `monitoring-access` bridge as well
+  as the private metrics bridge. Docker now creates the requested host port
+  mappings while Prometheus traffic stays on the private bridge.
+
+## Migration and upgrade notes
+
+- Recreate Grafana and Mailpit with `docker compose up -d --force-recreate
+  grafana mailpit`. Keep the host binding on loopback unless using a protected
+  VirtualBox NAT forward.
+
 ## Changed
 
 ### 2026-10-15 - Allowed controlled access through VirtualBox NAT

@@ -7,6 +7,9 @@ Compose profile. Grafana is bound to host loopback port 3000; Mailpit is bound
 to host loopback port 8025. Neither is a public application route. Prometheus,
 Alertmanager, exporters, and both Go `/metrics` listeners have no published
 host port. Do not proxy or publish them to the internet.
+Grafana and Mailpit also join a separate `monitoring-access` bridge so Docker
+can publish their host-loopback ports; the private metrics bridge remains
+`internal: true`.
 
 ### VirtualBox NAT access
 
