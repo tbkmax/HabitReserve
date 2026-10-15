@@ -1,5 +1,17 @@
 # Monitoring deployment changelog
 
+## Changed
+
+### 2026-10-15 - Opened the operations dashboard by default
+
+- Grafana now uses the provisioned HabitReserve Operations JSON as its server
+  home dashboard after login.
+
+## Migration and upgrade notes
+
+- Recreate Grafana to apply the setting. Existing personal or organization
+  home-dashboard preferences can still take precedence.
+
 ## Fixed
 
 ### 2026-10-15 - Made Grafana and Mailpit host ports reachable

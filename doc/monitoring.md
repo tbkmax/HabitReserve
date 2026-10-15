@@ -45,7 +45,9 @@ results and last-success timestamps when their gates allow them to run.
 2. Run `docker compose up -d --build` and `docker compose ps`.
 3. Open `http://localhost:3000` and sign in as `admin` using the generated
    Grafana password. The provisioned **HabitReserve Operations** dashboard
-   should show public, admin, PostgreSQL, and node targets.
+   opens as the default home dashboard and should show public, admin,
+   PostgreSQL, and node targets. A personal or organization home-dashboard
+   preference in Grafana can override this server default.
 4. Open `http://localhost:8025` to inspect test alerts captured by Mailpit.
    Stopping `app` in an isolated local test should trigger `MonitoringTargetDown`
    and `ApplicationHealthFailed` after the configured delay. Restore it with
