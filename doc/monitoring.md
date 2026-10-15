@@ -10,6 +10,9 @@ host port. Do not proxy or publish them to the internet.
 Grafana and Mailpit also join a separate `monitoring-access` bridge so Docker
 can publish their host-loopback ports; the private metrics bridge remains
 `internal: true`.
+Grafana's automatic updates of bundled plugins are disabled because its
+container filesystem is read-only. Plugin versions change with the pinned
+Grafana image instead; update and test that image to upgrade them.
 
 ### VirtualBox NAT access
 

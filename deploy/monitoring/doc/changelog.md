@@ -1,5 +1,18 @@
 # Monitoring deployment changelog
 
+## Fixed
+
+### 2026-10-15 - Kept the Prometheus data source loaded
+
+- Disabled Grafana's automatic bundled-plugin updates. With a read-only root
+  filesystem, a failed update unloaded the Prometheus plugin and left every
+  dashboard panel without data even while Prometheus targets were healthy.
+
+## Migration and upgrade notes
+
+- Recreate Grafana with `docker compose up -d --force-recreate grafana`.
+  Upgrade the pinned Grafana image after testing bundled plugin versions.
+
 ## Changed
 
 ### 2026-10-15 - Opened the operations dashboard by default
