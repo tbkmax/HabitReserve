@@ -7,6 +7,10 @@ PostgreSQL remains on the private database network. A separate unprivileged
 Nginx container serves admin HTTPS on host loopback port 8444; the admin Go
 service still binds to host loopback port 8081 for health and explicit direct
 access.
+The Go metrics listeners and monitoring exporters stay on the private Compose
+network without published ports. Grafana and the local alert inbox bind to
+host loopback only; neither is exposed through the public or admin proxy. See
+[monitoring](monitoring.md).
 
 ```text
 browser/desktop -> Nginx :80/:443 -> public Go service :8080 -> PostgreSQL

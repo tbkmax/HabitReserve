@@ -36,6 +36,7 @@ type Store interface {
 type Runner struct {
 	Store    Store
 	Interval time.Duration
+	OnResult func(error)
 }
 
 func (r Runner) Start(ctx context.Context) {
@@ -51,7 +52,11 @@ func (r Runner) Start(ctx context.Context) {
 			case <-ctx.Done():
 				return
 			case at := <-ticker.C:
-				if _, err := r.Store.RunAccountCleanup(ctx, at.UTC()); err != nil {
+				_, err := r.Store.RunAccountCleanup(ctx, at.UTC())
+				if r.OnResult != nil {
+					r.OnResult(err)
+				}
+				if err != nil {
 					slog.Error("account cleanup job failed", "error", err)
 				}
 			}

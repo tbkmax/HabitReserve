@@ -83,10 +83,14 @@ def main(update=False):
             if not match or not match.group(1).strip():
                 print(f"Existing {key} is empty; fix it before updating.", file=sys.stderr)
                 return 1
+
+        if not re.search(r"^GRAFANA_ADMIN_PASSWORD=\S+", source, re.MULTILINE):
+            values["GRAFANA_ADMIN_PASSWORD"] = secrets.token_hex(24)
     else:
         values.update({
             "JWT_SECRET": secrets.token_hex(32),
             "POSTGRES_PASSWORD": secrets.token_hex(32),
+            "GRAFANA_ADMIN_PASSWORD": secrets.token_hex(24),
             "DATABASE_URL": "",  # Compose constructs its own URL inside each container.
         })
     content = render(source, values)

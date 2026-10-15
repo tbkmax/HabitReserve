@@ -2,6 +2,17 @@
 
 ### Added
 
+#### 2026-10-15 - Added a private metrics address
+
+- Both services now load `METRICS_ADDR`, defaulting to loopback ports 9090 (public) and 9091 (admin) for direct Go runs.
+- Compose sets the address on the container's private bridge for Prometheus scrapes. No public or admin browser route exposes metrics.
+
+#### Migration and upgrade notes
+
+Existing direct Go runs keep a loopback-only metrics listener. Compose deployments must keep port 9090 unpublished.
+
+### Added
+
 #### 2026-10-14 - Added a localhost rate-limit override
 
 - Public configuration accepts `LOCAL_DEV_DISABLE_RATE_LIMITS=true` only for the localhost passkey RP ID and HTTPS origin; it defaults to false. Admin configuration is unchanged.

@@ -1,0 +1,82 @@
+groups:
+  - name: habitreserve
+    rules:
+      - alert: MonitoringTargetDown
+        expr: up{job=~"public|admin|postgres|node|prometheus|alertmanager|blackbox-.*"} == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Monitoring target {{ $labels.job }} is down"
+
+      - alert: ApplicationHealthFailed
+        expr: probe_success{job=~"blackbox-health|blackbox-proxy"} == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Health probe failed for {{ $labels.instance }}"
+
+      - alert: DatabaseUnavailable
+        expr: pg_up == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "PostgreSQL exporter cannot connect to the database"
+
+      - alert: HostDiskLow
+        expr: node_filesystem_avail_bytes{mountpoint="/"} / node_filesystem_size_bytes{mountpoint="/"} < 0.15
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Less than 15% of the host root filesystem is available"
+
+      - alert: PublicServerErrors
+        expr: sum(rate(habitreserve_http_requests_total{job="public",status=~"5.."}[5m])) > 0.1
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Public service is returning sustained 5xx errors"
+
+      - alert: BackgroundJobFailed
+        expr: increase(habitreserve_job_runs_total{result="failure"}[1h]) > 0
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Background job {{ $labels.job }} failed"
+
+      - alert: BackupStatusFailed
+        expr: habitreserve_backup_local_status == 0
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "The local PostgreSQL backup status check failed"
+
+      - alert: BackupStatusMissing
+        expr: absent(habitreserve_backup_local_status)
+        for: 2h
+        labels:
+          severity: critical
+        annotations:
+          summary: "No backup status metric has been published"
+
+      - alert: BackupStatusStale
+        expr: time() - habitreserve_backup_local_check_timestamp_seconds > 26 * 3600
+        for: 1h
+        labels:
+          severity: critical
+        annotations:
+          summary: "The local PostgreSQL backup status check has not run recently"
+
+      - alert: OffHostBackupStale
+        expr: (time() - habitreserve_backup_last_offhost_verified_timestamp_seconds > 36 * 3600) or absent(habitreserve_backup_last_offhost_verified_timestamp_seconds)
+        for: 1h
+        labels:
+          severity: critical
+        annotations:
+          summary: "No recently verified off-host PostgreSQL backup"

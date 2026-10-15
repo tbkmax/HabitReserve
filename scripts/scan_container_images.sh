@@ -48,6 +48,7 @@ POSTGRES_USER=scan_only
 POSTGRES_PASSWORD=scan_only_not_used
 POSTGRES_DB=scan_only
 JWT_SECRET=scan-only-secret-not-used-0000000000000000
+GRAFANA_ADMIN_PASSWORD=scan-only-grafana-password-000000000000 # gitleaks:allow
 TLS_CERTS_DIR="$repo_root/deploy/nginx/certs"
 HABITRESERVE_IMAGE_TAG=scan
 EOF
@@ -77,6 +78,7 @@ scan_cache_dir="$(cd "$scan_cache_dir" && pwd)"
 
 if ((prepare_images)); then
     "${compose[@]}" build --pull app admin proxy admin-proxy db tls-init certgen
+    "${compose[@]}" pull prometheus alertmanager grafana blackbox-exporter node-exporter postgres-exporter mailpit
 fi
 
 mapfile -t image_refs < <("${compose[@]}" config --images | sort -u)

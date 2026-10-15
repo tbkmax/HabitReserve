@@ -17,6 +17,7 @@ import (
 	"app/internal/config"
 	"app/internal/database"
 	"app/internal/middleware"
+	"app/internal/observability"
 	"app/internal/requestinfo"
 	"app/internal/server"
 )
@@ -88,7 +89,14 @@ func main() {
 	if cfg.AdminAllowInsecureLocalHTTP {
 		handler.AllowInsecureLocalHTTP()
 	}
-	srv := server.New(cfg, middleware.Chain(handler.Mux(), requestResolver.Middleware, middleware.Logger, middleware.Recover))
+	metrics := observability.New(pool)
+	metricsServer, err := metrics.Start(cfg.MetricsAddr)
+	if err != nil {
+		pool.Close()
+		slog.Error("Private admin metrics listener failed", "error", err)
+		os.Exit(1)
+	}
+	srv := server.New(cfg, middleware.Chain(handler.Mux(), requestResolver.Middleware, middleware.Logger, metrics.Middleware, middleware.Recover))
 	srv.Start()
 	workerCtx, stopWorker := context.WithCancel(context.Background())
 	workerDone := make(chan struct{})
@@ -96,7 +104,11 @@ func main() {
 		go func() {
 			defer close(workerDone)
 			run := func() {
-				if err := store.RunDueDeletions(workerCtx); err != nil && workerCtx.Err() == nil {
+				err := store.RunDueDeletions(workerCtx)
+				if workerCtx.Err() == nil {
+					metrics.ObserveJob("due_deletions", err)
+				}
+				if err != nil && workerCtx.Err() == nil {
 					slog.Error("Admin account deletion job failed", "error", err)
 				}
 			}
@@ -126,6 +138,9 @@ func main() {
 	}
 	stopWorker()
 	<-workerDone
+	if err := metricsServer.Stop(shutdownCtx); err != nil {
+		slog.Error("Private admin metrics listener shutdown incomplete", "error", err)
+	}
 	pool.Close()
 }
 

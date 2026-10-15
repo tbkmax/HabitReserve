@@ -1,5 +1,5 @@
 # Makefile
-.PHONY: test run run-admin build exe setup dev-cert container-verify container-scan database-backup database-backup-status database-backup-prune database-restore-drill database-restore-drill-status database-recovery-test desktop-build desktop-dev-setup desktop-dev-tools desktop-dev-ca desktop-dev-ca-trust desktop-dev-ca-untrust desktop-release desktop-release-unsigned
+.PHONY: test run run-admin build exe setup dev-cert container-verify container-scan database-backup database-backup-status monitoring-backup-status database-backup-prune database-restore-drill database-restore-drill-status database-recovery-test desktop-build desktop-dev-setup desktop-dev-tools desktop-dev-ca desktop-dev-ca-trust desktop-dev-ca-untrust desktop-release desktop-release-unsigned
 
 VM_PROJECT_PATH ?= ~/projects/go_server_template
 DESKTOP_REPO ?= ../../HabitReserve_Clients
@@ -53,6 +53,9 @@ database-backup:
 
 database-backup-status:
 	bash ./scripts/database_recovery.sh status --backup-dir "$(DATABASE_BACKUP_DIR)" --max-age-hours "$(DATABASE_BACKUP_MAX_AGE_HOURS)"
+
+monitoring-backup-status:
+	bash ./scripts/monitor_backup_status.sh
 
 database-backup-prune:
 	bash ./scripts/database_recovery.sh prune --backup-dir "$(DATABASE_BACKUP_DIR)" --recent-hours "$(DATABASE_BACKUP_RECENT_HOURS)" --daily-days "$(DATABASE_BACKUP_DAILY_DAYS)" --weekly-weeks "$(DATABASE_BACKUP_WEEKLY_WEEKS)" --monthly-months "$(DATABASE_BACKUP_MONTHLY_MONTHS)"

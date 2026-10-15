@@ -14,6 +14,7 @@ import (
 	"app/internal/database"
 	"app/internal/handler"
 	"app/internal/middleware"
+	"app/internal/observability"
 	"app/internal/requestinfo"
 	"app/internal/server"
 )
@@ -50,6 +51,13 @@ func main() {
 		slog.Error("Passkey configuration is invalid", "error", err)
 		os.Exit(1)
 	}
+	metrics := observability.New(pool)
+	metricsServer, err := metrics.Start(cfg.MetricsAddr)
+	if err != nil {
+		pool.Close()
+		slog.Error("Private metrics listener failed", "error", err)
+		os.Exit(1)
+	}
 	cleanupCtx, stopCleanup := context.WithCancel(context.Background())
 	securityCleanupDone := make(chan struct{})
 	go func() {
@@ -57,7 +65,11 @@ func main() {
 		prune := func() {
 			ctx, cancel := context.WithTimeout(cleanupCtx, 30*time.Second)
 			defer cancel()
-			if err := users.PruneExpiredSecurityState(ctx); err != nil && cleanupCtx.Err() == nil {
+			err := users.PruneExpiredSecurityState(ctx)
+			if cleanupCtx.Err() == nil {
+				metrics.ObserveJob("security_state_prune", err)
+			}
+			if err != nil && cleanupCtx.Err() == nil {
 				slog.Error("Could not prune expired security ceremonies", "error", err)
 			}
 		}
@@ -74,13 +86,17 @@ func main() {
 		}
 	}()
 	if cfg.AccountCleanupExecutionEnabled {
-		accountcleanup.Runner{Store: users, Interval: time.Hour}.Start(cleanupCtx)
+		accountcleanup.Runner{Store: users, Interval: time.Hour, OnResult: func(err error) {
+			if cleanupCtx.Err() == nil {
+				metrics.ObserveJob("inactive_account_cleanup", err)
+			}
+		}}.Start(cleanupCtx)
 		slog.Warn("Automatic account-cleanup execution is enabled")
 	} else {
 		slog.Info("Automatic account-cleanup execution is locked by deployment configuration")
 	}
 	mux := handler.NewMux(authHandler)
-	wrappedHandler := middleware.Chain(mux, requestResolver.Middleware, middleware.Logger, middleware.Recover)
+	wrappedHandler := middleware.Chain(mux, requestResolver.Middleware, middleware.Logger, metrics.Middleware, middleware.Recover)
 
 	srv := server.New(cfg, wrappedHandler)
 	srv.Start()
@@ -104,6 +120,10 @@ func main() {
 	}
 	if err := users.StopAllTimeBanks(shutdownCtx); err != nil {
 		slog.Error("Could not stop running HabitReserve timers", "error", err)
+		shutdownOK = false
+	}
+	if err := metricsServer.Stop(shutdownCtx); err != nil {
+		slog.Error("Private metrics listener shutdown incomplete", "error", err)
 		shutdownOK = false
 	}
 	pool.Close()

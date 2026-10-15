@@ -11,6 +11,7 @@ classDiagram
     class Config {
         +Host string
         +Port string
+        +MetricsAddr string
         +DatabaseURL string
         +JWTSecret string
         +AdminSessionTTL time.Duration

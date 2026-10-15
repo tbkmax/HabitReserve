@@ -15,6 +15,7 @@ import (
 type Config struct {
 	Port                           string
 	Host                           string
+	MetricsAddr                    string
 	ReadTimeout                    time.Duration
 	WriteTimeout                   time.Duration
 	IdleTimeout                    time.Duration
@@ -73,6 +74,7 @@ func LoadPublic() (*Config, error) {
 // server-side and do not use the public token signer.
 func LoadAdmin() (*Config, error) {
 	cfg := load()
+	cfg.MetricsAddr = getEnv("METRICS_ADDR", "127.0.0.1:9091")
 	var err error
 	cfg.AdminSessionTTL, err = adminSessionTTL(os.Getenv("ADMIN_SESSION_TTL"))
 	if err != nil {
@@ -117,6 +119,7 @@ func load() *Config {
 	return &Config{
 		Port:                   getEnv("PORT", "8080"),
 		Host:                   getEnv("HOST", ""),
+		MetricsAddr:            getEnv("METRICS_ADDR", "127.0.0.1:9090"),
 		ReadTimeout:            getEnvDuration("READ_TIMEOUT", 10*time.Second),
 		WriteTimeout:           getEnvDuration("WRITE_TIMEOUT", 10*time.Second),
 		IdleTimeout:            getEnvDuration("IDLE_TIMEOUT", 120*time.Second),

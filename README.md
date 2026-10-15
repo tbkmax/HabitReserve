@@ -52,7 +52,7 @@ cd go_server_template
 python3 scripts/generate_env.py
 ```
 
-Choose `1` for local or `2` for cloud. Local mode asks for the initial admin email and password and enables automatic owner creation. Cloud mode disables automatic owner creation and leaves bootstrap credentials blank. The script generates the database password and JWT secret. If you already have a `.env`, use `python3 scripts/generate_env.py --update` instead; it preserves the existing database password and JWT secret.
+Choose `1` for local or `2` for cloud. Local mode asks for the initial admin email and password and enables automatic owner creation. Cloud mode disables automatic owner creation and leaves bootstrap credentials blank. The script generates the database password, JWT secret, and Grafana admin password. If you already have a `.env`, use `python3 scripts/generate_env.py --update` instead; it preserves existing secrets.
 
 For local development, run:
 
@@ -62,6 +62,8 @@ docker compose up --build -d
 ```
 
 Open **https://localhost** and **https://localhost:8444/login**. In local mode, Compose initializes the admin owner on a fresh database before starting the admin service. The generated certificate is development-only, so your browser may ask you to trust it. For cloud deployment, provide a real TLS certificate and key in `TLS_CERTS_DIR` and run `bootstrap-owner` once before starting the admin service; see [production configuration](doc/production_configuration.md) and [reverse proxy setup](doc/reverse_proxy.md). The admin gateway remains bound to host loopback.
+
+The same Compose command also starts monitoring. Open **http://localhost:3000** for the Grafana operations dashboard and **http://localhost:8025** for the local alert inbox. Both bind to host loopback. The inbox is for testing only; configure a real external alert receiver before deployment. See [monitoring setup and alerts](doc/monitoring.md).
 
 For repeated registration or login tests on an isolated `https://localhost` deployment, set `LOCAL_DEV_DISABLE_RATE_LIMITS=true` in `.env` and recreate the public service with `docker compose up -d --no-deps app`. This also removes the three-live-pending-registration cap while enabled. The setting defaults to false and is rejected for a non-local passkey origin. Compose binds the public proxy to all host interfaces by default, so restrict access to the development host before enabling this override.
 

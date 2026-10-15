@@ -56,6 +56,7 @@ POSTGRES_USER=recovery_test
 POSTGRES_PASSWORD=$(random_hex 24)
 POSTGRES_DB=recovery_test
 JWT_SECRET=$(random_hex 32)
+GRAFANA_ADMIN_PASSWORD=$(random_hex 24)
 HABITRESERVE_IMAGE_TAG=recovery-test-${timestamp,,}
 ADMIN_ENABLE_PERMANENT_DELETE=false
 ACCOUNT_CLEANUP_EXECUTION_ENABLED=false

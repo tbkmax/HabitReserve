@@ -44,8 +44,11 @@ automatic owner creation, or cloud (`2`) to leave it disabled and omit those
 credentials. The generator supplies random database and JWT secrets and creates
 `.env` with mode `0600`. For an existing `.env`, run
 `python3 scripts/generate_env.py --update`; this preserves the database
-password and JWT secret. Keep it private: it contains those secrets and, in
+password, JWT secret, and any existing Grafana admin password. Keep it private: it contains those secrets and, in
 local mode, the initial owner password.
+The default Compose stack also starts monitoring. Before cloud deployment,
+replace the local Mailpit alert receiver using `ALERTMANAGER_CONFIG_FILE` and
+test off-host alert delivery. See [monitoring](monitoring.md).
 Direct `go run` commands need an explicit
 `DATABASE_URL`; Compose does not use the host-oriented example URL.
 

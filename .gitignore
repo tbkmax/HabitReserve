@@ -12,3 +12,4 @@ __pycache__/
 *.py[cod]
 deploy/nginx/certs/*
 !deploy/nginx/certs/.gitkeep
+deploy/monitoring/textfile/*.prom

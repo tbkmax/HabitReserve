@@ -45,7 +45,7 @@ func TestLoadPublicLocalDevelopmentRateLimitOverride(t *testing.T) {
 
 func TestLoadPublic_Defaults(t *testing.T) {
 	setRequiredPublicEnvironment(t)
-	for _, key := range []string{"PORT", "HOST", "READ_TIMEOUT", "WRITE_TIMEOUT", "IDLE_TIMEOUT", "SHUTDOWN_TIMEOUT", "ADMIN_SESSION_TTL", "ADMIN_BOOTSTRAP_EMAIL", "ADMIN_BOOTSTRAP_PASSWORD", "TRUSTED_PROXY_CIDRS"} {
+	for _, key := range []string{"PORT", "HOST", "METRICS_ADDR", "READ_TIMEOUT", "WRITE_TIMEOUT", "IDLE_TIMEOUT", "SHUTDOWN_TIMEOUT", "ADMIN_SESSION_TTL", "ADMIN_BOOTSTRAP_EMAIL", "ADMIN_BOOTSTRAP_PASSWORD", "TRUSTED_PROXY_CIDRS"} {
 		t.Setenv(key, "")
 	}
 
@@ -55,6 +55,16 @@ func TestLoadPublic_Defaults(t *testing.T) {
 	}
 	if cfg.Port != "8080" || cfg.Host != "" || cfg.Addr() != ":8080" {
 		t.Fatalf("unexpected default address configuration: %#v", cfg)
+	}
+	if cfg.MetricsAddr != "127.0.0.1:9090" {
+		t.Fatalf("unexpected default metrics address: %q", cfg.MetricsAddr)
+	}
+	adminCfg, err := LoadAdmin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if adminCfg.MetricsAddr != "127.0.0.1:9091" {
+		t.Fatalf("unexpected default admin metrics address: %q", adminCfg.MetricsAddr)
 	}
 	if cfg.ReadTimeout != 10*time.Second || cfg.WriteTimeout != 10*time.Second || cfg.IdleTimeout != 120*time.Second || cfg.ShutdownTimeout != 10*time.Second {
 		t.Fatalf("unexpected timeout defaults: %#v", cfg)
@@ -86,6 +96,7 @@ func TestLoadPublic_CustomEnvironment(t *testing.T) {
 	setRequiredPublicEnvironment(t)
 	t.Setenv("PORT", "3000")
 	t.Setenv("HOST", "127.0.0.1")
+	t.Setenv("METRICS_ADDR", "127.0.0.1:9191")
 	t.Setenv("READ_TIMEOUT", "5s")
 	t.Setenv("WRITE_TIMEOUT", "15s")
 	t.Setenv("IDLE_TIMEOUT", "60s")
@@ -113,6 +124,9 @@ func TestLoadPublic_CustomEnvironment(t *testing.T) {
 	}
 	if cfg.Port != "3000" || cfg.Host != "127.0.0.1" || cfg.Addr() != "127.0.0.1:3000" {
 		t.Fatalf("unexpected custom address configuration: %#v", cfg)
+	}
+	if cfg.MetricsAddr != "127.0.0.1:9191" {
+		t.Fatalf("unexpected metrics address: %q", cfg.MetricsAddr)
 	}
 	if cfg.ReadTimeout != 5*time.Second || cfg.WriteTimeout != 15*time.Second || cfg.IdleTimeout != 60*time.Second || cfg.ShutdownTimeout != 20*time.Second {
 		t.Fatalf("unexpected custom timeout configuration: %#v", cfg)

@@ -15,7 +15,7 @@ See [`config.go`](../config.go), [`.env.example`](../../../.env.example), and
 
 | Component | Responsibility | Consumer |
 | --- | --- | --- |
-| `Config` | Holds address, HTTP timeouts, credentials, feature gates, proxy trust input, passkey settings, and `abuse.Config`. | [`cmd/server/main.go`](../../../cmd/server/main.go), [`cmd/admin/main.go`](../../../cmd/admin/main.go) |
+| `Config` | Holds public and private metrics addresses, HTTP timeouts, credentials, feature gates, proxy trust input, passkey settings, and `abuse.Config`. | [`cmd/server/main.go`](../../../cmd/server/main.go), [`cmd/admin/main.go`](../../../cmd/admin/main.go) |
 | `LoadPublic` | Loads shared values, parses public cleanup and passkey flags, and requires `DATABASE_URL` and a valid `JWT_SECRET`. | Public service startup |
 | `LoadAdmin` | Loads shared values, strictly validates admin session lifetime and admin flags, and requires `DATABASE_URL`. It does not require a JWT secret. | Private admin service and its one-shot commands |
 | `loadRateLimits` | Starts from `abuse.DefaultConfig` and applies positive environment overrides. | Public [`handler.NewAbuseProtection`](../../handler/abuse.go) through `Config.RateLimits` |
@@ -50,6 +50,7 @@ parses `ACCOUNT_CLEANUP_EXECUTION_ENABLED`, `PASSKEY_SIGNUP_REQUIRED`, and
 | Input | Current rule | Subsequent owner |
 | --- | --- | --- |
 | `DATABASE_URL` | Required and trimmed for both services; connection validity is checked when connecting. | [`internal/database`](../../database/database.go) |
+| `METRICS_ADDR` | Defaults to `127.0.0.1:9090` for public and `127.0.0.1:9091` for admin direct runs; Compose sets `0.0.0.0:9090` inside each container on its private network. | [`internal/observability`](../../observability/metrics.go) |
 | `JWT_SECRET` | Public only: required, at least 32 characters, and neither documented placeholder; admin sessions do not use it. | [`internal/auth`](../../auth/token.go) for public token signing |
 | `HOST`, `PORT`, HTTP timeouts | Defaults are `""`, `8080`, `10s` read, `10s` write, `120s` idle, and `10s` shutdown. Invalid duration strings fall back; positive bounds are not enforced here. | [`internal/server`](../../server/server.go) and the entry points |
 | `TOKEN_TTL` | Defaults to `24h`; invalid duration strings fall back. | Public token manager |

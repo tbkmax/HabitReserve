@@ -1,0 +1,97 @@
+{
+  "uid": "habitreserve-operations",
+  "title": "HabitReserve Operations",
+  "tags": ["habitreserve", "operations"],
+  "timezone": "browser",
+  "schemaVersion": 41,
+  "version": 1,
+  "refresh": "30s",
+  "time": {"from": "now-6h", "to": "now"},
+  "panels": [
+    {
+      "id": 1,
+      "title": "Scrape targets up",
+      "type": "stat",
+      "gridPos": {"h": 6, "w": 6, "x": 0, "y": 0},
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "targets": [{"expr": "sum(up{job=~\"public|admin|postgres|node|prometheus|alertmanager|blackbox-.*\"})", "refId": "A"}],
+      "fieldConfig": {"defaults": {"min": 0}}
+    },
+    {
+      "id": 2,
+      "title": "PostgreSQL available",
+      "type": "stat",
+      "gridPos": {"h": 6, "w": 6, "x": 6, "y": 0},
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "targets": [{"expr": "pg_up", "refId": "A"}],
+      "fieldConfig": {"defaults": {"min": 0, "max": 1}}
+    },
+    {
+      "id": 3,
+      "title": "Host disk available",
+      "type": "stat",
+      "gridPos": {"h": 6, "w": 6, "x": 12, "y": 0},
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "targets": [{"expr": "node_filesystem_avail_bytes{mountpoint=\"/\"} / node_filesystem_size_bytes{mountpoint=\"/\"}", "refId": "A"}],
+      "fieldConfig": {"defaults": {"unit": "percentunit", "min": 0, "max": 1}}
+    },
+    {
+      "id": 4,
+      "title": "Last verified off-host backup age",
+      "type": "stat",
+      "gridPos": {"h": 6, "w": 6, "x": 18, "y": 0},
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "targets": [{"expr": "time() - habitreserve_backup_last_offhost_verified_timestamp_seconds", "refId": "A"}],
+      "fieldConfig": {"defaults": {"unit": "s"}}
+    },
+    {
+      "id": 5,
+      "title": "HTTP requests per second",
+      "type": "timeseries",
+      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 6},
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "targets": [{"expr": "sum by (job) (rate(habitreserve_http_requests_total[5m]))", "legendFormat": "{{job}}", "refId": "A"}]
+    },
+    {
+      "id": 6,
+      "title": "HTTP 5xx requests per second",
+      "type": "timeseries",
+      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 6},
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "targets": [{"expr": "sum by (job) (rate(habitreserve_http_requests_total{status=~\"5..\"}[5m]))", "legendFormat": "{{job}}", "refId": "A"}]
+    },
+    {
+      "id": 7,
+      "title": "Open SSE connections",
+      "type": "timeseries",
+      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 14},
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "targets": [{"expr": "sum by (route) (habitreserve_sse_connections)", "legendFormat": "{{route}}", "refId": "A"}]
+    },
+    {
+      "id": 8,
+      "title": "Database pool acquired connections",
+      "type": "timeseries",
+      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 14},
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "targets": [{"expr": "habitreserve_database_pool_acquired_connections", "legendFormat": "{{job}}", "refId": "A"}]
+    },
+    {
+      "id": 9,
+      "title": "Background job failures",
+      "type": "timeseries",
+      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 22},
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "targets": [{"expr": "sum by (job) (increase(habitreserve_job_runs_total{result=\"failure\"}[1h]))", "legendFormat": "{{job}}", "refId": "A"}]
+    },
+    {
+      "id": 10,
+      "title": "Local backup status",
+      "type": "stat",
+      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 22},
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "targets": [{"expr": "habitreserve_backup_local_status", "refId": "A"}],
+      "fieldConfig": {"defaults": {"min": 0, "max": 1}}
+    }
+  ]
+}

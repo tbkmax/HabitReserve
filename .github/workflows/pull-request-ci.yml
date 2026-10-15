@@ -85,8 +85,21 @@ jobs:
           POSTGRES_PASSWORD: ci-only-password # gitleaks:allow
           POSTGRES_DB: ci
           JWT_SECRET: ci-only-signing-secret-0000000000000000 # gitleaks:allow
+          GRAFANA_ADMIN_PASSWORD: ci-only-grafana-password-000000000000 # gitleaks:allow
           HABITRESERVE_IMAGE_TAG: ci-${{ github.run_id }}-${{ github.run_attempt }}
         run: docker compose --profile tools --profile recovery config --quiet
+
+      - name: Validate monitoring configuration
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci-only-password # gitleaks:allow
+          POSTGRES_DB: ci
+          JWT_SECRET: ci-only-signing-secret-0000000000000000 # gitleaks:allow
+          GRAFANA_ADMIN_PASSWORD: ci-only-grafana-password-000000000000 # gitleaks:allow
+        run: |
+          docker compose run --rm --no-deps --entrypoint /bin/promtool prometheus check config /etc/prometheus/prometheus.yml
+          docker compose run --rm --no-deps --entrypoint /bin/amtool alertmanager check-config /etc/alertmanager/alertmanager.yml
+          python3 -m json.tool deploy/monitoring/grafana/dashboards/json/habitreserve.json > /dev/null
 
       - name: Build all Docker targets
         env:
@@ -94,6 +107,7 @@ jobs:
           POSTGRES_PASSWORD: ci-only-password # gitleaks:allow
           POSTGRES_DB: ci
           JWT_SECRET: ci-only-signing-secret-0000000000000000 # gitleaks:allow
+          GRAFANA_ADMIN_PASSWORD: ci-only-grafana-password-000000000000 # gitleaks:allow
           HABITRESERVE_IMAGE_TAG: ci-${{ github.run_id }}-${{ github.run_attempt }}
         run: docker compose --profile tools build app admin proxy db tls-init certgen
 

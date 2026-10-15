@@ -124,6 +124,13 @@ is older than the configured maximum age. It is suitable for a scheduler or
 host-monitoring probe. A successful local status does not prove that the
 off-host copy exists or that it can be decrypted.
 
+The default Compose monitoring stack reads host textfile metrics. Schedule
+`DATABASE_BACKUP_DIR=/safe/staging/time-bank make monitoring-backup-status`
+after the local backup job. After the off-host uploader verifies remote
+checksums, it must call `scripts/record_verified_offhost_backup.sh` with the
+validated local backup set. Alert rules distinguish the local status from the
+last remotely verified backup timestamp. See [monitoring](monitoring.md).
+
 ## Retention
 
 First review a dry run:
