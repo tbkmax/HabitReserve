@@ -39,6 +39,7 @@ select_public_network() {
             public_network_subnet="$candidate"
             public_proxy_ip="10.253.${third_octet}.2"
             public_app_ip="10.253.${third_octet}.3"
+            public_dynamic_ip_range="10.253.${third_octet}.128/25"
             return 0
         fi
     done
@@ -52,6 +53,7 @@ cat >"$env_file" <<EOF
 PUBLIC_NETWORK_SUBNET=$public_network_subnet
 PUBLIC_PROXY_IP=$public_proxy_ip
 PUBLIC_APP_IP=$public_app_ip
+PUBLIC_DYNAMIC_IP_RANGE=$public_dynamic_ip_range
 POSTGRES_USER=recovery_test
 POSTGRES_PASSWORD=$(random_hex 24)
 POSTGRES_DB=recovery_test

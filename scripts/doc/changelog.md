@@ -1,5 +1,12 @@
 # Scripts changelog
 
+## Fixed
+
+### 2026-10-15 - Kept temporary test networks inside their allocation range
+
+- Container verification and recovery tests now set a matching dynamic IP
+  range when they choose a temporary public subnet.
+
 ## Changed
 
 ### 2026-10-15 - Generated the local owner password automatically

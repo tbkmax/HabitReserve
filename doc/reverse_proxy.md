@@ -26,12 +26,14 @@ general private-network range or an internet-facing load-balancer range
 without first confirming that only trusted infrastructure can originate
 connections from it.
 
-The public Go container uses `172.30.0.3` on the same network. Both addresses
-are explicit so Docker cannot dynamically assign the proxy's trusted `.2`
-address to the application while the proxy is waiting for its health check.
+The public Go container uses `172.30.0.3` on the same network. Docker assigns
+dynamic public-network addresses only from `172.30.0.128/25`, leaving both
+fixed addresses available even when monitoring containers start first.
 
 If `172.30.0.0/24` conflicts with an existing Docker or host network, change
-`PUBLIC_NETWORK_SUBNET`, `PUBLIC_PROXY_IP`, and `PUBLIC_APP_IP` together.
+`PUBLIC_NETWORK_SUBNET`, `PUBLIC_PROXY_IP`, `PUBLIC_APP_IP`, and
+`PUBLIC_DYNAMIC_IP_RANGE` together. Keep the dynamic range inside the subnet
+and clear of both fixed addresses.
 Compose derives `TRUSTED_PROXY_CIDRS` from `PUBLIC_PROXY_IP`; a mismatch
 intentionally makes forwarded metadata untrusted. The clean-host verification
 script probes for an unused temporary subnet automatically, so it can run

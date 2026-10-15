@@ -1,5 +1,17 @@
 # Monitoring deployment changelog
 
+## Fixed
+
+### 2026-10-15 - Reserved trusted proxy addresses
+
+- Dynamic public-network allocations now use a separate IP range so
+  Alertmanager and Blackbox Exporter cannot occupy the fixed proxy or app IP.
+
+## Migration and upgrade notes
+
+- Recreate the Compose network with `docker compose down` followed by
+  `docker compose up -d --build`. Named database and monitoring volumes remain.
+
 ## Added
 
 ### 2026-10-15 - Added the default portable monitoring stack
