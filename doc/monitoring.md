@@ -8,6 +8,18 @@ to host loopback port 8025. Neither is a public application route. Prometheus,
 Alertmanager, exporters, and both Go `/metrics` listeners have no published
 host port. Do not proxy or publish them to the internet.
 
+### VirtualBox NAT access
+
+When Compose runs inside a VirtualBox NAT guest, `127.0.0.1` in the Compose
+port mapping means the guest's loopback interface. NAT forwarding from the
+Windows host cannot reach that listener. Set `MONITORING_HOST_BIND_IP=0.0.0.0`
+in the guest's protected `.env`, then run
+`docker compose up -d --force-recreate grafana mailpit`. In VirtualBox, forward
+host `127.0.0.1:3000` to guest port `3000` and host `127.0.0.1:8025` to guest
+port `8025`. Keep the VirtualBox **Host IP** set to `127.0.0.1` so these
+operator pages are reachable only from the Windows host. The Compose default
+remains guest-loopback-only for a normal Linux or Oracle VM deployment.
+
 On Windows with Docker Desktop, Node Exporter observes the Linux Docker VM,
 not the Windows host. On an Oracle Linux VM, it observes the host filesystem.
 

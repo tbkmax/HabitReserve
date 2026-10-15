@@ -348,7 +348,7 @@ services:
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
     ports:
-      - "127.0.0.1:3000:3000"
+      - "${MONITORING_HOST_BIND_IP:-127.0.0.1}:3000:3000"
     environment:
       - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_ADMIN_PASSWORD:?Generate a Grafana password with scripts/generate_env.py --update}
       - GF_USERS_ALLOW_SIGN_UP=false
@@ -412,7 +412,7 @@ services:
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
     ports:
-      - "127.0.0.1:8025:8025"
+      - "${MONITORING_HOST_BIND_IP:-127.0.0.1}:8025:8025"
     environment:
       - MP_DATABASE=/data/mailpit.db
     volumes:

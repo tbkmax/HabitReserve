@@ -1,5 +1,18 @@
 # Monitoring deployment changelog
 
+## Changed
+
+### 2026-10-15 - Allowed controlled access through VirtualBox NAT
+
+- Grafana and Mailpit host bindings now honor `MONITORING_HOST_BIND_IP`, which
+  defaults to loopback. A NAT guest can bind its interface while VirtualBox
+  restricts host forwarding to `127.0.0.1`.
+
+## Migration and upgrade notes
+
+- Existing Linux deployments need no change. VirtualBox NAT users set the
+  override in the guest `.env` and recreate Grafana and Mailpit.
+
 ## Fixed
 
 ### 2026-10-15 - Reserved trusted proxy addresses
