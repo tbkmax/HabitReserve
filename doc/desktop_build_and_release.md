@@ -334,8 +334,9 @@ On Linux CI:
 - scan dependencies, source, secrets, and images; and
 - push immutable images identified by version and digest.
 
-Before TODO 20 moves these checks into CI, run `make container-verify` on the
-clean Linux verification VM. The exact image pins, read-only/non-root
+The server [tag release workflow](server_release.md) performs those release
+checks and publishes transfer assets. Run `make container-verify` for the
+separate clean-host runtime drill; its image pins, read-only/non-root
 assertions, vulnerability gate, and retained evidence are defined in
 [`container_verification.md`](container_verification.md).
 

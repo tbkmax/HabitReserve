@@ -1,0 +1,177 @@
+name: Server container release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: server-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Build, scan, publish, and package Linux images
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    permissions:
+      contents: write
+      packages: write
+    env:
+      HABITRESERVE_IMAGE_TAG: ${{ github.ref_name }}
+
+    steps:
+      - name: Check out the release tag
+        uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Validate release tag and destination
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -Eeuo pipefail
+          if [[ ! "$HABITRESERVE_IMAGE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "Use a version tag such as v1.2.3 or v1.2.3-rc.1." >&2
+            exit 1
+          fi
+          if gh release view "$HABITRESERVE_IMAGE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "This version already has a GitHub Release; create a new version instead." >&2
+            exit 1
+          fi
+
+      - name: Set up Go
+        uses: actions/setup-go@v7.0.0
+        with:
+          go-version: "1.26.9"
+          cache-dependency-path: go.sum
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7.0.0
+        with:
+          node-version: 24
+
+      - name: Test and verify source
+        run: |
+          go test ./...
+          go vet ./...
+          go mod verify
+          node --test web/static/js/*.test.js web/admin/static/js/dashboard.test.js
+
+      - name: Audit Go dependencies
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.7.0 ./...
+
+      - name: Scan Git history for secrets
+        run: >-
+          docker run --rm
+          --user "$(id -u):$(id -g)"
+          --volume "$GITHUB_WORKSPACE:/repo"
+          ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
+          git --redact --no-banner /repo
+
+      - name: Prepare isolated Compose configuration
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          {
+            printf 'POSTGRES_USER=ci\nPOSTGRES_DB=ci\n'
+            printf 'POSTGRES_PASSWORD=%s\n' "$(openssl rand -hex 16)"
+            printf 'JWT_SECRET=%s\n' "$(openssl rand -hex 32)"
+            printf 'GRAFANA_ADMIN_PASSWORD=%s\n' "$(openssl rand -hex 16)"
+          } > "$RUNNER_TEMP/release-ci.env"
+          docker compose --env-file "$RUNNER_TEMP/release-ci.env" --profile tools --profile recovery config --quiet
+
+      - name: Build every repository image
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          docker compose --env-file "$RUNNER_TEMP/release-ci.env" --profile tools build --pull app admin proxy db tls-init certgen
+
+      - name: Scan release and monitoring images
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          docker compose --env-file "$RUNNER_TEMP/release-ci.env" pull prometheus alertmanager grafana blackbox-exporter node-exporter postgres-exporter mailpit
+          bash scripts/scan_container_images.sh --env-file "$RUNNER_TEMP/release-ci.env" --skip-prepare --output-dir "$RUNNER_TEMP/container-scan"
+
+      - name: Log in to GitHub Container Registry
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+
+      - name: Publish images and assemble transfer assets
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          repo="${GITHUB_REPOSITORY,,}"
+          tag="$HABITRESERVE_IMAGE_TAG"
+          mkdir -p dist bundle
+          printf 'Git commit: %s\nPlatform: linux/amd64\n\n' "$GITHUB_SHA" > dist/image-digests.txt
+          : > bundle/release-images.env
+          refs=()
+          for component in public admin proxy db tls-init certgen; do
+            remote="ghcr.io/${repo}-${component}"
+            ref="${remote}:${tag}"
+            docker tag "habitreserve-${component}:${tag}" "$ref"
+            docker push "$ref"
+            digest_ref="$(docker image inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$ref" | awk -v prefix="${remote}@sha256:" 'index($0, prefix) == 1 { print; exit }')"
+            test -n "$digest_ref"
+            printf '%s\n' "$digest_ref" >> dist/image-digests.txt
+            variable="HABITRESERVE_${component^^}_IMAGE"
+            variable="${variable//-/_}"
+            printf '%s=%s\n' "$variable" "$ref" >> bundle/release-images.env
+            refs+=("$ref")
+          done
+
+          git archive --format=tar HEAD docker-compose.yml .env.example deploy scripts/generate_env.py doc/server_release.md | tar -xf - -C bundle
+          cp dist/image-digests.txt bundle/image-digests.txt
+          tar -czf "dist/habitreserve-deploy-${tag}.tar.gz" -C bundle .
+
+          # Include the pinned third-party services used by the default stack
+          # so a receiving host can load the entire Compose image set offline.
+          while IFS= read -r image; do
+            if [[ "$image" != habitreserve-* ]]; then
+              refs+=("$image")
+            fi
+          done < <(docker compose --env-file "$RUNNER_TEMP/release-ci.env" --profile tools --profile recovery config --images | sort -u)
+
+          # GitHub limits each release asset to 2 GiB. Split the compressed
+          # Docker archive so every part can be uploaded and reassembled.
+          docker save "${refs[@]}" | gzip -1 | split -b 1900M -d -a 2 - "dist/habitreserve-images-${tag}.tar.gz.part-"
+          (cd dist && sha256sum habitreserve-*.tar.gz* image-digests.txt > SHA256SUMS)
+
+          cat > "$RUNNER_TEMP/release-notes.md" <<EOF
+          Linux/amd64 containers for commit \`$GITHUB_SHA\`.
+
+          The deployment bundle contains Compose configuration, the six GHCR image
+          references, and image digests. The image archive parts can be transferred
+          to a Linux host and loaded without access to GHCR. See
+          [server release instructions](https://github.com/$GITHUB_REPOSITORY/blob/$tag/doc/server_release.md).
+
+          Verify the backup and migration procedure before deploying a release
+          with schema changes. This workflow publishes artifacts; it does not
+          deploy them or include database data, secrets, TLS keys, or the Windows client.
+          EOF
+
+      - name: Create GitHub Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -Eeuo pipefail
+          release_flags=()
+          if [[ "$HABITRESERVE_IMAGE_TAG" == *-* ]]; then
+            release_flags+=(--prerelease)
+          fi
+          gh release create "$HABITRESERVE_IMAGE_TAG" dist/* \
+            --repo "$GITHUB_REPOSITORY" \
+            --verify-tag \
+            --title "HabitReserve server $HABITRESERVE_IMAGE_TAG" \
+            --notes-file "$RUNNER_TEMP/release-notes.md" \
+            "${release_flags[@]}"

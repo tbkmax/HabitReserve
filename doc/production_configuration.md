@@ -33,6 +33,10 @@ those two files into a permission-restricted proxy volume through a short-lived
 network-disabled helper; the long-running Nginx process remains non-root.
 `HABITRESERVE_IMAGE_TAG` labels repository-built images locally and defaults to
 `local`; release systems should use an immutable release identifier.
+The [server release bundle](server_release.md) provides `release-images.env`
+with versioned GHCR references for all six repository-built images. Supply it
+after the private `.env` with two Compose `--env-file` options and use
+`--no-build` to run the published images.
 Compose also accepts the former `TIME_BANK_IMAGE_TAG` as a fallback so an
 existing deployment can roll forward without an abrupt `.env` migration. New
 configuration should use `HABITRESERVE_IMAGE_TAG`.

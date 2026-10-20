@@ -8,7 +8,7 @@ x-app-runtime-security: &app-runtime-security
 
 services:
   tls-init:
-    image: habitreserve-tls-init:${HABITRESERVE_IMAGE_TAG:-${TIME_BANK_IMAGE_TAG:-local}}
+    image: ${HABITRESERVE_TLS_INIT_IMAGE:-habitreserve-tls-init:${HABITRESERVE_IMAGE_TAG:-${TIME_BANK_IMAGE_TAG:-local}}}
     build:
       context: .
       dockerfile: Dockerfile
@@ -34,7 +34,7 @@ services:
       - proxy-tls:/target
 
   proxy:
-    image: habitreserve-proxy:${HABITRESERVE_IMAGE_TAG:-${TIME_BANK_IMAGE_TAG:-local}}
+    image: ${HABITRESERVE_PROXY_IMAGE:-habitreserve-proxy:${HABITRESERVE_IMAGE_TAG:-${TIME_BANK_IMAGE_TAG:-local}}}
     build:
       context: .
       dockerfile: Dockerfile
@@ -84,7 +84,7 @@ services:
 
   app:
     <<: *app-runtime-security
-    image: habitreserve-public:${HABITRESERVE_IMAGE_TAG:-${TIME_BANK_IMAGE_TAG:-local}}
+    image: ${HABITRESERVE_PUBLIC_IMAGE:-habitreserve-public:${HABITRESERVE_IMAGE_TAG:-${TIME_BANK_IMAGE_TAG:-local}}}
     build:
       context: .
       dockerfile: Dockerfile
@@ -168,7 +168,7 @@ services:
 
   admin-init:
     <<: *app-runtime-security
-    image: habitreserve-admin:${HABITRESERVE_IMAGE_TAG:-${TIME_BANK_IMAGE_TAG:-local}}
+    image: ${HABITRESERVE_ADMIN_IMAGE:-habitreserve-admin:${HABITRESERVE_IMAGE_TAG:-${TIME_BANK_IMAGE_TAG:-local}}}
     build:
       context: .
       dockerfile: Dockerfile
@@ -188,7 +188,7 @@ services:
 
   admin:
     <<: *app-runtime-security
-    image: habitreserve-admin:${HABITRESERVE_IMAGE_TAG:-${TIME_BANK_IMAGE_TAG:-local}}
+    image: ${HABITRESERVE_ADMIN_IMAGE:-habitreserve-admin:${HABITRESERVE_IMAGE_TAG:-${TIME_BANK_IMAGE_TAG:-local}}}
     build:
       context: .
       dockerfile: Dockerfile
@@ -223,7 +223,7 @@ services:
         ipv4_address: ${ADMIN_APP_IP:-172.31.0.3}
 
   admin-proxy:
-    image: habitreserve-proxy:${HABITRESERVE_IMAGE_TAG:-${TIME_BANK_IMAGE_TAG:-local}}
+    image: ${HABITRESERVE_PROXY_IMAGE:-habitreserve-proxy:${HABITRESERVE_IMAGE_TAG:-${TIME_BANK_IMAGE_TAG:-local}}}
     build:
       context: .
       dockerfile: Dockerfile
@@ -269,7 +269,7 @@ services:
         ipv4_address: ${ADMIN_PROXY_IP:-172.31.0.2}
 
   db:
-    image: habitreserve-db:${HABITRESERVE_IMAGE_TAG:-${TIME_BANK_IMAGE_TAG:-local}}
+    image: ${HABITRESERVE_DB_IMAGE:-habitreserve-db:${HABITRESERVE_IMAGE_TAG:-${TIME_BANK_IMAGE_TAG:-local}}}
     build:
       context: .
       dockerfile: Dockerfile
@@ -425,7 +425,7 @@ services:
   # database lives in tmpfs, so stopping the container removes the restored
   # data instead of leaving a second long-lived copy of user data on the host.
   db-restore-drill:
-    image: habitreserve-db:${HABITRESERVE_IMAGE_TAG:-${TIME_BANK_IMAGE_TAG:-local}}
+    image: ${HABITRESERVE_DB_IMAGE:-habitreserve-db:${HABITRESERVE_IMAGE_TAG:-${TIME_BANK_IMAGE_TAG:-local}}}
     profiles:
       - recovery
     restart: "no"
@@ -453,7 +453,7 @@ services:
 
   recovery-app:
     <<: *app-runtime-security
-    image: habitreserve-public:${HABITRESERVE_IMAGE_TAG:-${TIME_BANK_IMAGE_TAG:-local}}
+    image: ${HABITRESERVE_PUBLIC_IMAGE:-habitreserve-public:${HABITRESERVE_IMAGE_TAG:-${TIME_BANK_IMAGE_TAG:-local}}}
     profiles:
       - recovery
     restart: "no"
@@ -476,7 +476,7 @@ services:
 
   recovery-admin:
     <<: *app-runtime-security
-    image: habitreserve-admin:${HABITRESERVE_IMAGE_TAG:-${TIME_BANK_IMAGE_TAG:-local}}
+    image: ${HABITRESERVE_ADMIN_IMAGE:-habitreserve-admin:${HABITRESERVE_IMAGE_TAG:-${TIME_BANK_IMAGE_TAG:-local}}}
     profiles:
       - recovery
     restart: "no"
@@ -500,7 +500,7 @@ services:
 
   certgen:
     <<: *app-runtime-security
-    image: habitreserve-certgen:${HABITRESERVE_IMAGE_TAG:-${TIME_BANK_IMAGE_TAG:-local}}
+    image: ${HABITRESERVE_CERTGEN_IMAGE:-habitreserve-certgen:${HABITRESERVE_IMAGE_TAG:-${TIME_BANK_IMAGE_TAG:-local}}}
     build:
       context: .
       dockerfile: Dockerfile
