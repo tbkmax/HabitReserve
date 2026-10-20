@@ -97,7 +97,15 @@ jobs:
         run: |
           set -Eeuo pipefail
           docker compose --env-file "$RUNNER_TEMP/release-ci.env" pull prometheus alertmanager grafana blackbox-exporter node-exporter postgres-exporter mailpit
-          bash scripts/scan_container_images.sh --env-file "$RUNNER_TEMP/release-ci.env" --skip-prepare --output-dir "$RUNNER_TEMP/container-scan"
+          bash scripts/scan_container_images.sh --env-file "$RUNNER_TEMP/release-ci.env" --skip-prepare --gate-repository-images-only --output-dir "$RUNNER_TEMP/container-scan"
+
+      - name: Preserve vulnerability reports
+        if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: server-release-container-scans-${{ github.ref_name }}
+          path: ${{ runner.temp }}/container-scan/*.json
+          if-no-files-found: ignore
 
       - name: Log in to GitHub Container Registry
         shell: bash
@@ -133,6 +141,8 @@ jobs:
           cp dist/image-digests.txt bundle/image-digests.txt
           tar -czf "dist/habitreserve-deploy-${tag}.tar.gz" -C bundle .
 
+          (cd "$RUNNER_TEMP/container-scan" && tar -czf "$GITHUB_WORKSPACE/dist/habitreserve-scans-${tag}.tar.gz" -- *.json)
+
           # Include the pinned third-party services used by the default stack
           # so a receiving host can load the entire Compose image set offline.
           while IFS= read -r image; do
@@ -153,6 +163,10 @@ jobs:
           references, and image digests. The image archive parts can be transferred
           to a Linux host and loaded without access to GHCR. See
           [server release instructions](https://github.com/$GITHUB_REPOSITORY/blob/$tag/doc/server_release.md).
+
+          All included images were scanned. Findings in third-party monitoring
+          images are recorded in the scan-report asset; only repository-built
+          images are release-blocking. Review the reports before deployment.
 
           Verify the backup and migration procedure before deploying a release
           with schema changes. This workflow publishes artifacts; it does not

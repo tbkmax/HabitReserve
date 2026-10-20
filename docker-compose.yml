@@ -341,7 +341,7 @@ services:
     networks: [private, public]
 
   grafana:
-    image: grafana/grafana:13.2.2
+    image: grafana/grafana:13.2.4
     restart: unless-stopped
     user: "472:472"
     read_only: true
@@ -408,7 +408,7 @@ services:
     networks: [private]
 
   mailpit:
-    image: axllent/mailpit:v1.30.3
+    image: axllent/mailpit:v1.31.6
     restart: unless-stopped
     read_only: true
     cap_drop: [ALL]

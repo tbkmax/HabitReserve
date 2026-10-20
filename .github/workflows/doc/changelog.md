@@ -1,5 +1,14 @@
 # Workflow changelog
 
+## Changed
+
+### 2026-10-20 - Kept upstream image findings visible during release
+
+- The release blocks on vulnerabilities in repository-built images. It records
+  third-party monitoring findings as warnings and publishes all JSON scan
+  reports as a workflow artifact and release asset for review.
+- Pull request CI checks both image gate modes and scanner failure handling.
+
 ## Added
 
 ### 2026-10-20 - Published versioned server container releases

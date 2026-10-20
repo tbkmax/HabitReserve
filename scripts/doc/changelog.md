@@ -1,5 +1,14 @@
 # Scripts changelog
 
+## Changed
+
+### 2026-10-20 - Scoped the release image gate
+
+- The release can gate repository-built images while retaining full scans of
+  third-party monitoring images. The default local scan remains strict for all
+  images, and scanner execution errors still fail either mode.
+- A mock-Docker regression check covers both gate modes and scanner failures.
+
 ## Fixed
 
 ### 2026-10-15 - Kept temporary test networks inside their allocation range

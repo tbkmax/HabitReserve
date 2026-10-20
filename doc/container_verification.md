@@ -124,6 +124,14 @@ under ignored `artifacts/container-scan/`. The release gate fails for:
 - a supported package with a fixable `HIGH` or `CRITICAL` vulnerability; or
 - an end-of-life base operating system.
 
+`make container-scan` and clean-host verification apply this gate to every
+image. The server release workflow uses `--gate-repository-images-only` so the
+same gate blocks publication of the six images built by this repository.
+Third-party monitoring images are still scanned, their findings appear as
+workflow warnings, and every JSON report is attached to the workflow run and
+release. Scanner execution failures remain fatal. Review external findings and
+update their Compose tags when patched upstream images become available.
+
 Trivy's vulnerability database and temporary downloads use the ignored,
 disk-backed `artifacts/trivy-cache/` directory by default. This avoids putting
 the database in the scanner container's small in-memory `/tmp` filesystem and

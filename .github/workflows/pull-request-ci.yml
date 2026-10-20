@@ -58,6 +58,9 @@ jobs:
       - name: Verify Go modules
         run: go mod verify
 
+      - name: Check container scan gate behavior
+        run: bash scripts/scan_container_images_test.sh
+
       - name: Audit Go dependencies
         run: go run golang.org/x/vuln/cmd/govulncheck@v1.7.0 ./...
 

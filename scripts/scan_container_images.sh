@@ -8,6 +8,7 @@ env_file=""
 project_name=""
 output_dir="${CONTAINER_SCAN_DIR:-$repo_root/artifacts/container-scan/$(date -u +%Y%m%dT%H%M%SZ)}"
 prepare_images=1
+gate_repository_images_only=0
 temporary_env_file=""
 
 while (($#)); do
@@ -26,6 +27,10 @@ while (($#)); do
             ;;
         --skip-prepare)
             prepare_images=0
+            shift
+            ;;
+        --gate-repository-images-only)
+            gate_repository_images_only=1
             shift
             ;;
         *)
@@ -91,6 +96,7 @@ trivy_image='aquasec/trivy:0.74.0@sha256:62b1e65e8869bc4b4c6aa4fa2b21595256c7c2f
 host_uid="$(id -u)"
 host_gid="$(id -g)"
 gate_failed=0
+repository_images_scanned=0
 index=0
 
 for image_ref in "${image_refs[@]}"; do
@@ -121,6 +127,20 @@ for image_ref in "${image_refs[@]}"; do
         --input "/work/$(basename "$archive")"
 
     echo "Applying the fixable HIGH/CRITICAL and end-of-life gate to $image_ref..."
+    exit_code=1
+    exit_on_eol=1
+    if ((gate_repository_images_only)); then
+        case "$image_ref" in
+            habitreserve-public:*|habitreserve-admin:*|habitreserve-proxy:*|habitreserve-db:*|habitreserve-tls-init:*|habitreserve-certgen:*)
+                repository_images_scanned=$((repository_images_scanned + 1))
+                ;;
+            *)
+                exit_code=0
+                exit_on_eol=0
+                echo "::warning::Third-party image $image_ref is scanned but does not block this repository's release. Review $report."
+                ;;
+        esac
+    fi
     if ! docker run --rm \
         --user "$host_uid:$host_gid" \
         --read-only \
@@ -135,8 +155,8 @@ for image_ref in "${image_refs[@]}"; do
         --scanners vuln \
         --severity HIGH,CRITICAL \
         --ignore-unfixed \
-        --exit-on-eol 1 \
-        --exit-code 1 \
+        --exit-on-eol "$exit_on_eol" \
+        --exit-code "$exit_code" \
         --input "/work/$(basename "$archive")"; then
         gate_failed=1
     fi
@@ -145,9 +165,17 @@ for image_ref in "${image_refs[@]}"; do
 done
 
 echo "Vulnerability reports: $output_dir"
+if ((gate_repository_images_only && repository_images_scanned != 6)); then
+    echo "Expected to scan all six repository-built images; scanned $repository_images_scanned." >&2
+    exit 1
+fi
 if ((gate_failed)); then
     echo "One or more images failed the vulnerability gate." >&2
     exit 1
 fi
 
-echo "All images passed the vulnerability gate."
+if ((gate_repository_images_only)); then
+    echo "All repository-built images passed the vulnerability gate. Third-party reports require review."
+else
+    echo "All images passed the vulnerability gate."
+fi

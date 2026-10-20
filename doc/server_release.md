@@ -7,8 +7,11 @@ repository Docker targets, audits dependencies and Git history, and scans those
 images plus the monitoring images.
 It then publishes versioned public, admin, proxy, database, TLS initializer,
 and certificate-generator images to GitHub Container Registry (GHCR), and
-creates a GitHub Release. A failing test, build, or vulnerability gate prevents
-release creation. The workflow does not deploy to a server.
+creates a GitHub Release. A failing test, build, or vulnerability gate on a
+repository-built image prevents release creation. Third-party monitoring image
+findings are reported as workflow warnings and retained for operator review;
+their upstream release cadence is outside this repository's control. A scanner
+execution error still fails the release. The workflow does not deploy to a server.
 
 The release includes:
 
@@ -19,13 +22,18 @@ The release includes:
   a compressed `docker save` archive containing all six project images and the
   pinned third-party images used by the default Compose stack;
 - `image-digests.txt`: GHCR digests for the six published project images;
+- `habitreserve-scans-VERSION.tar.gz`: JSON vulnerability reports for every
+  scanned image, including third-party monitoring images;
 - `SHA256SUMS`: checksums for the other release assets.
 
 The archive is built for `linux/amd64`. It contains no database contents,
 credentials, TLS private keys, or Windows desktop installer. The Windows client
 is released from the separate HabitReserve_Clients repository. GHCR package
 visibility and download permissions follow the repository's package settings;
-the image archive is available as a GitHub Release asset.
+the image archive is available as a GitHub Release asset. Review the scan
+reports and replace affected third-party images with fixed upstream releases
+before exposing monitoring interfaces beyond the documented loopback/private
+networks.
 
 ## Create a version
 
