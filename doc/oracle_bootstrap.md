@@ -313,6 +313,18 @@ ignored by Git. Do not commit them or share them as ordinary artifacts.
 
 ## Troubleshooting and completion boundary
 
+- **Could not read key / invalid `TF_VAR_PRIVATE_KEY`:** update the GitHub
+  repository secret with the complete contents of the OCI **API signing private
+  key** downloaded/generated for `github-actions-svc`. Include the
+  `-----BEGIN PRIVATE KEY-----` / `-----END PRIVATE KEY-----` lines (or the
+  `RSA PRIVATE KEY` equivalents). Do not enter its local filename/path, the
+  public key, a fingerprint, the VM SSH key, or a base64-wrapped file. The key
+  must be unencrypted and match the public API key uploaded to that OCI user
+  and `TF_VAR_FINGERPRINT`. The workflow accepts normal multiline PEM text and
+  single-line text with escaped newlines. It never prints the key. If the
+  private half was lost, add a new API key pair in the OCI Console and update
+  both the private-key and fingerprint secrets; the public key cannot recreate it.
+
 - **404 release download locally:** expected for a private repository without
   authentication. Use downloaded browser assets locally; Actions uses its token.
 - **Missing `TF_VAR_ssh_public_key`:** this reads `OCI_SSH_PUBLIC_KEY` in GitHub.

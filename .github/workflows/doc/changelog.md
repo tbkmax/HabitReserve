@@ -2,6 +2,14 @@
 
 ## Changed
 
+### 2026-10-21 - Clarified OCI API key format failures
+
+- Bootstrap normalizes PEM line endings, a leading UTF-8 BOM and single-line
+  escaped newlines before validating the unencrypted RSA API signing key.
+- Incorrect SSH keys, encrypted keys and incomplete/non-PEM secret values now
+  fail with corrective instructions without printing key material. Replace
+  `TF_VAR_PRIVATE_KEY` with the complete matching OCI API private key when needed.
+
 ### 2026-10-21 - Accepted bootstrap settings stored as repository secrets
 
 - SSH, owner email, registry identifiers and optional infrastructure settings

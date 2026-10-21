@@ -78,8 +78,25 @@ jobs:
             echo 'Bootstrap requires confirmation BOOTSTRAP and available Always Free quota.' >&2
             exit 1
           fi
-          printf '%s\n' "$PRIVATE_KEY" > "$RUNNER_TEMP/oci-api-key.pem"
-          openssl pkey -in "$RUNNER_TEMP/oci-api-key.pem" -passin pass: -noout
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+          key = os.environ['PRIVATE_KEY'].strip().lstrip('\ufeff')
+          key = key.replace('\r\n', '\n').replace('\r', '\n')
+          if '\n' not in key:
+              key = key.replace('\\r\\n', '\n').replace('\\n', '\n')
+          if 'ENCRYPTED' in key:
+              raise SystemExit('TF_VAR_PRIVATE_KEY is encrypted. This workflow requires an unencrypted OCI API signing key PEM.')
+          if key.startswith(('ssh-', '-----BEGIN OPENSSH PRIVATE KEY-----')):
+              raise SystemExit('TF_VAR_PRIVATE_KEY contains an SSH key. Use the OCI API signing private key; the VM SSH public key belongs in OCI_SSH_PUBLIC_KEY.')
+          if not key.startswith(('-----BEGIN PRIVATE KEY-----\n', '-----BEGIN RSA PRIVATE KEY-----\n')):
+              raise SystemExit('TF_VAR_PRIVATE_KEY must contain the entire OCI API private-key PEM, including BEGIN/END lines. Do not enter a filename, public key, fingerprint, or base64-wrapped file.')
+          Path(os.environ['RUNNER_TEMP'], 'oci-api-key.pem').write_text(key + '\n', encoding='utf-8')
+          PY
+          if ! openssl rsa -in "$RUNNER_TEMP/oci-api-key.pem" -passin pass: -check -noout >/dev/null 2>&1; then
+            echo 'TF_VAR_PRIVATE_KEY is not a valid unencrypted RSA private key. Copy the complete original OCI API private-key PEM into that GitHub secret, including its BEGIN/END lines. Do not use the VM SSH key.' >&2
+            exit 1
+          fi
 
       - name: Set up Terraform
         uses: hashicorp/setup-terraform@v3
