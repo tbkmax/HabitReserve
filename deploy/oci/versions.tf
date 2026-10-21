@@ -13,7 +13,8 @@ terraform {
   }
 }
 
-# Both provider and backend read OCI_* credentials. Never put keys in tfvars.
+# Provider reads TF_VAR_* or uppercase OCI_*; backend uses lowercase suffixes
+# such as OCI_user_ocid. The workflow exports both forms. Never put keys in tfvars.
 provider "oci" {
   tenancy_ocid = var.tenancy_ocid
   region       = var.region

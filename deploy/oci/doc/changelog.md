@@ -2,6 +2,17 @@
 
 ## Fixed
 
+### 2026-10-21 - Provider authentication and pasted SSH public keys
+
+- Clarified the provider's credential environment names, which differ from the
+  state backend on Linux. The workflow now supplies `TF_VAR_*` for the provider
+  alongside the backend's lowercase `OCI_*` names.
+- Accept surrounding whitespace in an operator public key and remove it before
+  setting instance metadata. Continue to reject multiple key lines, paths, and
+  private keys; added mock plan regression coverage.
+- Push these changes and start a new manual plan. Existing GitHub secret names
+  stay unchanged; no local apply is needed.
+
 ### 2026-10-21 - Provider checksums for GitHub Actions
 
 - Added verified Linux AMD64 and Windows AMD64 package checksums for the

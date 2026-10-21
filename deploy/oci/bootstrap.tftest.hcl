@@ -79,3 +79,30 @@ run "reject_open_ssh" {
   variables { ssh_allowed_cidr = "0.0.0.0/0" }
   expect_failures = [var.ssh_allowed_cidr]
 }
+
+run "ssh_public_key_with_clipboard_whitespace" {
+  command = plan
+  variables { ssh_public_key = " \r\nssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMockForValidationOnly operator\r\n " }
+  assert {
+    condition     = oci_core_instance.app.metadata["ssh_authorized_keys"] == "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMockForValidationOnly operator"
+    error_message = "Strip surrounding clipboard whitespace before installing the SSH key."
+  }
+}
+
+run "reject_multiple_ssh_keys" {
+  command = plan
+  variables { ssh_public_key = "ssh-ed25519 AAAA first\nssh-ed25519 AAAA second" }
+  expect_failures = [var.ssh_public_key]
+}
+
+run "reject_ssh_private_key" {
+  command = plan
+  variables { ssh_public_key = "-----BEGIN OPENSSH PRIVATE KEY-----\nAAAA\n-----END OPENSSH PRIVATE KEY-----" }
+  expect_failures = [var.ssh_public_key]
+}
+
+run "reject_ssh_key_path" {
+  command = plan
+  variables { ssh_public_key = "C:/Users/operator/.ssh/habitreserve_oci.pub" }
+  expect_failures = [var.ssh_public_key]
+}

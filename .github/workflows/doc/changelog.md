@@ -2,6 +2,13 @@
 
 ## Changed
 
+### 2026-10-21 - Fixed OCI provider credentials on Linux
+
+- Export `TF_VAR_*` provider environment names alongside the lowercase
+  backend/helper names, using the same existing GitHub secrets and temporary
+  private-key file. This fixes provider initialization after successful Vault
+  authentication and state access. Push and start a new manual plan run.
+
 ### 2026-10-21 - Clarified OCI API key format failures
 
 - Bootstrap normalizes PEM line endings, a leading UTF-8 BOM and single-line

@@ -139,7 +139,7 @@ resource "oci_core_instance" "app" {
     hostname_label   = "habitreserve"
   }
   metadata = {
-    ssh_authorized_keys = var.ssh_public_key
+    ssh_authorized_keys = trimspace(var.ssh_public_key)
     user_data           = base64gzip(local.cloud_init)
   }
   # Make internet routing available before cloud-init attempts downloads.

@@ -12,8 +12,8 @@ variable "ssh_public_key" {
   type        = string
   description = "Operator OpenSSH public key; its private key stays on your computer."
   validation {
-    condition     = can(regex("^(ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp256) [A-Za-z0-9+/=]+", var.ssh_public_key)) && !strcontains(var.ssh_public_key, "\n")
-    error_message = "Supply one OpenSSH public key line."
+    condition     = can(regex("^(ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp256) [A-Za-z0-9+/=]+( [^\\r\\n]*)?$", trimspace(var.ssh_public_key))) && !can(regex("[\\r\\n]", trimspace(var.ssh_public_key)))
+    error_message = "Set OCI_SSH_PUBLIC_KEY to the contents of your SSH .pub file: one OpenSSH public key line, not a filename, fingerprint, or private key. Surrounding whitespace is allowed."
   }
 }
 

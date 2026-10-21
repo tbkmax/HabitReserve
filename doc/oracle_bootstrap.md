@@ -287,6 +287,15 @@ The Terraform tests use a **mock provider and `command=plan` only**. They need
 neither credentials nor a live tenancy. Provider download requires internet.
 The provider lockfile is checked in for consistent Windows/Linux validation.
 
+Authentication environment names differ between the OCI state backend and the
+OCI provider. The backend (and our registry helper) uses `OCI_user_ocid`,
+`OCI_fingerprint`, and `OCI_private_key_path`; the provider uses
+`TF_VAR_user_ocid`, `TF_VAR_fingerprint`, and `TF_VAR_private_key_path` (or
+uppercase `OCI_USER_OCID`, `OCI_FINGERPRINT`, and `OCI_PRIVATE_KEY_PATH`).
+The workflow exports the lowercase backend names and `TF_VAR_*` provider names
+from the same secrets and temporary key file. Windows environment names are
+case-insensitive, but Linux runner names are case-sensitive.
+
 When intentionally updating provider locks, include the GitHub runner and both
 Windows Terraform architectures so read-only initialization can also validate
 the unpacked provider package on each platform:
@@ -325,6 +334,15 @@ ignored by Git. Do not commit them or share them as ordinary artifacts.
 
 ## Troubleshooting and completion boundary
 
+- **Provider "did not find a proper configuration for user" after Vault works:**
+  use the updated workflow that exports `TF_VAR_*` provider credentials as well
+  as the backend's lowercase names. Existing GitHub secret names stay unchanged.
+- **Supply one OpenSSH public key line:** `OCI_SSH_PUBLIC_KEY` must contain the
+  text inside the SSH `.pub` file, normally beginning `ssh-ed25519 AAAA...`.
+  It is not the OCI API key, a private SSH key, a path, or a fingerprint. The
+  updated Terraform configuration trims surrounding whitespace, including the
+  normal trailing CRLF from a Windows file, but rejects multiple key lines.
+  If the value exists in both GitHub Variables and Secrets, Variables wins.
 - **Cached provider does not match lockfile checksums:** the lock must include
   the runner's platform-specific package checksum. Run the multi-platform
   `providers lock` command above, commit and push the updated lockfile, then
