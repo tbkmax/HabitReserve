@@ -42,6 +42,11 @@ The public site's `/download` page links directly to the [HabitReserve Clients G
 
 ## Quick start
 
+For a one-time Oracle Always Free deployment from an existing server release,
+see the [Oracle bootstrap guide](doc/oracle_bootstrap.md). It includes manual
+GitHub Actions, Terraform validation/planning, private GHCR access through OCI
+Vault, and a tunnel-only first deployment without a public domain.
+
 ### Docker Compose
 
 You need [Docker](https://docs.docker.com/get-docker/) with Compose, Python 3 for the configuration generator, and [Go 1.26+](https://go.dev/dl/) for the one-time local TLS certificate.

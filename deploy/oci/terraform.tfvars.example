@@ -1,0 +1,14 @@
+# Copy to terraform.tfvars for LOCAL PLAN ONLY; never commit real tfvars.
+# These are identifiers/public settings. Keep API credentials in OCI_* env vars.
+region           = "us-phoenix-1"
+tenancy_ocid     = "ocid1.tenancy.oc1..REPLACE"
+compartment_ocid = "ocid1.compartment.oc1..aaaaaaaahwwxgrgfykaxbw7pm6jzsri5zlz5lnfnzehnuu3hed2vyi2hbgaq"
+ssh_public_key   = "ssh-ed25519 REPLACE_WITH_PUBLIC_KEY operator"
+ssh_allowed_cidr = "203.0.113.10/32" # Replace with your actual public IPv4 /32.
+admin_email      = "you@example.com"
+public_host      = "localhost"
+ghcr_username   = "tbkmax"
+ghcr_secret_ocid = "ocid1.vaultsecret.oc1.phx.REPLACE"
+# Optional: full AD name and Ubuntu AMD64 platform image OCID.
+# availability_domain = "your-prefix:PHX-AD-2"
+# image_ocid          = "ocid1.image.oc1.phx..."

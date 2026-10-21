@@ -1,0 +1,23 @@
+# OCI bootstrap changelog
+
+## Added
+
+### 2026-10-20 - Initial Oracle Always Free deployment
+
+- Added this package and its local documentation folder. Terraform provisions
+  one AMD64 Micro VM, a 50 GB boot volume, and isolated networking in the home
+  region, using the existing Object Storage bucket for locked remote state.
+- Bootstrap consumes the verified release configuration and pinned GHCR image
+  digests. Private images use a pre-existing Vault secret and instance identity;
+  API keys, registry tokens, and generated application secrets stay out of state.
+- The default test setup exposes only operator SSH and serves public/admin
+  HTTPS through tunnels. Optional public-domain mode supports ACME renewal.
+- Added plan-only mock tests, release verification and create-only plan guards.
+
+## Migration and upgrade notes
+
+- This is initial provisioning only; existing VM updates and replacements are
+  rejected. Configure the Console IAM/Vault prerequisites and GitHub variables
+  in [the bootstrap runbook](../../../doc/oracle_bootstrap.md) before running it.
+- The existing AMD64 release is not compatible with Arm A1. No application,
+  database migration, or existing release behavior changes.

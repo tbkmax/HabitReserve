@@ -1,0 +1,22 @@
+# Merge with the verified release's docker-compose.yml. Only explicitly named
+# core services are started; the monitoring stack is deliberately not launched.
+services:
+  db:
+    mem_limit: 256m
+    command: [postgres, -c, shared_buffers=64MB, -c, max_connections=40, -c, work_mem=2MB]
+  app:
+    mem_limit: 192m
+    environment:
+      GOMEMLIMIT: 128MiB
+  admin:
+    mem_limit: 192m
+    environment:
+      GOMEMLIMIT: 128MiB
+  proxy:
+    mem_limit: 64m
+  admin-proxy:
+    mem_limit: 64m
+    # Public ACME certificates cannot cover localhost. Give the private proxy
+    # its own certificate; trust this certificate on the operator's computer.
+    volumes:
+      - /opt/habitreserve/admin-tls:/etc/nginx/tls:ro

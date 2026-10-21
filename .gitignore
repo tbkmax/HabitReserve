@@ -13,3 +13,15 @@ __pycache__/
 deploy/nginx/certs/*
 !deploy/nginx/certs/.gitkeep
 deploy/monitoring/textfile/*.prom
+
+# Terraform caches, credentials, state, and saved plans; commit provider locks.
+**/.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+*.tfplan.json
+*.tfvars
+*.tfvars.json
+!*.tfvars.example
+!*.tfvars.json.example
+crash.log

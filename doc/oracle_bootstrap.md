@@ -1,0 +1,339 @@
+# Oracle Always Free: one-time bootstrap
+
+Use [Oracle Always Free bootstrap](../.github/workflows/oracle-bootstrap.yml)
+from GitHub Actions. It runs **only manually**, defaults to **plan**, and applies
+only when you choose **bootstrap** and type `BOOTSTRAP`. Local commands below
+only validate or plan. Neither OCI CLI nor GitHub CLI is required anywhere.
+
+## What this creates
+
+- One `VM.Standard.E2.1.Micro` (AMD64, 1 GB memory) with a 50 GB balanced boot
+  volume in your home region, `us-phoenix-1`. A 2 GB swap file shares that disk.
+- One VCN, public subnet, internet gateway, route table and explicit security
+  list. The default `localhost` mode allows inbound SSH **only from your /32**.
+  PostgreSQL, admin, and metrics have no public ingress.
+- Docker and the existing v0.0.1 public service, private admin, PostgreSQL,
+  proxies and TLS helper. Monitoring services are not started on this small VM.
+  No application source is rebuilt. The release bundle is verified and its
+  five required image digests are used instead of mutable image tags.
+- Root-only runtime credentials generated on the VM. A private GHCR token is
+  fetched from OCI Vault for initial pulls, then its temporary Docker login is
+  removed. Only the secret OCID enters Terraform/cloud-init.
+
+The compartment and state bucket already exist and are **not** recreated:
+
+| Setting | Value |
+| --- | --- |
+| Compartment | `HabitReserve-compartment` |
+| Compartment OCID | `ocid1.compartment.oc1..aaaaaaaahwwxgrgfykaxbw7pm6jzsri5zlz5lnfnzehnuu3hed2vyi2hbgaq` |
+| State bucket | `terraform-state-bucket` |
+| Namespace | `axqexnzoiwqp` |
+| State object | `habitreserve/bootstrap/terraform.tfstate` |
+| OCI user/group | `github-actions-svc` / `github-actions-svc-group` |
+
+The existing release is **linux/amd64**. A1 has more resources but is Arm and
+cannot natively run it. The configuration therefore fixes AMD Micro and never
+falls back to a paid VM. Oracle currently documents two free AMD Micro VMs,
+200 GB combined boot/block storage, and an A1 allowance of 1,500 OCPU-hours /
+9,000 GB-hours monthly (equivalent to 2 OCPUs / 12 GB). These allowances are
+**tenancy-wide**; check remaining quota before bootstrap. Your reported tenancy
+has no existing compute. Terraform enforces the home region and this deployment's
+footprint, but cannot promise zero billing for other resources in your account.
+See [Oracle's current Always Free limits](https://docs.oracle.com/en-us/iaas/Content/FreeTier/freetier_topic-Always_Free_Resources.htm).
+
+This is suitable for testing the deployment process. Small memory/CPU limits
+can constrain load, and Oracle can reclaim idle free instances. No load
+balancer, managed database, NAT gateway or extra disk is created. Capacity
+errors are failures, never a reason to automatically select a paid shape.
+
+## 1. Finish Console identity and state setup
+
+Check these in the Oracle Console:
+
+1. `github-actions-svc` belongs to `github-actions-svc-group`; its uploaded API
+   public key matches `TF_VAR_FINGERPRINT` and `TF_VAR_PRIVATE_KEY` in GitHub.
+2. The state bucket is **private**, in Phoenix. Enable versioning for recovery;
+   manage old versions within your free storage allowance. Do not set a retention
+   rule that prevents overwriting state or deleting the state lock object.
+3. Review `github-actions-tf-policy`. The policy's name alone grants no access.
+   The following statements cover this deployment, using the correct identity
+   domain prefix if your group is outside the default domain:
+
+```text
+Allow group github-actions-svc-group to inspect tenancies in tenancy
+Allow group github-actions-svc-group to read instance-images in tenancy
+Allow group github-actions-svc-group to manage instance-family in compartment HabitReserve-compartment
+Allow group github-actions-svc-group to manage volume-family in compartment HabitReserve-compartment
+Allow group github-actions-svc-group to manage virtual-network-family in compartment HabitReserve-compartment
+Allow group github-actions-svc-group to read buckets in compartment HabitReserve-compartment
+Allow group github-actions-svc-group to manage objects in compartment HabitReserve-compartment where target.bucket.name = 'terraform-state-bucket'
+```
+
+If the bucket belongs to a different compartment, adjust the last two
+statements to its actual compartment. A tenancy-level policy is needed for
+the tenancy-scoped statements. This workflow does not create IAM users,
+groups, policies or buckets. It uses Terraform's native
+[OCI backend and object locking](https://developer.hashicorp.com/terraform/language/backend/oci),
+so **Customer Secret Keys / S3 access keys are not required**.
+
+## 2. Keep GHCR images private with Vault
+
+The repository and releases can remain private. Actions uses its short-lived
+`GITHUB_TOKEN` to fetch the release assets through the GitHub API. That token
+never goes to the VM. Container downloads use a separate read-only token:
+
+1. In GitHub, create a **classic personal access token** with `read:packages`.
+   Its owning account must have read access to this repository's GHCR packages.
+   Authorize organization SSO if applicable. Use a finite expiry. Avoid write
+   or delete scopes; a dedicated account can limit which packages it can read.
+   See [GitHub container registry authentication](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry#authenticating-to-the-container-registry).
+2. In the OCI Console in **Phoenix**, create a regular Vault (not a Virtual
+   Private Vault), a **software-protected symmetric AES encryption key**, and
+   a secret named, for example, `habitreserve-ghcr-read-token` in
+   `HabitReserve-compartment`. Select plaintext input and put **only the token**
+   in the secret. Record the **secret OCID**, not the vault/key OCID. These use
+   the documented free Vault allowances; avoid paid vault/key options.
+3. Create a dynamic group, e.g. `habitreserve-bootstrap-instances`, with:
+
+```text
+ALL {instance.compartment.id = 'ocid1.compartment.oc1..aaaaaaaahwwxgrgfykaxbw7pm6jzsri5zlz5lnfnzehnuu3hed2vyi2hbgaq'}
+```
+
+4. Add the following policies, replacing `SECRET_OCID` with that secret's OCID
+   and including the identity domain prefix where needed:
+
+```text
+Allow group github-actions-svc-group to read secret-bundles in compartment HabitReserve-compartment where target.secret.id = 'SECRET_OCID'
+Allow dynamic-group habitreserve-bootstrap-instances to read secret-bundles in compartment HabitReserve-compartment where target.secret.id = 'SECRET_OCID'
+```
+
+The first permits the runner's image preflight, the second permits the VM's
+initial pull through instance principals. The VM receives **no OCI API key**.
+After the instance exists, you may narrow the dynamic group to
+`ALL {instance.id = 'INSTANCE_OCID'}`. Allow time for IAM propagation before
+retrying a failed pull. See [Oracle secret access policies](https://docs.oracle.com/en-us/iaas/Content/Identity/Reference/keypolicyreference.htm).
+
+The Python OCI SDK is installed in isolated environments on the runner/VM only;
+the OCI CLI is never installed. For future manual pulls, retrieve the current
+Vault token again with `registry_login.py` and an isolated `DOCKER_CONFIG`;
+the ordinary containers keep running when the token expires.
+
+## 3. GitHub settings
+
+Keep the five existing **repository secrets** exactly as named:
+
+| Secret | Content |
+| --- | --- |
+| `TF_VAR_TENANCY_OCID` | Tenancy OCID |
+| `TF_VAR_USER_OCID` | `github-actions-svc` user OCID |
+| `TF_VAR_FINGERPRINT` | Uploaded OCI API signing key fingerprint |
+| `TF_VAR_PRIVATE_KEY` | Complete unencrypted PEM API private key, including BEGIN/END lines and real newlines |
+| `TF_VAR_REGION` | `us-phoenix-1` |
+
+The workflow explicitly maps these names to OCI's environment variables.
+The uppercase GitHub secret names are not automatic Terraform variable bindings.
+
+Add these under **Settings → Secrets and variables → Actions → Variables**:
+
+| Repository variable | Value |
+| --- | --- |
+| `OCI_SSH_PUBLIC_KEY` | One complete OpenSSH public-key line, usually `ssh-ed25519 ...` |
+| `OCI_SSH_ALLOWED_CIDR` | Your internet connection's public IPv4 plus `/32` |
+| `HABITRESERVE_ADMIN_EMAIL` | Email address for the initial private admin owner |
+| `OCI_GHCR_SECRET_OCID` | Vault secret OCID from step 2 |
+| `GHCR_USERNAME` | GitHub username owning the package-read token, e.g. `tbkmax` |
+
+Optional variables: `OCI_COMPARTMENT_OCID` overrides the supplied compartment;
+`OCI_AVAILABILITY_DOMAIN` chooses a full AD name; `OCI_IMAGE_OCID` pins a compatible
+Ubuntu 24.04 **AMD64** platform image; `HABITRESERVE_PUBLIC_HOST` selects a domain
+you own. Leave it unset for this first test. The Oracle identity sign-in URL is
+**not** an application hostname.
+
+Create the GitHub environment **`oracle-bootstrap`**, optionally with required
+reviewers and a deployment branch restriction. Repository secrets/variables
+remain available to the job. Nothing triggers on push, release, or a schedule.
+
+### Get your operator IP and SSH public key (Windows Command Prompt)
+
+```bat
+curl.exe -4 https://api4.ipify.org
+if not exist "%USERPROFILE%\.ssh" mkdir "%USERPROFILE%\.ssh"
+ssh-keygen -t ed25519 -f "%USERPROFILE%\.ssh\habitreserve_oci" -C "HabitReserve operator"
+type "%USERPROFILE%\.ssh\habitreserve_oci.pub"
+```
+
+Append `/32` to the IP for `OCI_SSH_ALLOWED_CIDR`. Set a passphrase on the SSH key.
+If the named file already exists, do not overwrite it. The `.pub` file is the
+GitHub variable; the file **without `.pub` stays on your computer**. It is not
+your OCI API signing key and must not replace `TF_VAR_PRIVATE_KEY`.
+
+If your ISP/VPN changes your IP, the old /32 will no longer permit SSH. Change
+the existing SSH ingress rule in the OCI Console and the GitHub variable;
+record/reconcile this deliberate infrastructure change in a later maintenance
+workflow. This bootstrap refuses to perform infrastructure updates.
+
+## 4. Run the manual workflow
+
+Merge/push these files to the default branch so GitHub exposes `workflow_dispatch`.
+Open **Actions → Oracle Always Free bootstrap → Run workflow**.
+
+1. Run `plan` with release tag `v0.0.1`. It verifies the private release
+   checksums, authenticates to GHCR through Vault, checks AMD64 image manifests,
+   discovers the regional Ubuntu image and a Micro-compatible AD, and plans.
+2. Review the log: expect **six resource creates**, one Micro VM, 50 GB balanced
+   boot storage, and only your /32 on TCP 22 in default mode. Data-source reads
+   are expected. The existing state bucket and Vault secret are not resources
+   created by this plan. Plan locks/unlocks the state bucket but applies no
+   compute/network resources.
+3. Run again with `operation=bootstrap`, the same tag and `confirmation=BOOTSTRAP`.
+   It re-plans and applies that exact saved plan in the same job. It will not
+   apply updates, replacements, destruction, unknown resource types, or a
+   second instance. A partial network-only failure may be retried.
+
+The summary reports the public IP and instance/image OCIDs. The public IP is
+ephemeral but normally stays attached for the lifetime of this VM. **Terraform
+success means provisioning succeeded; cloud-init may still be running or may
+fail independently.** Application readiness is checked next over SSH.
+
+There is no `terraform destroy` workflow. The instance has `prevent_destroy`
+and preserves its boot disk on termination; this is protection against an
+accidental replacement, not an independent backup. Do not delete the state or
+change workspaces to bypass the bootstrap guard.
+
+## 5. Verify the tunnel-only deployment
+
+Replace `VM_PUBLIC_IP` with the workflow output. In Command Prompt:
+
+```bat
+ssh -i "%USERPROFILE%\.ssh\habitreserve_oci" -L 443:127.0.0.1:443 -L 8444:127.0.0.1:8444 ubuntu@VM_PUBLIC_IP
+```
+
+Verify the SSH host identity on first connection, and keep this session open.
+On the VM:
+
+```bash
+sudo cloud-init status --wait
+sudo test -f /opt/habitreserve/activation.complete
+sudo habitreserve-compose ps
+sudo curl --cacert /opt/habitreserve/admin-tls/tls.crt https://localhost/health
+sudo cat /opt/habitreserve/owner.env
+```
+
+Save the generated owner credentials in your password manager. After confirming
+login you can remove `owner.env`; runtime services do not use it. Never paste it
+into logs, chat, state or the repository. PostgreSQL/JWT secrets stay in
+`/opt/habitreserve/.env` (root-only) and must be retained for recovery.
+
+For trusted local HTTPS, copy **only the public certificate** out through SSH
+(run in a second Command Prompt window):
+
+```bat
+ssh -i "%USERPROFILE%\.ssh\habitreserve_oci" ubuntu@VM_PUBLIC_IP "sudo cat /opt/habitreserve/admin-tls/tls.crt" > habitreserve-localhost.crt
+certutil -user -addstore Root habitreserve-localhost.crt
+```
+
+This explicitly trusts this bootstrap's self-signed localhost certificate in
+your current Windows user's trust store. Inspect its SHA-256 fingerprint over
+your verified SSH connection first (`sudo openssl x509 -in
+/opt/habitreserve/admin-tls/tls.crt -noout -fingerprint -sha256`) and compare to
+the downloaded certificate. Some browsers manage a separate trust store.
+Remove the certificate from Trusted Root Certification Authorities when this
+test installation is retired. The test certificate expires after one year;
+its renewal is a manual maintenance task, not ACME.
+
+Open **https://localhost** and **https://localhost:8444/login**. Local port 443
+must be free. Test registration/passkeys, sign-in, timer actions and reconnect,
+and owner login. Public TCP 80/443 remain closed in Oracle in this mode; a raw
+VM IP is not a substitute for the WebAuthn origin. The public and admin proxies
+retain their separate networks and trusted-proxy boundaries.
+
+## Optional: a public domain at initial bootstrap
+
+If you choose a domain before the first run, set `HABITRESERVE_PUBLIC_HOST` to a
+hostname you control, without `https://`, ports or paths. Terraform opens 80/443
+and starts only the private/core services until DNS is ready. Point the DNS A
+record at the VM, remove conflicting AAAA records, and run over SSH:
+
+```bash
+sudo /opt/habitreserve/activate.sh VM_PUBLIC_IP
+```
+
+It checks DNS, obtains a Let's Encrypt certificate, starts the public proxy,
+checks HTTPS health and installs renewal hooks. Standalone ACME renewal briefly
+stops the public proxy; the post-hook starts it even when renewal fails. Admin
+continues using its separate localhost certificate over the SSH tunnel. Verify
+renewal with `sudo certbot renew --dry-run`.
+
+Changing an already-created localhost deployment to a domain is a separate
+maintenance change (hostname/origin, firewall and TLS), not a bootstrap rerun.
+
+## Local validation and planning only
+
+From the repository root, with Terraform 1.16.x and Python 3.12+:
+
+```powershell
+terraform -chdir=deploy/oci init -backend=false
+terraform -chdir=deploy/oci fmt -check
+terraform -chdir=deploy/oci validate
+terraform -chdir=deploy/oci test
+python -m unittest discover -s deploy/oci -p 'test_*.py'
+```
+
+The Terraform tests use a **mock provider and `command=plan` only**. They need
+neither credentials nor a live tenancy. Provider download requires internet.
+The provider lockfile is checked in for consistent Windows/Linux validation.
+
+For an actual local OCI plan, copy `deploy/oci/terraform.tfvars.example` to
+`deploy/oci/terraform.tfvars` and fill it in. For the private release, download
+these three assets through your signed-in browser into one local directory:
+`SHA256SUMS`, `image-digests.txt`, `habitreserve-deploy-v0.0.1.tar.gz`. Then:
+
+```powershell
+python deploy/oci/prepare_release.py --assets-dir C:/path/to/downloaded-assets
+$env:OCI_tenancy_ocid = 'YOUR_TENANCY_OCID'
+$env:OCI_user_ocid = 'YOUR_SERVICE_USER_OCID'
+$env:OCI_fingerprint = 'YOUR_API_KEY_FINGERPRINT'
+$env:OCI_private_key_path = 'C:/path/to/oci-api-key.pem'
+$env:OCI_region = 'us-phoenix-1'
+terraform -chdir=deploy/oci init -reconfigure -lockfile=readonly
+terraform -chdir=deploy/oci plan -out=bootstrap.tfplan -lock-timeout=5m
+terraform -chdir=deploy/oci show bootstrap.tfplan
+```
+
+There is deliberately **no local apply command**. The release helper can also
+use a `GITHUB_TOKEN` environment variable with repository contents-read access;
+the browser-download option avoids needing another token or CLI. Local planning
+without `--check-images` does not verify registry access; Actions does that
+before it plans/applies. State, real tfvars, generated inputs and plans are
+ignored by Git. Do not commit them or share them as ordinary artifacts.
+
+## Troubleshooting and completion boundary
+
+- **404 release download locally:** expected for a private repository without
+  authentication. Use downloaded browser assets locally; Actions uses its token.
+- **GHCR denied:** check the PAT's package access/expiry and username, and Vault
+  read policies. The runner validates before provisioning. On the VM, check
+  dynamic group membership/policy propagation. No broad registry token belongs
+  in Terraform variables, cloud-init or GitHub logs.
+- **NotAuthorizedOrNotFound:** check compartment, home region and IAM policy
+  statements. The policy name alone does not prove access.
+- **Out of host capacity:** retry later, or choose an AD that actually offers
+  Micro. Do not switch to a paid shape. Terraform discovers advertised shape
+  availability, not live physical capacity.
+- **VM exists but app failed:** use `sudo cloud-init status --long`,
+  `sudo tail -n 100 /var/log/cloud-init-output.log`, and `sudo habitreserve-compose
+  logs --tail 100`. The workflow refuses to update an existing instance. After
+  correcting the underlying error, an incomplete bootstrap can be retried with
+  `sudo bash /opt/habitreserve/bootstrap.sh`; it preserves generated secrets and
+  extracted release configuration. If owner creation succeeded immediately
+  before a crash without its marker, inspect the account first; never reset it
+  automatically. If core bootstrap completed but HTTPS activation failed, rerun
+  `activate.sh` instead. Never delete `pgdata` to fix bootstrap.
+- **SSH timeout:** verify your current public IP/32, key, OCI ingress and that
+  cloud-init has booted. Runner SSH is unnecessary; GitHub never opens SSH to itself.
+
+This task does not configure off-host database backup, alert delivery or ongoing
+CD. Before storing important data, complete
+[database backup and recovery](database_backup_and_recovery.md). Both destructive
+execution gates stay false. The state bucket holds infrastructure state, **not**
+database backups. Preserve the runtime secrets separately and test recovery.

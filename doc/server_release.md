@@ -52,6 +52,11 @@ deploying it. Keep the release's image digests with the backup inventory.
 
 ## Transfer and run on a Linux host
 
+For initial Oracle Always Free provisioning, use the separate
+[manual bootstrap workflow](oracle_bootstrap.md). It supports private release
+assets and Vault-backed private GHCR pulls. The release workflow itself remains
+publication-only; bootstrap does not perform updates or continuous deployment.
+
 Download every asset for one version into a directory. Verify and load the
 archives before starting Compose:
 
