@@ -287,6 +287,18 @@ The Terraform tests use a **mock provider and `command=plan` only**. They need
 neither credentials nor a live tenancy. Provider download requires internet.
 The provider lockfile is checked in for consistent Windows/Linux validation.
 
+When intentionally updating provider locks, include the GitHub runner and both
+Windows Terraform architectures so read-only initialization can also validate
+the unpacked provider package on each platform:
+
+```powershell
+terraform -chdir=deploy/oci providers lock -platform=linux_amd64 -platform=windows_386 -platform=windows_amd64
+```
+
+Review and commit `deploy/oci/.terraform.lock.hcl`. This command downloads and
+verifies provider packages; it does not provision infrastructure. Keep the
+workflow's `-lockfile=readonly` check enabled.
+
 For an actual local OCI plan, copy `deploy/oci/terraform.tfvars.example` to
 `deploy/oci/terraform.tfvars` and fill it in. For the private release, download
 these three assets through your signed-in browser into one local directory:
@@ -313,6 +325,11 @@ ignored by Git. Do not commit them or share them as ordinary artifacts.
 
 ## Troubleshooting and completion boundary
 
+- **Cached provider does not match lockfile checksums:** the lock must include
+  the runner's platform-specific package checksum. Run the multi-platform
+  `providers lock` command above, commit and push the updated lockfile, then
+  start a new manual workflow run from that commit. Rerunning an older run uses
+  its older lockfile. Do not remove the lockfile or disable checksum checking.
 - **Could not read key / invalid `TF_VAR_PRIVATE_KEY`:** update the GitHub
   repository secret with the complete contents of the OCI **API signing private
   key** downloaded/generated for `github-actions-svc`. Include the

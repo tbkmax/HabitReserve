@@ -1,5 +1,16 @@
 # OCI bootstrap changelog
 
+## Fixed
+
+### 2026-10-21 - Provider checksums for GitHub Actions
+
+- Added verified Linux AMD64 and Windows AMD64 package checksums for the
+  existing OCI 7.32.0 provider, preserving Windows 386 support. This allows
+  read-only initialization and subsequent validation on the Linux runner.
+- Documented the multi-platform lock refresh command. Push the updated
+  lockfile and start a new manual workflow run; no infrastructure migration
+  or local apply is required.
+
 ## Added
 
 ### 2026-10-20 - Initial Oracle Always Free deployment
