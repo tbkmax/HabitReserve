@@ -135,6 +135,10 @@ The uppercase GitHub secret names are not automatic Terraform variable bindings.
 
 Add these under **Settings → Secrets and variables → Actions → Variables**:
 
+The workflow also accepts these settings under **Secrets**, so existing entries
+there can stay. If the same name exists in both places, the **variable takes
+precedence**. Keep the five OCI API credential settings above under Secrets.
+
 | Repository variable | Value |
 | --- | --- |
 | `OCI_SSH_PUBLIC_KEY` | One complete OpenSSH public-key line, usually `ssh-ed25519 ...` |
@@ -311,6 +315,10 @@ ignored by Git. Do not commit them or share them as ordinary artifacts.
 
 - **404 release download locally:** expected for a private repository without
   authentication. Use downloaded browser assets locally; Actions uses its token.
+- **Missing `TF_VAR_ssh_public_key`:** this reads `OCI_SSH_PUBLIC_KEY` in GitHub.
+  Older workflow versions read only Variables. With settings stored as Secrets,
+  push the updated workflow that accepts either location and start a new manual
+  run from that branch; rerunning the old failed run uses its old workflow.
 - **GHCR denied:** check the PAT's package access/expiry and username, and Vault
   read policies. The runner validates before provisioning. On the VM, check
   dynamic group membership/policy propagation. No broad registry token belongs

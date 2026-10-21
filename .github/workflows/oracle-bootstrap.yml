@@ -41,15 +41,17 @@ jobs:
       OCI_region: ${{ secrets.TF_VAR_REGION }}
       TF_VAR_tenancy_ocid: ${{ secrets.TF_VAR_TENANCY_OCID }}
       TF_VAR_region: ${{ secrets.TF_VAR_REGION }}
-      TF_VAR_compartment_ocid: ${{ vars.OCI_COMPARTMENT_OCID || 'ocid1.compartment.oc1..aaaaaaaahwwxgrgfykaxbw7pm6jzsri5zlz5lnfnzehnuu3hed2vyi2hbgaq' }}
-      TF_VAR_ssh_public_key: ${{ vars.OCI_SSH_PUBLIC_KEY }}
-      TF_VAR_ssh_allowed_cidr: ${{ vars.OCI_SSH_ALLOWED_CIDR }}
-      TF_VAR_admin_email: ${{ vars.HABITRESERVE_ADMIN_EMAIL }}
-      TF_VAR_public_host: ${{ vars.HABITRESERVE_PUBLIC_HOST || 'localhost' }}
-      TF_VAR_availability_domain: ${{ vars.OCI_AVAILABILITY_DOMAIN }}
-      TF_VAR_image_ocid: ${{ vars.OCI_IMAGE_OCID }}
-      TF_VAR_ghcr_secret_ocid: ${{ vars.OCI_GHCR_SECRET_OCID }}
-      TF_VAR_ghcr_username: ${{ vars.GHCR_USERNAME }}
+      # Accept these non-credential settings in either location. Variables take
+      # precedence when both exist; OCI API credentials above remain secrets.
+      TF_VAR_compartment_ocid: ${{ vars.OCI_COMPARTMENT_OCID || secrets.OCI_COMPARTMENT_OCID || 'ocid1.compartment.oc1..aaaaaaaahwwxgrgfykaxbw7pm6jzsri5zlz5lnfnzehnuu3hed2vyi2hbgaq' }}
+      TF_VAR_ssh_public_key: ${{ vars.OCI_SSH_PUBLIC_KEY || secrets.OCI_SSH_PUBLIC_KEY }}
+      TF_VAR_ssh_allowed_cidr: ${{ vars.OCI_SSH_ALLOWED_CIDR || secrets.OCI_SSH_ALLOWED_CIDR }}
+      TF_VAR_admin_email: ${{ vars.HABITRESERVE_ADMIN_EMAIL || secrets.HABITRESERVE_ADMIN_EMAIL }}
+      TF_VAR_public_host: ${{ vars.HABITRESERVE_PUBLIC_HOST || secrets.HABITRESERVE_PUBLIC_HOST || 'localhost' }}
+      TF_VAR_availability_domain: ${{ vars.OCI_AVAILABILITY_DOMAIN || secrets.OCI_AVAILABILITY_DOMAIN }}
+      TF_VAR_image_ocid: ${{ vars.OCI_IMAGE_OCID || secrets.OCI_IMAGE_OCID }}
+      TF_VAR_ghcr_secret_ocid: ${{ vars.OCI_GHCR_SECRET_OCID || secrets.OCI_GHCR_SECRET_OCID }}
+      TF_VAR_ghcr_username: ${{ vars.GHCR_USERNAME || secrets.GHCR_USERNAME }}
 
     steps:
       - uses: actions/checkout@v7.0.1
@@ -86,7 +88,7 @@ jobs:
           terraform_wrapper: false
 
       - name: Authenticate to private GHCR images using OCI Vault
-        if: vars.OCI_GHCR_SECRET_OCID != ''
+        if: env.TF_VAR_ghcr_secret_ocid != ''
         run: |
           install -d -m 0700 "$DOCKER_CONFIG"
           python3 -m venv "$RUNNER_TEMP/oci-sdk"

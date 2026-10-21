@@ -2,6 +2,14 @@
 
 ## Changed
 
+### 2026-10-21 - Accepted bootstrap settings stored as repository secrets
+
+- SSH, owner email, registry identifiers and optional infrastructure settings
+  now accept repository variables or secrets, with variables taking precedence.
+- Vault authentication uses the resolved secret OCID, so it also runs when the
+  OCID is stored as a secret. Existing secrets do not need to be moved; push the
+  updated workflow and start a new manual run. OCI API credentials remain secrets.
+
 ### 2026-10-20 - Kept upstream image findings visible during release
 
 - The release blocks on vulnerabilities in repository-built images. It records
