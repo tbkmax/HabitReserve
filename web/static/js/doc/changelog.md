@@ -1,5 +1,15 @@
 # `web/static/js` changelog
 
+### Added
+
+#### 2026-10-26 - Animated timer numerals through Alpine
+
+- The home timer's Alpine component now rolls only changed digits and alternates colon brightness on ticks. Earning and spending use opposite directions; reduced-motion and backgrounded views update immediately.
+
+#### Migration and upgrade notes
+
+No operator action or database migration is required.
+
 ### Changed
 
 #### 2026-10-26 - Moved public presentation to Alpine

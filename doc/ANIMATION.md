@@ -201,7 +201,8 @@ Use the near-black canvas, hairline borders, white text, restrained accent color
 |---|---|---|
 | First page view | Alpine startup once | Heading rises through a short reveal; up to four visible content groups follow in a stagger. The home timer card is one primary group. Do not replay on refresh, auth hydration, resize, or SSE reconnect. |
 | User-requested list change | `feedback.revealItems()` after DOM insertion | Up to twelve visible new records enter from the side, thirty milliseconds apart. Background pushes and unchanged records stay still. |
-| Confirmed timer mode change | `timerUi.renderTimer()` after the server confirms a distinct mode, or immediately for a guest action | The mode indicator lifts into place, its dot sends a single accent ring, and a short line traces beneath the mode label. Balance and elapsed digits remain stable. Optimistic previews, rejected actions, and ordinary ticks do not animate. |
+| Timer tick | `timerUi.renderTimer()` receives a changed balance or activity time | Only changed numerals roll, upward for earning and elapsed time, downward for spending. Colons ease between two brightness levels once per visible tick. The displayed value updates immediately; animation does not control timekeeping. |
+| Confirmed timer mode change | `timerUi.renderTimer()` after the server confirms a distinct mode, or immediately for a guest action | The mode indicator lifts into place, its dot sends a single accent ring, and a short line traces beneath the mode label. Optimistic previews and rejected actions do not trigger mode feedback. |
 | Account menu or dialog | `x-show` and Alpine transition classes | The account menu opens from the top-right with a short fade and scale; dialogs reveal the backdrop and panel while focus and Escape remain immediate. Closing can be interrupted safely. |
 | Hover, focus, and press | Alpine `interactionMotion` or `adminShell` applies interaction state | Controls lift at most two pixels, while CSS retains clear color, border, pressed, and focus-visible cues. Keyboard and touch use the same active state language. |
 | Notification | `feedback.showNotification()` | A short opacity response; text and live-region updates do not wait for motion. |
@@ -210,7 +211,7 @@ Use the near-black canvas, hairline borders, white text, restrained accent color
 
 - Resting content remains visible before JavaScript or if an animation fails. Use `x-cloak` only for content that should start hidden, such as a closed menu or dialog.
 - Match `prefers-reduced-motion` before each feedback trigger and cancel active effects when the preference changes or the page backgrounds. CSS disables all nonessential transitions and keyframes under that preference.
-- Never animate balance digits on every tick, use a continuous glow, move the entire desktop sidebar, blur body text, or tie an API action to animation completion.
+- Digit motion is short and limited to changed numerals. Do not use a continuous glow, move the entire desktop sidebar, blur body text, or tie an API action to animation completion. Reduced motion and backgrounded pages update numerals without rolling.
 - Keep dialog focus, Escape, click outside, disabled states, and ARIA state independent of animation. Admin permissions and destructive-action checks remain server-enforced.
 - Check normal and reduced motion, keyboard and touch, narrow screens, repeated actions, and reconnection. Run the focused Alpine and feature tests plus the relevant Go handler checks.
 

@@ -80,6 +80,23 @@
 
     const store = () => window.Alpine?.store?.('feedback');
 
+    function timerGlyphs(value, previous = [], direction = 'up', animateChange = false, revision = 0) {
+        const sameShape = value.length === previous.length;
+        return [...value].map((character, index) => {
+            const old = previous[index];
+            if (old?.current === character) return old;
+            const isDigit = /\d/.test(character);
+            const rolling = animateChange && sameShape && isDigit && /\d/.test(old?.current || '');
+            const kind = character === ':' ? 'timer-colon' : isDigit ? 'timer-digit' : 'timer-sign';
+            return {
+                key: `${index}-${revision}`,
+                current: character,
+                previous: rolling ? old.current : '',
+                className: `timer-glyph ${kind}${rolling ? ` rolling-${direction}` : ''}`,
+            };
+        });
+    }
+
     document.addEventListener('alpine:init', () => {
         window.Alpine.store('feedback', feedback);
         window.Alpine.data('accountMenu', () => ({
@@ -100,6 +117,13 @@
         window.Alpine.data('timerUi', () => ({
             balance: '00:00:00',
             activityTime: '00:00:00',
+            balanceGlyphs: timerGlyphs('00:00:00'),
+            activityGlyphs: timerGlyphs('00:00:00'),
+            balanceBeat: 'beat-on',
+            activityBeat: 'beat-on',
+            glyphRevision: 0,
+            hasRendered: false,
+            fallbackVisible: false,
             activityLabel: 'Activity Time',
             activityMode: 'idle',
             mode: 'idle',
@@ -108,6 +132,19 @@
             resetDisabled: true,
             controlsDisabled: false,
             renderTimer(view) {
+                const canAnimate = this.hasRendered && !reducedMotion.matches && document.visibilityState !== 'hidden';
+                if (this.balance !== view.balance) {
+                    this.balanceGlyphs = timerGlyphs(view.balance, this.balanceGlyphs,
+                        view.mode === 'playing' ? 'down' : 'up', canAnimate, ++this.glyphRevision);
+                    this.balanceBeat = !this.hasRendered || view.mode === 'idle' ? 'beat-on' :
+                        this.balanceBeat === 'beat-on' ? 'beat-off' : 'beat-on';
+                } else if (view.mode === 'idle') this.balanceBeat = 'beat-on';
+                if (this.activityTime !== view.activityTime) {
+                    this.activityGlyphs = timerGlyphs(view.activityTime, this.activityGlyphs,
+                        'up', canAnimate, ++this.glyphRevision);
+                    this.activityBeat = !this.hasRendered || view.activityMode === 'idle' ? 'beat-on' :
+                        this.activityBeat === 'beat-on' ? 'beat-off' : 'beat-on';
+                } else if (view.activityMode === 'idle') this.activityBeat = 'beat-on';
                 this.balance = view.balance;
                 this.activityTime = view.activityTime;
                 this.activityLabel = view.activityLabel;
@@ -117,8 +154,12 @@
                 this.inDebt = view.inDebt;
                 this.resetDisabled = view.resetDisabled;
                 this.controlsDisabled = view.controlsDisabled;
+                this.hasRendered = true;
                 if (view.announce) window.Alpine.nextTick(() => feedback.modeChange(this.$refs.modeIndicator));
             },
+            get balanceAccessible() { return `Current HabitReserve: ${this.balance}`; },
+            get balanceDisplayClass() { return `${this.inDebt ? 'negative ' : ''}${this.balanceBeat}`; },
+            get activityAccessible() { return `${this.activityLabel}: ${this.activityTime}`; },
             get resetLabel() {
                 return this.activityMode === 'idle' ? 'No activity time to reset' :
                     `Undo ${this.activityLabel.toLowerCase()} and reset its time`;

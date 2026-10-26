@@ -1,5 +1,15 @@
 # `web/static/css` changelog
 
+### Added
+
+#### 2026-10-26 - Drew timer tick motion
+
+- Each changed numeral now has a short clipped roll and colons pulse between two brightness levels. Reduced motion shows the new number without movement or blinking.
+
+#### Migration and upgrade notes
+
+No operator action or database migration is required.
+
 ### Changed
 
 #### 2026-10-26 - Added Alpine-driven motion language

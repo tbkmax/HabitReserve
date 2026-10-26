@@ -2,6 +2,16 @@
 
 ### Changed
 
+#### 2026-10-26 - Refreshed home timer assets
+
+- Public navigation and home page requests use the updated timer asset version so browsers receive the Alpine digit animation.
+
+#### Migration and upgrade notes
+
+No operator action or database migration is required.
+
+### Changed
+
 #### 2026-10-26 - Checked Alpine public assets in page tests
 
 - Page-serving tests now require the pinned Alpine CSP bundle and shared Alpine controller on public pages. Navigation links request the refreshed frontend assets.

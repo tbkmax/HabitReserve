@@ -32,6 +32,28 @@
     from { opacity: .35; }
     to { opacity: 1; }
 }
+@keyframes alpine-digit-enter-up {
+    from { transform: translateY(100%); }
+    to { transform: translateY(0); }
+}
+@keyframes alpine-digit-exit-up {
+    from { transform: translateY(0); }
+    to { transform: translateY(-100%); }
+}
+@keyframes alpine-digit-enter-down {
+    from { transform: translateY(-100%); }
+    to { transform: translateY(0); }
+}
+@keyframes alpine-digit-exit-down {
+    from { transform: translateY(0); }
+    to { transform: translateY(100%); }
+}
+.timer-glyph.rolling-up .timer-glyph-current { animation: alpine-digit-enter-up 260ms cubic-bezier(.4, 0, .2, 1) both; }
+.timer-glyph.rolling-up .timer-glyph-previous { visibility: visible; animation: alpine-digit-exit-up 260ms cubic-bezier(.4, 0, .2, 1) both; }
+.timer-glyph.rolling-down .timer-glyph-current { animation: alpine-digit-enter-down 260ms cubic-bezier(.4, 0, .2, 1) both; }
+.timer-glyph.rolling-down .timer-glyph-previous { visibility: visible; animation: alpine-digit-exit-down 260ms cubic-bezier(.4, 0, .2, 1) both; }
+.timer-colon { transition: opacity 260ms cubic-bezier(.4, 0, .2, 1); }
+.timer-number.beat-off .timer-colon { opacity: .42; }
 .alpine-page-heading { animation: alpine-heading-in 380ms cubic-bezier(.2, 0, 0, 1) var(--alpine-motion-delay, 0ms) both; }
 .alpine-page-card { animation: alpine-card-in 480ms cubic-bezier(.2, 0, 0, 1) var(--alpine-motion-delay, 0ms) both; }
 .alpine-list-item { animation: alpine-list-in 300ms cubic-bezier(.2, 0, 0, 1) var(--alpine-motion-delay, 0ms) both; }
@@ -90,6 +112,13 @@ button.alpine-pressed:not(:disabled), .btn.alpine-pressed:not(:disabled) { trans
 .alpine-backdrop-leave-end { opacity: 0; }
 
 @media (prefers-reduced-motion: reduce) {
+    .timer-glyph.rolling-up .timer-glyph-current,
+    .timer-glyph.rolling-up .timer-glyph-previous,
+    .timer-glyph.rolling-down .timer-glyph-current,
+    .timer-glyph.rolling-down .timer-glyph-previous { animation: none !important; }
+    .timer-glyph.rolling-up .timer-glyph-previous,
+    .timer-glyph.rolling-down .timer-glyph-previous { visibility: hidden; }
+    .timer-colon { transition: none !important; opacity: 1 !important; }
     .alpine-page-heading, .alpine-page-card, .alpine-list-item,
     .alpine-mode-change, .alpine-dialog-open, .alpine-toast-in { animation: none !important; }
     .alpine-mode-change .mode-dot::after, .alpine-mode-change .mode-label::after { animation: none !important; content: none; }

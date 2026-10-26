@@ -116,6 +116,13 @@ func TestApplicationPagesShareNavigation(t *testing.T) {
 			if bytes.Contains(body, []byte("APP_NAVIGATION")) {
 				t.Fatalf("%s still contains the unrendered navigation marker", path)
 			}
+			if path == "/" {
+				for _, fragment := range []string{`alpine-ui.js?v=20261026.2`, `alpine-motion.css?v=20261026.2`, `x-for="glyph in balanceGlyphs"`, `x-for="glyph in activityGlyphs"`} {
+					if !bytes.Contains(body, []byte(fragment)) {
+						t.Fatalf("home page missing timer animation markup %q", fragment)
+					}
+				}
+			}
 		})
 	}
 }

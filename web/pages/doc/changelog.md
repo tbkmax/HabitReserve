@@ -2,6 +2,16 @@
 
 ### Changed
 
+#### 2026-10-26 - Exposed timer glyphs to Alpine
+
+- The home page renders balance and activity time as individual Alpine-bound glyphs with accessible full-value labels. Static timer text remains visible when JavaScript is unavailable.
+
+#### Migration and upgrade notes
+
+No operator action or database migration is required. Refresh cached home assets when deploying.
+
+### Changed
+
 #### 2026-10-26 - Loaded Alpine components and motion styles across public pages
 
 - Public pages now load the pinned, self-hosted Alpine CSP build and shared Alpine state before feature scripts. The home timer and friends dialog expose their presentation state through Alpine bindings.

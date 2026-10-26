@@ -119,6 +119,32 @@ body {
     color: var(--accent-debt);
 }
 
+.timer-number {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.timer-glyph {
+    display: inline-grid;
+    grid-template-columns: minmax(0, 1fr);
+    flex: none;
+    overflow: hidden;
+    line-height: inherit;
+    letter-spacing: 0;
+}
+
+.timer-digit { width: 1ch; }
+.timer-colon { width: .3em; }
+.timer-sign { width: .42em; }
+.timer-glyph-current, .timer-glyph-previous {
+    grid-area: 1 / 1;
+    display: block;
+    min-width: 0;
+    text-align: center;
+}
+.timer-glyph-previous { visibility: hidden; }
+
 /* ─── Activity Timer ─── */
 .activity-timer {
     display: flex;

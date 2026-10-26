@@ -97,6 +97,49 @@ test('repeated timer changes settle the old animation and clear after completion
     assert.equal(indicator.styles.size, 0);
 });
 
+test('timer rolls only changed digits and pulses colons on each visible tick', () => {
+    const {factories} = boot();
+    const timer = factories.get('timerUi')();
+    const view = (balance, activityTime, mode = 'working') => ({balance, activityTime,
+        activityLabel: 'Working Time', activityMode: 'working', mode, modeText: 'WORKING',
+        inDebt: false, resetDisabled: false, controlsDisabled: false, announce: false});
+    timer.renderTimer(view('00:00:08', '00:00:08'));
+    assert.equal(timer.balanceGlyphs[7].className, 'timer-glyph timer-digit');
+    const unchanged = timer.balanceGlyphs[6];
+    timer.renderTimer(view('00:00:09', '00:00:09'));
+    assert.equal(timer.balanceGlyphs[6], unchanged);
+    assert.equal(timer.balanceGlyphs[7].previous, '8');
+    assert.match(timer.balanceGlyphs[7].className, /rolling-up/);
+    assert.equal(timer.balanceBeat, 'beat-off');
+    assert.equal(timer.activityBeat, 'beat-off');
+    timer.renderTimer(view('00:00:09', '00:00:09'));
+    assert.equal(timer.balanceBeat, 'beat-off');
+    timer.renderTimer(view('00:00:10', '00:00:10'));
+    assert.equal(timer.balanceGlyphs[6].previous, '0');
+    assert.equal(timer.balanceGlyphs[7].previous, '9');
+    assert.equal(timer.balanceBeat, 'beat-on');
+    assert.equal(timer.balanceAccessible, 'Current HabitReserve: 00:00:10');
+});
+
+test('timer rolls downward in play mode and updates immediately with reduced motion', () => {
+    const {factories, media, document} = boot();
+    const timer = factories.get('timerUi')();
+    const view = balance => ({balance, activityTime: '00:00:00', activityLabel: 'Playing Time',
+        activityMode: 'playing', mode: 'playing', modeText: 'PLAYING', inDebt: false,
+        resetDisabled: false, controlsDisabled: false, announce: false});
+    timer.renderTimer(view('00:00:10'));
+    timer.renderTimer(view('00:00:09'));
+    assert.match(timer.balanceGlyphs[7].className, /rolling-down/);
+    media.matches = true;
+    timer.renderTimer(view('00:00:08'));
+    assert.equal(timer.balanceGlyphs[7].previous, '');
+    assert.doesNotMatch(timer.balanceGlyphs[7].className, /rolling-/);
+    media.matches = false;
+    document.visibilityState = 'hidden';
+    timer.renderTimer(view('00:00:07'));
+    assert.doesNotMatch(timer.balanceGlyphs[7].className, /rolling-/);
+});
+
 test('dialog cleanup is immediate even when an entrance is interrupted', () => {
     const panel = element();
     const {stores} = boot();
