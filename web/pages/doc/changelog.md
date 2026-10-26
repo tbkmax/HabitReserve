@@ -2,6 +2,16 @@
 
 ### Changed
 
+#### 2026-10-26 - Loaded Alpine components and motion styles across public pages
+
+- Public pages now load the pinned, self-hosted Alpine CSP build and shared Alpine state before feature scripts. The home timer and friends dialog expose their presentation state through Alpine bindings.
+
+#### Migration and upgrade notes
+
+No operator action or database migration is required. Refresh cached public assets when deploying.
+
+### Changed
+
 #### 2026-10-14 - Refreshed shared motion assets
 
 - Public pages request the updated motion, navigation, and affected timer/friends assets. Account recovery now loads the same pinned, self-hosted Motion bundle and shared entrance helper as the other account pages.

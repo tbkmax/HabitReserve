@@ -9,7 +9,7 @@
 }
 
 .auth-back { color: var(--mute); text-decoration: none; font-size: 14px; }
-.auth-back:hover { color: var(--ink); }
+.auth-back.alpine-interacting { color: var(--ink); }
 
 .auth-card {
     display: grid;

@@ -20,7 +20,7 @@
     text-transform: uppercase;
 }
 
-.account-trigger:hover,
+.account-trigger.alpine-interacting,
 .account-trigger[aria-expanded="true"] {
     border-color: rgba(255, 255, 255, 0.55);
     background: #1a1c20;
@@ -52,6 +52,7 @@
 }
 
 .account-menu[hidden] { display: none; }
+.account-menu[x-cloak] { display: none !important; }
 
 .account-menu-label {
     padding: 8px 12px 6px;
@@ -88,7 +89,7 @@
 	cursor: pointer;
 }
 
-.account-menu .account-logout:hover {
+.account-menu .account-logout.alpine-interacting {
 	color: #ffc285;
 	border-color: rgba(255, 122, 23, 0.45);
 }
@@ -98,7 +99,7 @@
 	outline-offset: 2px;
 }
 
-.account-menu a:hover {
+.account-menu a.alpine-interacting {
     color: #ffffff;
     border-color: rgba(255, 255, 255, 0.18);
 }

@@ -4,10 +4,12 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>HabitReserve — Admin sign in</title>
-  <link rel="stylesheet" href="/admin-static/css/admin.css?v=ADMIN_FRONTEND_VERSION&motion=20261014.4">
-  <script src="/admin-static/js/login.js?v=ADMIN_FRONTEND_VERSION" defer></script>
+  <link rel="stylesheet" href="/admin-static/css/admin.css?v=ADMIN_FRONTEND_VERSION">
+  <link rel="stylesheet" href="/admin-static/css/alpine-admin.css?v=20261026.1">
+  <script src="/admin-static/js/alpine-admin.js?v=20261026.1" defer></script>
+  <script src="/admin-static/js/vendor/alpine-csp-3.17.4.js" defer></script>
 </head>
-<body class="login-page">
+<body class="login-page" x-data="adminShell">
   <main class="login-layout">
     <section class="login-intro" aria-labelledby="login-title">
       <a class="wordmark" href="/login" aria-label="HabitReserve administration">HABITRESERVE <span>/ ADMIN</span></a>
@@ -25,13 +27,13 @@
           <h2>Sign in</h2>
           <p>Use your separate administrator identity.</p>
         </div>
-        <form id="loginForm" novalidate>
+        <form id="loginForm" x-data="adminLogin" x-on:submit.prevent="signIn" novalidate>
           <label for="email">Email</label>
           <input id="email" name="email" type="email" autocomplete="username" required>
           <label for="password">Password</label>
           <input id="password" name="password" type="password" autocomplete="current-password" required>
-          <p class="form-status" id="loginStatus" role="alert" aria-live="polite"></p>
-          <button class="button button-primary full" type="submit">Continue to dashboard</button>
+          <p class="form-status" id="loginStatus" role="alert" aria-live="polite" x-text="status"></p>
+          <button class="button button-primary full" type="submit" x-bind:disabled="busy" x-text="busy ? 'Signing in…' : 'Continue to dashboard'">Continue to dashboard</button>
         </form>
         <p class="fine-print">Sessions are short-lived. Destructive actions require your password again.</p>
       </div>

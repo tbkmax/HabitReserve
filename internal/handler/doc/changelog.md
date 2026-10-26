@@ -2,6 +2,16 @@
 
 ### Changed
 
+#### 2026-10-26 - Checked Alpine public assets in page tests
+
+- Page-serving tests now require the pinned Alpine CSP bundle and shared Alpine controller on public pages. Navigation links request the refreshed frontend assets.
+
+#### Migration and upgrade notes
+
+No operator action or database migration is required.
+
+### Changed
+
 #### 2026-10-14 - Updated frontend motion asset checks
 
 - Page-serving tests now verify the current motion helper and friends stylesheet cache versions. Public/admin route boundaries and existing modal layout checks remain covered.

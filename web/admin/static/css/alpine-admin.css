@@ -1,0 +1,31 @@
+[x-cloak] { display: none !important; }
+@keyframes alpine-admin-heading-in {
+  from { opacity: 0; transform: translateY(10px); clip-path: inset(0 0 65% 0); }
+  to { opacity: 1; transform: translateY(0); clip-path: inset(0 0 0 0); }
+}
+@keyframes alpine-admin-content-in {
+  from { opacity: 0; transform: translateY(14px) scale(.99); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+.alpine-admin-heading { animation: alpine-admin-heading-in 380ms cubic-bezier(.2,0,0,1) both; }
+.alpine-admin-content { animation: alpine-admin-content-in 480ms cubic-bezier(.2,0,0,1) 100ms both; }
+.button, button, .admin-nav a, .menu-button { transition: color 180ms ease, border-color 180ms ease, background-color 180ms ease, transform 180ms cubic-bezier(.2,0,0,1); }
+.button.alpine-interacting:not(:disabled), button.alpine-interacting:not(:disabled), .admin-nav a.alpine-interacting, .menu-button.alpine-interacting { transform: translateY(-2px); }
+button.alpine-pressed:not(:disabled) { transform: scale(.98); }
+.alpine-admin-dialog-enter { transition: opacity 200ms ease-out; }
+.alpine-admin-dialog-enter-start { opacity: 0; }
+.alpine-admin-dialog-enter-end { opacity: 1; }
+.alpine-admin-dialog-leave { transition: opacity 130ms ease-in; }
+.alpine-admin-dialog-leave { pointer-events: none; }
+.alpine-admin-dialog-leave-start { opacity: 1; }
+.alpine-admin-dialog-leave-end { opacity: 0; }
+.alpine-admin-dialog-enter .dialog { animation: alpine-admin-content-in 300ms cubic-bezier(.2,0,0,1) both; }
+@media (max-width: 760px) {
+  .admin-sidebar { transform: none; clip-path: inset(0 100% 0 0); opacity: 0; pointer-events: none; transition: clip-path 240ms cubic-bezier(.2,0,0,1), opacity 180ms ease; }
+  .menu-open .admin-sidebar { transform: none; clip-path: inset(0); opacity: 1; pointer-events: auto; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .alpine-admin-heading, .alpine-admin-content, .alpine-admin-dialog-enter .dialog { animation: none !important; }
+  .button, button, .admin-nav a, .menu-button, .admin-sidebar, .alpine-admin-dialog-enter, .alpine-admin-dialog-leave { transition: none !important; }
+  .button.alpine-interacting, button.alpine-interacting, .admin-nav a.alpine-interacting, .menu-button.alpine-interacting { transform: none !important; }
+}

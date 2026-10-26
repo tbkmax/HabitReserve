@@ -16,7 +16,7 @@
 #passkeyList li { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; padding: 12px; border: 1px solid var(--hairline); border-radius: var(--radius); }
 .danger-zone { max-width: calc(100% - 304px); margin-top: 24px; border-color: #ff7a17; }
 .button.danger { color: #ff7a17; border-color: #ff7a17; }
-.button.danger:hover:not(:disabled), .button.danger:focus-visible:not(:disabled) { color: #0a0a0a; background: #ff7a17; }
+.button.danger.alpine-interacting:not(:disabled), .button.danger:focus-visible:not(:disabled) { color: #0a0a0a; background: #ff7a17; }
 .button.danger:disabled { opacity: .45; cursor: not-allowed; }
 .color-row { display: grid; grid-template-columns: 56px 1fr; gap: 12px; }
 .color-row input[type="color"] { height: 48px; padding: 4px; }

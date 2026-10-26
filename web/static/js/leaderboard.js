@@ -42,7 +42,7 @@
             totalPages = Math.max(1, result.total_pages || 1);
             rows.innerHTML = result.entries.map(entry => `<tr><td class="rank-number">#${entry.rank}</td><td>${member(entry)}</td>${timeCell(entry.work_seconds)}${timeCell(entry.play_seconds)}${timeCell(entry.total_seconds)}</tr>`).join('');
             if (!result.entries.length) rows.innerHTML = '<tr><td colspan="5">No members on this page.</td></tr>';
-            if (animateRows && result.entries.length) window.HabitReserveMotion?.revealItems(rows.querySelectorAll('tr'));
+            if (animateRows && result.entries.length) window.Alpine?.store('feedback')?.revealItems(rows.querySelectorAll('tr'));
             status.textContent = `${Number(result.total_users).toLocaleString()} ranked member${result.total_users === 1 ? '' : 's'} · completed sessions only`;
             pageLabel.textContent = `Page ${page} of ${totalPages}`; previous.disabled = page <= 1; next.disabled = page >= totalPages;
         } catch (error) { if (version === requestVersion) status.textContent = error.message; }

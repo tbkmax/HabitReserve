@@ -185,82 +185,33 @@ Transforms and opacity are usually cheapest; color changes and clipping may requ
 
 Before delivery, confirm the movement has a purpose and a stable end state; timing matches element size and importance; entrance and exit directions make sense; critical information is visible without motion; reduced-motion and narrow-screen behavior work; keyboard and touch controls stay usable; repeated or interrupted actions do not stack effects; and the effect remains comfortable after many views.
 
-## HabitReserve motion contract
+## HabitReserve Alpine motion contract
 
-### Purpose and implementation boundary
+### Runtime and ownership
 
-Motion should make a change of context legible: which part of a page just appeared, which timer mode became active, or which dialog opened. A uniform fade on every container looks much like the former CSS-only treatment. Give each interaction a deliberate order and a clear trigger while keeping the interface quiet enough to read and operate immediately.
+The public and admin frontends remain plain HTML, CSS, and JavaScript with no build step. Both services serve a pinned, self-hosted Alpine CSP build. Register named `Alpine.data()` components before the Alpine bundle runs. Alpine owns interactive state and triggers; CSS draws the transitions and keyframes. Do not add a separate animation runtime, inline scripts, `unsafe-eval`, or an unpinned CDN dependency. Keep public and admin assets on their separate origins and routes.
 
-The public site is plain HTML, CSS, and JavaScript with no frontend build step. Pages load the pinned, self-hosted `/static/js/vendor/motion-14.0.0.js` before `/static/js/site-motion.js`; the latter reads `window.Motion` and exposes `window.HabitReserveMotion` to feature scripts. Keep the version pinned, self-hosted, and compatible with the page Content Security Policy. Do not use React APIs, an unpinned CDN URL, or inline scripts for these effects. Update the asset URL version when `site-motion.js` changes. CSS still owns static appearance, hover/focus colors, and essential state; Motion owns only the short, event-driven choreography below.
+The public `alpine-ui.js` registers `interactionMotion`, `accountMenu`, `timerUi`, and `publicDialog`, and stores shared feedback in Alpine. The admin `alpine-admin.js` registers `adminShell`, `adminDialog`, and `adminLogin`. Feature scripts keep network and persistence work; they pass presentation state into Alpine components or call the Alpine feedback store after authoritative actions. Avoid letting both imperative DOM writes and Alpine bindings own the same runtime state.
 
-### Motion language
+### Visual language
 
-| Event | Treatment | Trigger and replay rule |
+Use the near-black canvas, hairline borders, white text, restrained accent colors, and pill controls in `DESIGN.txt`. Animation should show direction and completion instead of giving every element the same fade. Each effect has one clear trigger and settles promptly. The shared public stylesheet is `alpine-motion.css`; the private stylesheet is `alpine-admin.css`.
+
+| Trigger | Alpine state or event | Visual response |
 |---|---|---|
-| Initial page view | Keep the sidebar and navigation fixed. Bring in the page heading first with an 8 px rise and fade over 320 ms. Start the primary card or content group about 80 ms later with a 10 px rise and fade over 420 ms. If several sibling cards are visible, stagger up to four starts by 60 ms so the entrance settles within 700 ms. On the home page, the timer card itself is the single primary target unless its heading gets a separate, nonmoving wrapper. | Once per page load. Animate only elements that exist and are visible. Do not restart on auth hydration, resize, SSE reconnection, or background data refresh. |
-| User-requested list change | Newly inserted announcement cards or leaderboard rows fade in over 280 ms, starting 25 ms apart. Keep the first 12 items as the maximum animated batch. A filter or page change can use the same treatment after the new DOM has been inserted. | Only on first load or an explicit load-more, filter, sort, or page action. Do not replay for unchanged records or server-pushed refreshes. |
-| Timer mode change | After the authoritative mode actually changes, move the mode indicator from 4 px below and opacity 0.45 to its resting state over 300 ms. Keep the balance and elapsed-time digits stable. | Once per distinct idle/work/play transition, including a server-confirmed transition. Never animate on each clock tick, render, or SSE snapshot of the same mode. |
-| Dialog open | Reveal the visible panel with an 8 px rise and fade over 280 ms. The backdrop, focus trap, Escape key, and close control must work immediately; animation completion cannot gate focus or opening. | Each deliberate open. Closing may be immediate; if an exit is added, finish it before hiding/removing the panel and allow interruption by a new open. |
-| Buttons and navigation | Preserve the existing CSS hover, pressed, active, and focus-visible states. Use Motion for a specific additional response only when it communicates an action; keep it under 180 ms and within 2 px or 1.02 scale. | On direct user interaction only. Never animate on pointer hover alone in a way that leaves touch or keyboard users without the same state cue. |
+| First page view | Alpine startup once | Heading rises through a short reveal; up to four visible content groups follow in a stagger. The home timer card is one primary group. Do not replay on refresh, auth hydration, resize, or SSE reconnect. |
+| User-requested list change | `feedback.revealItems()` after DOM insertion | Up to twelve visible new records enter from the side, thirty milliseconds apart. Background pushes and unchanged records stay still. |
+| Confirmed timer mode change | `timerUi.renderTimer()` after the server confirms a distinct mode, or immediately for a guest action | The mode indicator lifts into place, its dot sends a single accent ring, and a short line traces beneath the mode label. Balance and elapsed digits remain stable. Optimistic previews, rejected actions, and ordinary ticks do not animate. |
+| Account menu or dialog | `x-show` and Alpine transition classes | The account menu opens from the top-right with a short fade and scale; dialogs reveal the backdrop and panel while focus and Escape remain immediate. Closing can be interrupted safely. |
+| Hover, focus, and press | Alpine `interactionMotion` or `adminShell` applies interaction state | Controls lift at most two pixels, while CSS retains clear color, border, pressed, and focus-visible cues. Keyboard and touch use the same active state language. |
+| Notification | `feedback.showNotification()` | A short opacity response; text and live-region updates do not wait for motion. |
 
-Use opacity and transform for the moving part. Avoid animating layout dimensions, balance digits, large parallax moves, looping decoration, shadows, or the entire sidebar. Preserve the dark canvas, hairline borders, and existing color roles. Keep text readable and controls clickable throughout; do not scale or blur body copy to manufacture a stronger effect. Do not animate an element's `transform` simultaneously from CSS and Motion unless the transforms are on separate wrappers.
+### Accessibility and resilience
 
-### Vanilla JavaScript pattern
+- Resting content remains visible before JavaScript or if an animation fails. Use `x-cloak` only for content that should start hidden, such as a closed menu or dialog.
+- Match `prefers-reduced-motion` before each feedback trigger and cancel active effects when the preference changes or the page backgrounds. CSS disables all nonessential transitions and keyframes under that preference.
+- Never animate balance digits on every tick, use a continuous glow, move the entire desktop sidebar, blur body text, or tie an API action to animation completion.
+- Keep dialog focus, Escape, click outside, disabled states, and ARIA state independent of animation. Admin permissions and destructive-action checks remain server-enforced.
+- Check normal and reduced motion, keyboard and touch, narrow screens, repeated actions, and reconnection. Run the focused Alpine and feature tests plus the relevant Go handler checks.
 
-Use the current global build's `animate()` and `stagger()` APIs. Motion durations and stagger delays are in **seconds**. Select and pass the actual elements so a feature animation cannot accidentally affect a similarly named element elsewhere. Put each trigger behind one helper in `site-motion.js`, and call it only after the feature script has updated the DOM or confirmed a state change.
-
-```js
-const motion = window.Motion;
-const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
-
-function canAnimate() {
-    return Boolean(motion?.animate && motion?.stagger && !reduceMotion.matches);
-}
-
-function revealPage(heading, cards) {
-    if (!canAnimate()) return;
-    if (heading?.getClientRects().length) {
-        motion.animate(heading, {
-            opacity: [0, 1], transform: ['translateY(8px)', 'translateY(0px)'],
-        }, { duration: 0.32, ease: 'easeOut' });
-    }
-    const visibleCards = Array.from(cards).filter(node => node.isConnected && node.getClientRects().length).slice(0, 4);
-    if (!visibleCards.length) return;
-    motion.animate(visibleCards, {
-        opacity: [0, 1], transform: ['translateY(10px)', 'translateY(0px)'],
-    }, {
-        duration: 0.42,
-        delay: motion.stagger(0.06, { startDelay: 0.08 }),
-        ease: [0.22, 0.61, 0.36, 1],
-    });
-}
-
-function revealNewItems(items) {
-    if (!canAnimate()) return;
-    const nodes = Array.from(items).filter(node => node.isConnected && node.getClientRects().length).slice(0, 12);
-    if (!nodes.length) return;
-    motion.animate(nodes, { opacity: [0, 1] }, {
-        duration: 0.28,
-        delay: motion.stagger(0.025),
-        ease: 'easeOut',
-    });
-}
-```
-
-For page entry, use the two ordered calls above instead of applying the same delay to every section. Pass independent targets: do not move a parent card and its heading at the same time. Keep any initial opacity or translation in JavaScript, immediately before `animate()` starts; the HTML and CSS resting state must remain visible if the library is absent or an animation throws. Scope the entrance to above-the-fold content. If a later section needs a first-view reveal, use Motion's `inView()` once for that section and disconnect its observer afterward; do not hide content while waiting for an observer callback. Do not add scroll-linked motion for routine pages.
-
-When a target can be updated or reopened before an animation finishes, retain the returned playback controls for that target. Stop the old animation before starting the new one and explicitly restore the intended resting opacity/transform when an interaction is canceled or the user switches to reduced motion. Motion's `cancel()` returns to initial values, while `stop()` keeps the current visual value; choose deliberately. Do not use animation completion as the source of truth for timer state, focus, fetch completion, or ARIA attributes.
-
-### Accessibility, resilience, and review
-
-- Read `prefers-reduced-motion` before every trigger and respond to changes while the page is open. With reduction enabled, skip nonessential JavaScript motion and CSS pulses; update content, visibility, focus, and state immediately. Never leave an element at opacity 0 or with a translated hit target.
-- Keep the resting layout fully visible before JavaScript runs. Missing Motion, disabled scripts, a failed asset request, and a failed animation must leave all content usable. Never put `opacity: 0` in base CSS as a prerequisite for entrance animation.
-- For dialogs, preserve existing keyboard and focus behavior. For lists, announce data/state changes through the existing text and ARIA behavior; animation is supplemental and must not be the only signal.
-- Check each new effect at normal and reduced motion, with keyboard and touch input, on narrow screens, and after repeat actions or SSE reconnect. Confirm that the active element stays usable, rapid changes do not stack animations, and background updates do not replay entrances. Use the smallest relevant browser test for changed trigger logic; visually inspect the page because timing and legibility are visual properties.
-
-Official Motion references for this implementation: [vanilla JavaScript setup and global script build](https://motion.dev/docs/quick-start), [`animate()` options and playback controls](https://motion.dev/docs/animate), [`stagger()` options](https://motion.dev/docs/stagger), [staggered list example](https://motion.dev/examples/js-stagger), and [`inView()` for one-time viewport triggers](https://motion.dev/docs/inview). These document the APIs; the timings, event rules, and limits above are HabitReserve design choices.
-
-
-### Implementation safeguards
-
-The shared helper limits list reveals to the current viewport and keeps fewer than twenty targets active at once. A list inserted during its parent entrance shares that entrance; a direct timer or dialog interaction settles any moving ancestor before starting. With the pinned Motion 14 bundle, flush pending style-effect writes before restoring resting styles so completion cannot overwrite cleanup. Signed-in timer feedback follows committed server modes; optimistic previews and initial account hydration do not replay it. Notifications use a brief opacity-only response while text, live regions, and dismissal stay independent of animation. Timer glows, digit flashes, typing decoration, and whole-sidebar slides are omitted.
+Alpine's CSP build preserves the current strict script policy. Its `x-transition` works with `x-show` for visibility changes; component methods and the Alpine feedback store trigger the other CSS animations. Keep those methods small and keep complex expressions out of HTML attributes.

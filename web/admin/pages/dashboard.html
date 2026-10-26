@@ -4,10 +4,13 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>HabitReserve — Admin</title>
-  <link rel="stylesheet" href="/admin-static/css/admin.css?v=ADMIN_FRONTEND_VERSION&motion=20261014.4">
+  <link rel="stylesheet" href="/admin-static/css/admin.css?v=ADMIN_FRONTEND_VERSION">
+  <link rel="stylesheet" href="/admin-static/css/alpine-admin.css?v=20261026.1">
+  <script src="/admin-static/js/alpine-admin.js?v=20261026.1" defer></script>
+  <script src="/admin-static/js/vendor/alpine-csp-3.17.4.js" defer></script>
   <script src="/admin-static/js/dashboard.js?v=ADMIN_FRONTEND_VERSION" defer></script>
 </head>
-<body class="dashboard-page">
+<body class="dashboard-page" x-data="adminShell" x-bind:class="menuOpen ? 'menu-open' : ''">
   <a class="skip-link" href="#mainContent">Skip to content</a>
   <aside class="admin-sidebar">
     <a class="wordmark" href="/overview">HABITRESERVE <span>/ ADMIN</span></a>
@@ -29,7 +32,7 @@
 
   <div class="admin-workspace">
     <header class="topbar">
-      <button class="menu-button" id="menuButton" type="button" aria-label="Open navigation" aria-expanded="false">Menu</button>
+      <button class="menu-button" id="menuButton" type="button" aria-label="Open navigation" aria-expanded="false" x-on:click="toggleMenu" x-bind:aria-expanded="menuOpen">Menu</button>
       <div class="environment"><span></span>Private service</div>
       <div class="session-chip" id="sessionChip">Session loading…</div>
     </header>
@@ -83,7 +86,7 @@
     </main>
   </div>
 
-  <div class="dialog-backdrop" id="deleteBackdrop" hidden>
+  <div class="dialog-backdrop" id="deleteBackdrop" x-data="adminDialog" x-cloak x-show="visible" x-transition:enter="alpine-admin-dialog-enter" x-transition:enter-start="alpine-admin-dialog-enter-start" x-transition:enter-end="alpine-admin-dialog-enter-end" x-transition:leave="alpine-admin-dialog-leave" x-transition:leave-start="alpine-admin-dialog-leave-start" x-transition:leave-end="alpine-admin-dialog-leave-end">
     <section class="dialog" role="dialog" aria-modal="true" aria-labelledby="deleteTitle" aria-describedby="deleteDescription">
       <button class="dialog-close" id="deleteClose" type="button" aria-label="Close deletion review">×</button>
       <p class="eyebrow danger-text">Permanent account deletion</p>
@@ -103,7 +106,7 @@
       </form>
     </section>
   </div>
-  <div class="dialog-backdrop" id="detailBackdrop" hidden>
+  <div class="dialog-backdrop" id="detailBackdrop" x-data="adminDialog" x-cloak x-show="visible" x-transition:enter="alpine-admin-dialog-enter" x-transition:enter-start="alpine-admin-dialog-enter-start" x-transition:enter-end="alpine-admin-dialog-enter-end" x-transition:leave="alpine-admin-dialog-leave" x-transition:leave-start="alpine-admin-dialog-leave-start" x-transition:leave-end="alpine-admin-dialog-leave-end">
     <section class="dialog" role="dialog" aria-modal="true" aria-labelledby="detailTitle" aria-describedby="detailDescription">
       <button class="dialog-close" id="detailClose" type="button" aria-label="Close user details">×</button>
       <p class="eyebrow">Account details</p><h2 id="detailTitle">User</h2>

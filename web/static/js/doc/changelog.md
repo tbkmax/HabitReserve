@@ -1,5 +1,16 @@
 # `web/static/js` changelog
 
+### Changed
+
+#### 2026-10-26 - Moved public presentation to Alpine
+
+- Shared Alpine components now own the account menu, timer display state, dialog visibility, and motion triggers. Feature scripts still own network and timer persistence; mode feedback runs only for confirmed state changes or guest actions.
+- Removed the old Motion helper and its tests. New tests cover Alpine registration, reduced motion, repeated feedback, and Escape focus.
+
+#### Migration and upgrade notes
+
+No operator action or database migration is required. The Alpine CSP bundle is self-hosted under `/static/`.
+
 ### Fixed
 
 #### 2026-10-14 - Aligned motion triggers and cleanup with the motion contract

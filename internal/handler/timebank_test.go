@@ -132,8 +132,8 @@ func TestDownloadPageDoesNotServeInstallerFromPublicServer(t *testing.T) {
 		[]byte(`href="https://github.com/tbkmax/HabitReserve_Clients/releases"`),
 		[]byte(`rel="noopener noreferrer"`),
 		[]byte(`/static/css/download.css?v=20261009.2`),
-		[]byte(`site-motion.js?v=20261014.4`),
-		[]byte(`vendor/motion-14.0.0.js`),
+		[]byte(`alpine-ui.js?v=20261026.1`),
+		[]byte(`vendor/alpine-csp-3.17.4.js`),
 	} {
 		if !bytes.Contains(response.Body.Bytes(), fragment) {
 			t.Errorf("download page missing %q", fragment)
@@ -239,7 +239,7 @@ func TestUpdatesPageUsesDedicatedAssets(t *testing.T) {
 	if response.Code != http.StatusOK {
 		t.Fatalf("updates page status=%d", response.Code)
 	}
-	for _, fragment := range [][]byte{[]byte(`data-nav-key="updates"`), []byte(`announcements.css?v=20260916.1`), []byte(`announcements.js?v=20261007.1`), []byte(`site-motion.js?v=20261014.4`), []byte(`vendor/motion-14.0.0.js`), []byte("Read-only archive")} {
+	for _, fragment := range [][]byte{[]byte(`data-nav-key="updates"`), []byte(`announcements.css?v=20260916.1`), []byte(`announcements.js?v=20261026.1`), []byte(`alpine-ui.js?v=20261026.1`), []byte(`vendor/alpine-csp-3.17.4.js`), []byte("Read-only archive")} {
 		if !bytes.Contains(response.Body.Bytes(), fragment) {
 			t.Errorf("updates page missing %q", fragment)
 		}

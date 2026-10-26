@@ -1,0 +1,99 @@
+/* Alpine owns the triggers. These keyframes only draw the requested state change. */
+@keyframes alpine-heading-in {
+    from { opacity: 0; transform: translateY(10px); clip-path: inset(0 0 65% 0); }
+    to { opacity: 1; transform: translateY(0); clip-path: inset(0 0 0 0); }
+}
+@keyframes alpine-card-in {
+    from { opacity: 0; transform: translateY(14px) scale(.985); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes alpine-list-in {
+    from { opacity: 0; transform: translateX(8px); }
+    to { opacity: 1; transform: translateX(0); }
+}
+@keyframes alpine-mode-in {
+    0% { opacity: .45; transform: translateY(8px); }
+    55% { opacity: 1; transform: translateY(-3px); }
+    100% { opacity: 1; transform: translateY(0); }
+}
+@keyframes alpine-mode-ring {
+    0% { opacity: .7; transform: scale(.45); }
+    100% { opacity: 0; transform: scale(2.8); }
+}
+@keyframes alpine-mode-underline {
+    from { opacity: .8; transform: scaleX(0); }
+    to { opacity: 0; transform: scaleX(1); }
+}
+@keyframes alpine-dialog-in {
+    from { opacity: 0; transform: translateY(12px) scale(.98); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes alpine-toast-in {
+    from { opacity: .35; }
+    to { opacity: 1; }
+}
+.alpine-page-heading { animation: alpine-heading-in 380ms cubic-bezier(.2, 0, 0, 1) var(--alpine-motion-delay, 0ms) both; }
+.alpine-page-card { animation: alpine-card-in 480ms cubic-bezier(.2, 0, 0, 1) var(--alpine-motion-delay, 0ms) both; }
+.alpine-list-item { animation: alpine-list-in 300ms cubic-bezier(.2, 0, 0, 1) var(--alpine-motion-delay, 0ms) both; }
+.alpine-mode-change { animation: alpine-mode-in 380ms cubic-bezier(.2, 0, 0, 1) both; }
+.mode-indicator .mode-dot { position: relative; }
+.mode-indicator.working .mode-dot { color: var(--accent-breeze); }
+.mode-indicator.playing .mode-dot { color: var(--accent-sunset); }
+.alpine-mode-change .mode-dot::after {
+    content: '';
+    position: absolute;
+    inset: -3px;
+    border: 1px solid currentColor;
+    border-radius: 50%;
+    animation: alpine-mode-ring 430ms ease-out both;
+}
+.alpine-mode-change .mode-label { position: relative; }
+.alpine-mode-change .mode-label::after {
+    content: '';
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: -4px;
+    height: 1px;
+    background: currentColor;
+    transform-origin: left;
+    animation: alpine-mode-underline 430ms ease-out both;
+}
+.alpine-dialog-open { animation: alpine-dialog-in 300ms cubic-bezier(.2, 0, 0, 1) both; }
+.alpine-toast-in { animation: alpine-toast-in 200ms ease-out both; }
+
+/* Alpine's interaction controller applies this to pointer and keyboard states. */
+.btn, .button, button, .sidebar-link, .account-trigger, .account-menu a, .admin-nav a {
+    transition: color 180ms ease, border-color 180ms ease, background-color 180ms ease, transform 180ms cubic-bezier(.2, 0, 0, 1);
+}
+.btn.alpine-interacting:not(:disabled),
+.button.alpine-interacting:not(:disabled),
+button.alpine-interacting:not(:disabled),
+.account-trigger.alpine-interacting,
+.sidebar-link.alpine-interacting,
+.account-menu a.alpine-interacting,
+.admin-nav a.alpine-interacting { transform: translateY(-2px); }
+button.alpine-pressed:not(:disabled), .btn.alpine-pressed:not(:disabled) { transform: scale(.98); }
+
+.account-menu.alpine-menu-enter { transition: opacity 180ms ease-out, transform 180ms cubic-bezier(.2, 0, 0, 1); transform-origin: top right; }
+.account-menu.alpine-menu-enter-start { opacity: 0; transform: translateY(-6px) scale(.96); }
+.account-menu.alpine-menu-enter-end { opacity: 1; transform: translateY(0) scale(1); }
+.account-menu.alpine-menu-leave { transition: opacity 120ms ease-in, transform 120ms ease-in; transform-origin: top right; }
+.account-menu.alpine-menu-leave-start { opacity: 1; transform: translateY(0) scale(1); }
+.account-menu.alpine-menu-leave-end { opacity: 0; transform: translateY(-4px) scale(.98); }
+[x-cloak] { display: none !important; }
+.alpine-backdrop-enter { transition: opacity 180ms ease-out; }
+.alpine-backdrop-enter-start { opacity: 0; }
+.alpine-backdrop-enter-end { opacity: 1; }
+.alpine-backdrop-leave { transition: opacity 120ms ease-in; }
+.alpine-backdrop-leave-start { opacity: 1; }
+.alpine-backdrop-leave-end { opacity: 0; }
+
+@media (prefers-reduced-motion: reduce) {
+    .alpine-page-heading, .alpine-page-card, .alpine-list-item,
+    .alpine-mode-change, .alpine-dialog-open, .alpine-toast-in { animation: none !important; }
+    .alpine-mode-change .mode-dot::after, .alpine-mode-change .mode-label::after { animation: none !important; content: none; }
+    .btn, .button, button, .sidebar-link, .account-trigger, .account-menu a, .admin-nav a,
+    .account-menu.alpine-menu-enter, .account-menu.alpine-menu-leave,
+    .alpine-backdrop-enter, .alpine-backdrop-leave { transition: none !important; transform: none !important; }
+}

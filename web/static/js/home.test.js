@@ -42,7 +42,7 @@ function timerHarness(api, motion) {
         constructor(...args) { super(...(args.length ? args : [now])); }
         static now() { return now; }
     }
-    const window = { TimeBankAuth: { api }, HabitReserveMotion: motion, performance: { now: () => mono }, addEventListener() {} };
+    const window = { TimeBankAuth: { api }, Alpine: {store: () => motion}, performance: { now: () => mono }, addEventListener() {} };
     const context = {
         Date: ClockDate, document, window,
         localStorage: {

@@ -58,7 +58,7 @@
             if (!append) feed.replaceChildren();
             const newCards = values.slice().reverse().map(updateCard);
             newCards.forEach(card => feed.append(card));
-            if (append || !loadedOnce) window.HabitReserveMotion?.revealItems(newCards);
+            if (append || !loadedOnce) window.Alpine?.store('feedback')?.revealItems(newCards);
             loadedOnce = true;
             if (values.length) oldestID = Math.min(...values.map(value => Number(value.id)));
             loadMore.hidden = values.length < 50;

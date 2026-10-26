@@ -26,7 +26,7 @@ test:
 	node --test web/static/js/direct-messages.test.js
 	node --test web/static/js/home.test.js
 	node --test web/static/js/passkey.test.js
-	node --test web/static/js/site-motion.test.js
+	node --test web/static/js/alpine-ui.test.js
 
 build:
 	go build -o bin/server ./cmd/server

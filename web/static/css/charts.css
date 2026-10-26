@@ -275,7 +275,7 @@ body {
     cursor: pointer;
 }
 
-.range-row button:hover,
+.range-row button.alpine-interacting,
 .range-row button[aria-pressed="true"] {
     color: var(--ink);
     border-color: rgba(255, 255, 255, 0.35);

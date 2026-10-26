@@ -142,8 +142,12 @@
         if (!root) {
             root = document.createElement('div');
             root.dataset.accountMenu = '';
+            root.setAttribute('x-data', 'accountMenu');
+            root.setAttribute('x-on:click.outside', 'dismiss');
+            root.setAttribute('x-on:keydown.escape.window', 'close');
             document.body.appendChild(root);
         }
+        if (!root.hasAttribute('x-data')) root.setAttribute('x-data', 'accountMenu');
         root.classList.add('account-control');
         const data = await account();
         const signedIn = Boolean(data);
@@ -151,40 +155,15 @@
         const name = data?.profile?.display_name || data?.user?.email || 'Account';
         const initial = name.trim().charAt(0).toUpperCase();
         root.innerHTML = `
-            <button class="account-trigger" type="button" aria-label="${signedIn ? 'Open account menu' : 'Open sign in menu'}" aria-expanded="false">
+            <button class="account-trigger" type="button" aria-label="${signedIn ? 'Open account menu' : 'Open sign in menu'}" x-ref="trigger" x-on:click="toggle" x-bind:aria-expanded="open" aria-expanded="false">
                 ${signedIn ? escapeHTML(initial) : userIcon()}
             </button>
-            <div class="account-menu" hidden>
+            <div class="account-menu" x-cloak x-show="open" x-transition:enter="alpine-menu-enter" x-transition:enter-start="alpine-menu-enter-start" x-transition:enter-end="alpine-menu-enter-end" x-transition:leave="alpine-menu-leave" x-transition:leave-start="alpine-menu-leave-start" x-transition:leave-end="alpine-menu-leave-end">
                 <div class="account-menu-label">${signedIn ? escapeHTML(name) : 'Continue as guest'}</div>
 				${signedIn
-					? `<a href="/profile/${data.profile.user_id}">Profile</a><a href="/settings">Settings</a><button class="account-logout" type="button">Log out</button>`
+					? `<a href="/profile/${data.profile.user_id}">Profile</a><a href="/settings">Settings</a><button class="account-logout" x-ref="logout" x-on:click="logout" type="button">Log out</button>`
                     : '<a href="/register">Register</a><a href="/login">Log in</a>'}
             </div>`;
-        const trigger = root.querySelector('.account-trigger');
-        const menu = root.querySelector('.account-menu');
-		const logout = root.querySelector('.account-logout');
-		if (logout) logout.addEventListener('click', async () => {
-			logout.disabled = true;
-			try { await api('/api/logout', { method: 'POST' }); } finally { currentUserID = null; window.location.assign('/'); }
-		});
-        trigger.addEventListener('click', () => {
-            const opening = menu.hidden;
-            menu.hidden = !opening;
-            trigger.setAttribute('aria-expanded', String(opening));
-        });
-        document.addEventListener('click', event => {
-            if (!root.contains(event.target)) {
-                menu.hidden = true;
-                trigger.setAttribute('aria-expanded', 'false');
-            }
-        });
-        document.addEventListener('keydown', event => {
-            if (event.key === 'Escape' && !menu.hidden) {
-                menu.hidden = true;
-                trigger.setAttribute('aria-expanded', 'false');
-                trigger.focus();
-            }
-        });
         if (signedIn) {
 			heartbeatPresence().catch(() => {});
 			presenceTimer = setInterval(() => heartbeatPresence().catch(() => {}), 60000);

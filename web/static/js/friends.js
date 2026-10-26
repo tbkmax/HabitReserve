@@ -158,12 +158,11 @@
 	}
 
 	async function openDM(userID) {
-		if (dmBackdrop.hidden) {
+		if (!window.Alpine.$data(dmBackdrop).visible) {
 			focusBeforeDM = document.activeElement;
 			dmReturnUserID = Number(userID);
 		}
-		activeDM = Number(userID); typingSentAt = 0; typingActive = false; dmError.textContent = ''; hideTyping(); dmBackdrop.hidden = false; document.body.classList.add('dm-open');
-		window.HabitReserveMotion?.openDialog(dmPanel);
+		activeDM = Number(userID); typingSentAt = 0; typingActive = false; dmError.textContent = ''; hideTyping(); window.Alpine.$data(dmBackdrop).show(); document.body.classList.add('dm-open');
 		dmClose.focus();
 		try {
 			await refreshDM(activeDM, true);
@@ -192,8 +191,7 @@
 	}
 	function closeDM() {
 		stopTyping(); activeDM = null; currentMessages = []; hideTyping();
-		window.HabitReserveMotion?.closeDialog(dmPanel);
-		dmBackdrop.hidden = true; document.body.classList.remove('dm-open');
+		window.Alpine.$data(dmBackdrop).hide(); document.body.classList.remove('dm-open');
 		const returnTarget = focusBeforeDM?.isConnected ? focusBeforeDM :
 			grid.querySelector(`[data-user-id="${dmReturnUserID}"] [data-action="message"]`);
 		(returnTarget || search).focus();

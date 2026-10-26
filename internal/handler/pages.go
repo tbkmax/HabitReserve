@@ -11,7 +11,7 @@ import (
 )
 
 const (
-	frontendVersion = "20261010.1"
+	frontendVersion = "20261026.1"
 	pageIconLinks   = `<link rel="icon" href="/static/icons/habitreserve.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/static/icons/habitreserve-192.png"><link rel="manifest" href="/static/icons/site.webmanifest">`
 )
 

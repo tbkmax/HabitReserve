@@ -7,17 +7,18 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="/static/css/pages.css">
-    <link rel="stylesheet" href="/static/css/navigation.css?v=20261014.4">
-    <link rel="stylesheet" href="/static/css/account-nav.css">
+    <link rel="stylesheet" href="/static/css/pages.css?v=20261026.1">
+    <link rel="stylesheet" href="/static/css/navigation.css?v=20261026.1">
+    <link rel="stylesheet" href="/static/css/account-nav.css?v=20261026.1">
     <link rel="stylesheet" href="/static/css/friends.css?v=20261014.4">
-    <script src="/static/js/vendor/motion-14.0.0.js" defer></script>
-    <script src="/static/js/site-motion.js?v=20261014.4" defer></script>
-    <script src="/static/js/account-nav.js?v=20261014.4" defer></script>
+    <link rel="stylesheet" href="/static/css/alpine-motion.css?v=20261026.1">
+    <script src="/static/js/alpine-ui.js?v=20261026.1" defer></script>
+    <script src="/static/js/vendor/alpine-csp-3.17.4.js" defer></script>
+    <script src="/static/js/account-nav.js?v=20261026.1" defer></script>
     <script src="/static/js/direct-messages.js?v=20260916.1" defer></script>
-    <script src="/static/js/friends.js?v=20261007.1" defer></script>
+    <script src="/static/js/friends.js?v=20261026.1" defer></script>
 </head>
-<body class="app-with-sidebar">
+<body class="app-with-sidebar" x-data="interactionMotion">
     <!-- APP_NAVIGATION -->
     <main class="page-shell friends-shell">
         <header class="friends-header">
@@ -32,7 +33,7 @@
         <p class="friends-status" id="friendsStatus" role="status">Loading friends…</p>
         <section class="friends-grid" id="friendsGrid" aria-live="polite"></section>
     </main>
-    <div class="dm-backdrop" id="dmBackdrop" hidden>
+    <div class="dm-backdrop" id="dmBackdrop" x-data="publicDialog" x-cloak x-show="visible" x-transition:enter="alpine-backdrop-enter" x-transition:enter-start="alpine-backdrop-enter-start" x-transition:enter-end="alpine-backdrop-enter-end" x-transition:leave="alpine-backdrop-leave" x-transition:leave-start="alpine-backdrop-leave-start" x-transition:leave-end="alpine-backdrop-leave-end">
         <section class="dm-panel" role="dialog" aria-modal="true" aria-labelledby="dmTitle">
             <header class="dm-header"><div><p class="eyebrow">Direct message</p><h2 id="dmTitle">Conversation</h2><p class="dm-account" id="dmAccount"></p></div><button class="dm-close" id="dmClose" type="button" aria-label="Close conversation">×</button></header>
             <div class="dm-messages" id="dmMessages" aria-live="polite"></div>

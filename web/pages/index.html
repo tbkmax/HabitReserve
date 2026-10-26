@@ -7,56 +7,57 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="/static/css/navigation.css?v=20261014.4">
-    <link rel="stylesheet" href="/static/css/home.css?v=20261014.4">
-    <link rel="stylesheet" href="/static/css/account-nav.css">
-    <script src="/static/js/vendor/motion-14.0.0.js" defer></script>
-    <script src="/static/js/site-motion.js?v=20261014.4" defer></script>
-    <script src="/static/js/account-nav.js?v=20261014.4" defer></script>
+    <link rel="stylesheet" href="/static/css/navigation.css?v=20261026.1">
+    <link rel="stylesheet" href="/static/css/home.css?v=20261026.1">
+    <link rel="stylesheet" href="/static/css/account-nav.css?v=20261026.1">
+    <link rel="stylesheet" href="/static/css/alpine-motion.css?v=20261026.1">
+    <script src="/static/js/alpine-ui.js?v=20261026.1" defer></script>
+    <script src="/static/js/vendor/alpine-csp-3.17.4.js" defer></script>
+    <script src="/static/js/account-nav.js?v=20261026.1" defer></script>
 </head>
-<body class="app-with-sidebar">
+<body class="app-with-sidebar" x-data="interactionMotion">
 
     <!-- APP_NAVIGATION -->
 
     <div class="toast" id="toast" aria-live="polite" aria-atomic="true"></div>
 
-    <div class="timer-card" id="timerCard">
+    <div class="timer-card" id="timerCard" x-data="timerUi" x-bind:class="inDebt ? 'in-debt' : ''">
         <p class="eyebrow">HabitReserve</p>
 
-        <div class="time-display" id="timeDisplay" aria-label="Current HabitReserve">00:00:00</div>
+        <div class="time-display" id="timeDisplay" aria-label="Current HabitReserve" x-text="balance" x-bind:class="inDebt ? 'negative' : ''">00:00:00</div>
 
-        <div class="activity-timer" id="activityTimer">
-            <span class="activity-timer-label" id="activityTimerLabel">Activity Time</span>
+        <div class="activity-timer" id="activityTimer" x-bind:class="activityMode">
+            <span class="activity-timer-label" id="activityTimerLabel" x-text="activityLabel">Activity Time</span>
             <div class="activity-time-row">
-                <span class="activity-time-display" id="activityTimeDisplay" aria-live="off">00:00:00</span>
+                <span class="activity-time-display" id="activityTimeDisplay" aria-live="off" x-text="activityTime" x-bind:aria-label="activityLabel + ': ' + activityTime">00:00:00</span>
                 <button class="activity-reset-btn" id="btnResetActivity" type="button"
-                    title="Undo this activity and reset its time" aria-label="Undo this activity and reset its time">
+                    title="Undo this activity and reset its time" aria-label="Undo this activity and reset its time" disabled x-bind:aria-label="resetLabel" x-bind:disabled="resetDisabled">
                     &#8634;
                 </button>
             </div>
         </div>
 
-        <div class="mode-indicator" id="modeIndicator">
-            <span class="mode-dot idle" id="modeDot"></span>
-            <span class="mode-label" id="modeLabel">READY</span>
+        <div class="mode-indicator" id="modeIndicator" x-ref="modeIndicator" x-bind:class="mode">
+            <span class="mode-dot" id="modeDot" x-bind:class="mode"></span>
+            <span class="mode-label" id="modeLabel" x-text="modeText">READY</span>
         </div>
 
         <hr class="divider" aria-hidden="true">
 
         <div class="button-row">
-            <button class="btn" id="btnWork" title="Start earning time">
+            <button class="btn" id="btnWork" title="Start earning time" x-bind:class="mode === 'working' ? 'primary' : ''" x-bind:disabled="controlsDisabled" x-text="mode === 'working' ? 'Working…' : 'Start Working'">
                 Start Working
             </button>
-            <button class="btn" id="btnPlay" title="Start using earned time">
+            <button class="btn" id="btnPlay" title="Start using earned time" x-bind:class="mode === 'playing' ? 'primary' : ''" x-bind:disabled="controlsDisabled" x-text="mode === 'playing' ? 'Playing…' : 'Start Playing'">
                 Start Playing
             </button>
-            <button class="btn stop-btn" id="btnStop" title="Stop timer">
+            <button class="btn stop-btn" id="btnStop" title="Stop timer" disabled x-bind:disabled="controlsDisabled || mode === 'idle'">
                 Stop
             </button>
         </div>
 
     </div>
 
-    <script src="/static/js/home.js?v=20261014.4" defer></script>
+    <script src="/static/js/home.js?v=20261026.1" defer></script>
 </body>
 </html>

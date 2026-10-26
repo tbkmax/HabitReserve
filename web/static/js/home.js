@@ -530,9 +530,9 @@
             toast.classList.add('alert-toast');
         }
         toast.classList.add('visible');
-        window.HabitReserveMotion?.showNotification?.(toast);
+        window.Alpine?.store('feedback')?.showNotification?.(toast);
         toastTimeout = setTimeout(() => {
-            window.HabitReserveMotion?.closeDialog?.(toast);
+            window.Alpine?.store('feedback')?.closeDialog?.(toast);
             toast.classList.remove('visible');
             toastTimeout = null;
         }, isAlert ? 4000 : 2200);
@@ -570,6 +570,38 @@
     }
 
     function updateDisplay() {
+        const alpineTimer = window.Alpine?.$data?.(timerCard);
+        if (typeof alpineTimer?.renderTimer === 'function') {
+            let announce = false;
+            if (authResolved) {
+                const confirmedMode = signedIn ? v2CommittedState?.mode : mode;
+                if (confirmedMode != null) {
+                    announce = displayedMode !== null && displayedMode !== confirmedMode && mode === confirmedMode;
+                    displayedMode = confirmedMode;
+                }
+            }
+            const activityLabel = activityMode === 'working' ? 'Working Time' :
+                activityMode === 'playing' ? 'Playing Time' : 'Activity Time';
+            let modeText = mode === 'working' ? 'WORKING' : mode === 'playing' ? 'PLAYING' : 'READY';
+            if (!authResolved) modeText = connectionState === 'reconnecting' ? 'RECONNECTING' : 'CONNECTING';
+            else if (actionInFlight) modeText += ' · SAVING';
+            else if (connectionState === 'reconnecting') modeText += ' · RECONNECTING';
+            alpineTimer.renderTimer({
+                balance: formatTime(timeBank),
+                activityTime: formatTime(activityElapsed),
+                activityLabel,
+                activityMode: activityMode || 'idle',
+                mode,
+                modeText,
+                inDebt: timeBank < 0,
+                resetDisabled: !activityMode || activityElapsed <= 0 || (actionInFlight && !v2Snapshot),
+                controlsDisabled: actionInFlight && !v2Snapshot,
+                announce,
+            });
+            window.Alpine.nextTick(fitTimeDisplay);
+            updatePageTitle();
+            return;
+        }
         timeDisplay.textContent = formatTime(timeBank);
         fitTimeDisplay();
         activityTimeDisplay.textContent = formatTime(activityElapsed);
@@ -606,7 +638,7 @@
             const confirmedMode = signedIn ? v2CommittedState?.mode : mode;
             if (confirmedMode != null) {
                 if (displayedMode !== null && displayedMode !== confirmedMode && mode === confirmedMode) {
-                    window.HabitReserveMotion?.modeChange(modeIndicator);
+                    window.Alpine?.store('feedback')?.modeChange(modeIndicator);
                 }
                 displayedMode = confirmedMode;
             }
@@ -616,6 +648,10 @@
     }
 
     function updateModeUI() {
+        if (typeof window.Alpine?.$data?.(timerCard)?.renderTimer === 'function') {
+            updateDisplay();
+            return;
+        }
         modeDot.classList.remove('idle', 'working', 'playing');
         modeIndicator.classList.remove('working', 'playing');
         modeLabel.textContent = 'READY';
@@ -638,6 +674,10 @@
     }
 
     function updateButtonStates() {
+        if (typeof window.Alpine?.$data?.(timerCard)?.renderTimer === 'function') {
+            updateDisplay();
+            return;
+        }
         if (mode === 'working') {
             btnWork.textContent = 'Working…';
             btnWork.classList.add('primary');

@@ -1,5 +1,15 @@
 # `web/static/css` changelog
 
+### Changed
+
+#### 2026-10-26 - Added Alpine-driven motion language
+
+- Shared CSS now draws deliberate page, list, timer, menu, dialog, notification, and control responses from Alpine state. The timer mode indicator adds a single accent ring and short underline; reduced-motion users receive immediate state updates.
+
+#### Migration and upgrade notes
+
+No operator action or database migration is required.
+
 ### Fixed
 
 #### 2026-10-14 - Removed distracting timer and typing animation

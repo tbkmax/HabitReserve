@@ -171,13 +171,13 @@ body {
     -webkit-tap-highlight-color: transparent;
 }
 
-.activity-reset-btn:hover {
+.activity-reset-btn.alpine-interacting {
     border-color: var(--hairline-hover);
     color: var(--ink);
     background-color: rgba(255, 255, 255, 0.04);
 }
 
-.activity-reset-btn:active {
+.activity-reset-btn.alpine-pressed {
     transform: scale(0.98);
 }
 
@@ -283,12 +283,12 @@ body {
     overflow: hidden;
 }
 
-.btn:hover {
+.btn.alpine-interacting {
     border-color: var(--hairline-hover);
     background-color: rgba(255, 255, 255, 0.03);
 }
 
-.btn:active {
+.btn.alpine-pressed {
     background-color: rgba(255, 255, 255, 0.06);
     transform: scale(0.98);
 }
@@ -305,13 +305,13 @@ body {
     font-weight: 400;
 }
 
-.btn.primary:hover {
+.btn.primary.alpine-interacting {
     background-color: #fafaf7;
     border-color: #fafaf7;
     color: #0a0a0a;
 }
 
-.btn.primary:active {
+.btn.primary.alpine-pressed {
     background-color: #e8e8e5;
     border-color: #e8e8e5;
 }
@@ -320,7 +320,7 @@ body {
     border-color: rgba(255, 255, 255, 0.1);
     color: var(--body-mid);
 }
-.btn.stop-btn:hover {
+.btn.stop-btn.alpine-interacting {
     border-color: rgba(255, 255, 255, 0.25);
     color: var(--body);
     background-color: rgba(255, 255, 255, 0.02);
@@ -411,7 +411,7 @@ body {
     .mode-indicator, .mode-dot, .mode-label, .btn {
         transition: none;
     }
-    .activity-reset-btn:active, .btn:active {
+    .activity-reset-btn.alpine-pressed, .btn.alpine-pressed {
         transform: none;
     }
 }

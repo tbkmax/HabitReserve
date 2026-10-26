@@ -102,7 +102,7 @@ When `user.Store` changes, update the in-memory store in `internal/handler/auth_
 - Use plain HTML, CSS, and JavaScript unless a framework is explicitly requested.
 - Only `/static/` is public. Page files are read by Go; shared navigation replaces `<!-- APP_NAVIGATION -->`.
 - For a new sidebar page, update the page, route, `TimeBankServer` allowlist, shared navigation, assets, cache version when appropriate, and handler tests.
-- Reuse shared CSS and follow `doc/DESIGN.txt`. `account-nav.js` owns shared signed-in navigation/presence; `direct-messages.js` owns shared DM behavior; `site-motion.js` owns shared animations and must respect reduced-motion settings. The Motion library is vendored in `web/static/js/vendor/`.
+- Reuse shared CSS and follow `doc/DESIGN.txt`. `account-nav.js` owns shared signed-in navigation/presence; `direct-messages.js` owns shared DM behavior. Alpine CSP is vendored in both public and admin static trees. `alpine-ui.js` and `alpine-admin.js` own interactive presentation state and trigger the CSS animation rules in their matching stylesheets; respect reduced-motion settings.
 - Keep `EventSource` reconnect and authoritative reload behavior safe after transient failures.
 
 ## Verification
@@ -112,7 +112,7 @@ Run the smallest focused checks first, then the relevant broader suite for subst
 ```text
 go test ./...
 go vet ./...
-node --test web/static/js/account-nav.test.js web/static/js/direct-messages.test.js web/static/js/home.test.js web/static/js/site-motion.test.js
+node --test web/static/js/account-nav.test.js web/static/js/direct-messages.test.js web/static/js/home.test.js web/static/js/alpine-ui.test.js
 node --test web/admin/static/js/dashboard.test.js
 cd ../../HabitReserve_Clients && python -m pytest
 make test

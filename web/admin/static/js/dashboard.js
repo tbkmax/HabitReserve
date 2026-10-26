@@ -18,6 +18,26 @@
   let auditPage = 1;
   let auditTotalPages = 1;
 
+  function dialogState(id) {
+    const element = document.getElementById(id);
+    const state = globalThis.Alpine?.$data?.(element);
+    return typeof state?.show === 'function' ? state : null;
+  }
+  function showDialog(id) {
+    const state = dialogState(id);
+    if (state) state.show();
+    else document.getElementById(id).hidden = false;
+  }
+  function hideDialog(id) {
+    const state = dialogState(id);
+    if (state) state.hide();
+    else document.getElementById(id).hidden = true;
+  }
+  function dialogOpen(id) {
+    const state = dialogState(id);
+    return state ? state.visible : !document.getElementById(id).hidden;
+  }
+
   document.querySelectorAll('[data-page]').forEach(item => item.hidden = item.dataset.page !== view);
   document.querySelectorAll('[data-view]').forEach(item => { if (item.dataset.view === view) { item.classList.add('active'); item.setAttribute('aria-current', 'page'); } });
   document.title = `HabitReserve — ${view[0].toUpperCase() + view.slice(1)}`;
@@ -140,12 +160,12 @@
     document.getElementById('selfDeletionMessage').textContent = '';
     document.getElementById('statusReason').value = '';
     document.getElementById('statusMessage').textContent = '';
-    backdrop.hidden = false;
+    showDialog('detailBackdrop');
     document.body.classList.add('dialog-open');
-    document.getElementById('detailClose').focus();
+    if (!dialogState('detailBackdrop')) document.getElementById('detailClose').focus();
     try {
       const detail = await jsonFetch(`/api/users/${user.id}`);
-      if (detailTarget?.id !== user.id || backdrop.hidden) return;
+      if (detailTarget?.id !== user.id || !dialogOpen('detailBackdrop')) return;
       const fields = [['Legacy email (unverified)', detail.user.email || 'None'], ['Account ID', `#${detail.user.id}`],
         ['Created', formatDateTime(detail.user.created_at)], ['Last activity', formatDateTime(detail.user.last_activity)],
         ['Cleanup status', detail.user.status.replaceAll('_', ' ')], ['Account status', (detail.user.moderation_status || 'active').replaceAll('_', ' ')],
@@ -171,7 +191,7 @@
   }
 
   function closeDetail() {
-    document.getElementById('detailBackdrop').hidden = true;
+    hideDialog('detailBackdrop');
     document.body.classList.remove('dialog-open');
     detailTarget = null;
     if (detailTrigger) detailTrigger.focus();
@@ -229,8 +249,8 @@
     document.getElementById('deleteDescription').textContent = 'Loading the authoritative impact preview…';
     document.getElementById('requiredUsername').textContent = user.username;
     document.getElementById('deleteStatus').textContent = '';
-    form.reset(); form.hidden = true; grid.hidden = true; policy.hidden = true; backdrop.hidden = false; document.body.classList.add('dialog-open');
-    document.getElementById('deleteClose').focus();
+    form.reset(); form.hidden = true; grid.hidden = true; policy.hidden = true; showDialog('deleteBackdrop'); document.body.classList.add('dialog-open');
+    if (!dialogState('deleteBackdrop')) document.getElementById('deleteClose').focus();
     try {
       const preview = await jsonFetch(`/api/users/${user.id}/deletion-preview`);
       document.getElementById('deleteDescription').textContent = `Access stops immediately. Permanent cleanup begins after ${preview.grace_days || 7} days. Restore the account before then to cancel.`;
@@ -245,7 +265,7 @@
   }
 
   function closeDelete() {
-    document.getElementById('deleteBackdrop').hidden = true; document.body.classList.remove('dialog-open'); activeTarget = null;
+    hideDialog('deleteBackdrop'); document.body.classList.remove('dialog-open'); activeTarget = null;
     if (dialogTrigger) dialogTrigger.focus();
   }
 
@@ -293,7 +313,6 @@
   });
 
   document.getElementById('logoutButton').addEventListener('click', async () => { try { await jsonFetch('/api/session', {method: 'DELETE'}); } finally { location.assign('/login'); } });
-  document.getElementById('menuButton').addEventListener('click', event => { const open = document.body.classList.toggle('menu-open'); event.currentTarget.setAttribute('aria-expanded', String(open)); });
   document.getElementById('userSearchForm').addEventListener('submit', event => { event.preventDefault(); search = event.currentTarget.search.value.trim(); page = 1; loadUsers(); });
   document.querySelectorAll('.table-sort').forEach(button => button.addEventListener('click', () => { if (sortField === button.dataset.sort) sortDirection = sortDirection === 'asc' ? 'desc' : 'asc'; else { sortField = button.dataset.sort; sortDirection = button.dataset.sort === 'status' ? 'asc' : 'desc'; } page = 1; loadUsers(); }));
   document.getElementById('previousPage').addEventListener('click', () => { if (page > 1) { page--; loadUsers(); } });
@@ -366,8 +385,8 @@
     finally { button.textContent = 'Schedule deletion'; }
   });
   document.addEventListener('keydown', event => {
-    const deleting = !document.getElementById('deleteBackdrop').hidden;
-    const detailing = !document.getElementById('detailBackdrop').hidden;
+    const deleting = dialogOpen('deleteBackdrop');
+    const detailing = dialogOpen('detailBackdrop');
     if (!deleting && !detailing) return;
     const dialog = document.querySelector(`#${deleting ? 'deleteBackdrop' : 'detailBackdrop'} .dialog`);
     if (event.key === 'Escape') { event.preventDefault(); deleting ? closeDelete() : closeDetail(); return; }
