@@ -136,6 +136,8 @@ body {
 
 .timer-digit { width: 1ch; }
 .timer-colon { width: .3em; }
+/* The activity readout uses a monospace face, whose colon needs a full cell. */
+.activity-time-display .timer-colon { width: 1ch; }
 .timer-sign { width: .42em; }
 .timer-glyph-current, .timer-glyph-previous {
     grid-area: 1 / 1;

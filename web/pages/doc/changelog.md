@@ -1,5 +1,15 @@
 # `web/pages` changelog
 
+### Fixed
+
+#### 2026-10-26 - Refreshed activity timer styling
+
+- The home page requests the corrected timer stylesheet so browsers display the activity colons at full width.
+
+#### Migration and upgrade notes
+
+No operator action or database migration is required.
+
 ### Changed
 
 #### 2026-10-26 - Exposed timer glyphs to Alpine

@@ -1,5 +1,15 @@
 # `web/static/css` changelog
 
+### Fixed
+
+#### 2026-10-26 - Restored activity timer colons
+
+- The small monospace timer reserves a full character cell for each colon, preventing its dots from clipping against adjacent digits.
+
+#### Migration and upgrade notes
+
+No operator action or database migration is required.
+
 ### Added
 
 #### 2026-10-26 - Drew timer tick motion
