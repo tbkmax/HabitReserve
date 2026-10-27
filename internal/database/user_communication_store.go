@@ -125,7 +125,9 @@ func (s *UserStore) DirectMessages(ctx context.Context, id, otherID int64, befor
 func (s *UserStore) CreateDirectMessage(ctx context.Context, senderID, recipientID int64, body string) (user.DirectMessage, error) {
 	var value user.DirectMessage
 	err := s.pool.QueryRow(ctx, `INSERT INTO direct_messages (sender_id, recipient_id, body)
-		SELECT $1::BIGINT, $2::BIGINT, $3::TEXT FROM user_settings settings WHERE settings.user_id=$2::BIGINT AND $1::BIGINT<>$2::BIGINT AND
+		SELECT $1::BIGINT, $2::BIGINT, $3::TEXT FROM user_settings settings
+		JOIN users sender ON sender.id=$1::BIGINT AND NOT sender.is_demo
+		WHERE settings.user_id=$2::BIGINT AND $1::BIGINT<>$2::BIGINT AND
 		(settings.profile_visibility='public' OR (settings.profile_visibility='friends_only' AND EXISTS (
 			SELECT 1 FROM friendships f WHERE f.user_id=LEAST($1::BIGINT, $2::BIGINT) AND f.friend_id=GREATEST($1::BIGINT, $2::BIGINT) AND f.status='accepted')))
 		RETURNING id, sender_id, recipient_id, body, created_at, read_at`, senderID, recipientID, body).

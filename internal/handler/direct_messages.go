@@ -158,7 +158,7 @@ func (h *AuthHandler) DirectMessages(w http.ResponseWriter, r *http.Request) {
 		}
 		message, err := h.messages.CreateDirectMessage(r.Context(), id, otherID, input.Body)
 		if errors.Is(err, user.ErrForbidden) {
-			writeError(w, http.StatusForbidden, "this user does not allow direct messages from you")
+			writeError(w, http.StatusForbidden, "direct messages are not allowed")
 			return
 		}
 		if err != nil {
@@ -205,7 +205,7 @@ func (h *AuthHandler) DirectMessages(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if *input.Active && !allowed {
-			writeError(w, http.StatusForbidden, "this user does not allow direct messages from you")
+			writeError(w, http.StatusForbidden, "direct messages are not allowed")
 			return
 		}
 		typing := directMessageTyping{Active: *input.Active}

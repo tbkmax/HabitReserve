@@ -1,5 +1,15 @@
 ## Changed
 
+### 2026-10-26 - Exposed demo status on account records
+
+- `User.IsDemo` carries the stored demo flag so public handlers can report direct-message availability to the current account.
+
+### Migration and upgrade notes
+
+No database migration is required.
+
+## Changed
+
 ### 2026-10-14 - Added pending-signup limit control
 
 - `PendingSignup.SkipPendingLimit` carries the validated local development override from registration to persistence without changing the stored signup schema.

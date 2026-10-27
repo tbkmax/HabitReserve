@@ -144,7 +144,7 @@ and the in-memory implementation is maintained in
 
 | Value | Meaning | Durable owner or producer |
 | --- | --- | --- |
-| `User` | Account identity, authentication version, and deletion permission. Password and WebAuthn material are deliberately omitted from JSON. | `users`; `AccountStore` |
+| `User` | Account identity, authentication version, deletion permission, and demo status. Password and WebAuthn material are deliberately omitted from JSON. | `users`; `AccountStore` |
 | `Profile` and `SettingsUpdate` | Public profile presentation and visibility controls. Object keys remain private. | `user_settings`; `AccountStore` |
 | `TimeBankState` | Legacy seconds-based timer contract retained for older clients. | Time-bank tables; `TimeBankStore` |
 | `TimeBankV2State` and `TimeBankV2Result` | Canonical millisecond boundary, mode, version, and idempotent action result. `SampledAt` is read metadata, not stored timer state. | V2 time-bank store; `TimeBankStore` |

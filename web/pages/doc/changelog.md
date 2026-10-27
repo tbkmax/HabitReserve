@@ -1,5 +1,15 @@
 # `web/pages` changelog
 
+### Changed
+
+#### 2026-10-26 - Refreshed Friends message controls
+
+- The Friends page requests the updated script that offers read-only conversations for demo accounts.
+
+#### Migration and upgrade notes
+
+No operator action or database migration is required.
+
 ### Fixed
 
 #### 2026-10-26 - Refreshed activity timer styling

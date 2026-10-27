@@ -26,6 +26,7 @@ type User struct {
 	AuthVersion    int64     `json:"-"`
 	CreatedAt      time.Time `json:"created_at"`
 	CanSelfDelete  bool      `json:"can_self_delete"`
+	IsDemo         bool      `json:"is_demo"`
 }
 
 type Visibility string

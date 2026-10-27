@@ -1,5 +1,15 @@
 # `internal/database` changelog
 
+### Fixed
+
+#### 2026-10-26 - Blocked demo direct-message sends
+
+- Direct-message permission checks reject demo senders, and the message insert checks the same flag in SQL so direct API calls cannot bypass the restriction. Account reads include the demo flag.
+
+#### Migration and upgrade notes
+
+No database migration is required.
+
 ### Changed
 
 #### 2026-10-14 - Allowed repeated localhost pending signups

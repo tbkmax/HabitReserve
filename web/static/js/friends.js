@@ -3,6 +3,7 @@
     const grid = document.getElementById('friendsGrid');
     const status = document.getElementById('friendsStatus');
     let people = [];
+	let canSendMessages = false;
     let timer = null;
     let eventSource = null;
 	let dmEvents = null;
@@ -42,11 +43,15 @@
     }
 
 	function actionMarkup(person) {
-		const canMessage = person.visibility === 'public' || (person.visibility === 'friends_only' && person.relationship === 'friend');
+		const canMessage = canSendMessages && (person.visibility === 'public' || (person.visibility === 'friends_only' && person.relationship === 'friend'));
 		const unread = window.TimeBankNotifications?.unreadCount(person.user_id) || 0;
 		const unreadLabel = unread ? `, ${unread} unread message${unread === 1 ? '' : 's'}` : '';
 		const mark = unread ? `<span class="dm-notification-mark" aria-hidden="true">${unread > 9 ? '9+' : unread}</span>` : '';
-		const message = canMessage ? `<button class="button friend-message" data-action="message" aria-label="Message ${escapeHTML(person.display_name)}${unreadLabel}">Message${mark}</button>` : '';
+		const message = canMessage
+			? `<button class="button friend-message" data-action="message" aria-label="Message ${escapeHTML(person.display_name)}${unreadLabel}">Message${mark}</button>`
+			: !canSendMessages
+				? `<button class="button friend-message" data-action="message" aria-label="View messages with ${escapeHTML(person.display_name)}${unreadLabel}">View messages${mark}</button>`
+				: '';
 		if (person.relationship === 'friend') return `${message}<button class="button" disabled aria-label="Already friends with ${escapeHTML(person.display_name)}">✓ Friends</button><button class="button friend-remove" data-action="delete">Remove</button>`;
 		if (person.relationship === 'incoming') return `${message}<button class="button primary" data-action="accept">Accept request</button><button class="button friend-remove" data-action="delete">Decline</button>`;
 		if (person.relationship === 'outgoing') return `${message}<button class="button" disabled>Request sent</button><button class="button friend-remove" data-action="delete">Cancel</button>`;
@@ -86,6 +91,7 @@
             const result = await response.json();
             if (!response.ok) throw new Error(result.error || 'Could not load friends.');
             people = result.people || [];
+			canSendMessages = result.can_send_messages === true;
             status.textContent = search.value.trim() ? `${people.length} search result${people.length === 1 ? '' : 's'}` : `${people.filter(person => person.relationship === 'friend').length} friend${people.filter(person => person.relationship === 'friend').length === 1 ? '' : 's'}`;
             render();
         } catch (error) { status.textContent = error.message; }
@@ -177,7 +183,7 @@
 		dmTitle.textContent = result.person.display_name; renderMessages(currentMessages);
 		dmAccount.textContent = `Signed in as ${result.current_display_name}`;
 		dmInput.disabled = !result.can_message; dmForm.querySelector('button').disabled = !result.can_message;
-		dmInput.placeholder = result.can_message ? 'Write a message' : 'This person’s privacy setting does not allow messages';
+		dmInput.placeholder = result.can_message ? 'Write a message' : 'Messages are unavailable for this conversation';
 		await markVisibleMessagesRead();
 		if (focusInput && result.can_message && activeDM === conversationID) dmInput.focus();
 	}

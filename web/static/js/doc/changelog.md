@@ -1,5 +1,15 @@
 # `web/static/js` changelog
 
+### Fixed
+
+#### 2026-10-26 - Hid demo account message actions
+
+- Friends replaces Message buttons with View messages actions for demo accounts, preserving read access while the server disables the composer.
+
+#### Migration and upgrade notes
+
+No operator action or database migration is required. Refresh the Friends page to load the new asset version.
+
 ### Added
 
 #### 2026-10-26 - Animated timer numerals through Alpine

@@ -20,7 +20,7 @@ func (s *UserStore) ByLoginName(ctx context.Context, loginName string) (user.Use
 }
 
 const accountSelect = `SELECT id, COALESCE(email, ''), login_name, password_hash, webauthn_handle,
-	 auth_version, created_at, can_self_delete, suspended_at IS NOT NULL OR deletion_due_at IS NOT NULL FROM users`
+	 auth_version, created_at, can_self_delete, is_demo, suspended_at IS NOT NULL OR deletion_due_at IS NOT NULL FROM users`
 
 func (s *UserStore) ProfileByID(ctx context.Context, id int64) (user.Profile, error) {
 	const query = `SELECT u.id, s.display_name, s.bio, COALESCE(s.country_code, ''),
@@ -162,7 +162,7 @@ func (s *UserStore) queryOne(ctx context.Context, query string, argument any) (u
 	var suspended bool
 	err := s.pool.QueryRow(ctx, query, argument).Scan(
 		&value.ID, &value.Email, &value.LoginName, &value.PasswordHash, &value.WebAuthnHandle,
-		&value.AuthVersion, &value.CreatedAt, &value.CanSelfDelete, &suspended,
+		&value.AuthVersion, &value.CreatedAt, &value.CanSelfDelete, &value.IsDemo, &suspended,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return user.User{}, user.ErrNotFound

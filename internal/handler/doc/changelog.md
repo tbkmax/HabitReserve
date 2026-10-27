@@ -1,5 +1,15 @@
 # `internal/handler` changelog
 
+### Fixed
+
+#### 2026-10-26 - Reported demo messaging availability
+
+- The Friends API reports whether the current account can send messages. Demo conversation history remains readable while its composer and typing start are denied. Handler tests cover these paths.
+
+#### Migration and upgrade notes
+
+No operator action or database migration is required.
+
 ### Changed
 
 #### 2026-10-26 - Refreshed home timer assets
