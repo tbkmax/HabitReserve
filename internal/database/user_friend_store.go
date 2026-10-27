@@ -171,17 +171,17 @@ func (s *UserStore) CanDirectMessage(ctx context.Context, senderID, recipientID 
 		return false, nil
 	}
 	var visibility user.Visibility
-	var senderIsDemo bool
-	err := s.pool.QueryRow(ctx, `SELECT profile_visibility,
-		COALESCE((SELECT is_demo FROM users WHERE id=$2), TRUE)
-		FROM user_settings WHERE user_id=$1`, recipientID, senderID).Scan(&visibility, &senderIsDemo)
+	var recipientIsDemo bool
+	err := s.pool.QueryRow(ctx, `SELECT settings.profile_visibility, recipient.is_demo
+		FROM user_settings settings JOIN users recipient ON recipient.id=settings.user_id
+		WHERE settings.user_id=$1`, recipientID).Scan(&visibility, &recipientIsDemo)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false, user.ErrNotFound
 	}
 	if err != nil {
 		return false, fmt.Errorf("check direct message permission: %w", err)
 	}
-	if senderIsDemo {
+	if recipientIsDemo {
 		return false, nil
 	}
 	if visibility == user.VisibilityPublic {

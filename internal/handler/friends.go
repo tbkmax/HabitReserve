@@ -115,12 +115,7 @@ func (h *AuthHandler) Friends(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "could not load friends")
 		return
 	}
-	account, err := h.accounts.ByID(r.Context(), id)
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, "could not load account")
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"people": friends, "can_send_messages": !account.IsDemo})
+	writeJSON(w, http.StatusOK, map[string]any{"people": friends})
 }
 
 func (h *AuthHandler) FriendAction(w http.ResponseWriter, r *http.Request) {

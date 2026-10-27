@@ -272,7 +272,7 @@ func (m *memoryUsers) Friends(_ context.Context, id int64, query string) ([]user
 			days = 8
 		}
 		online, _ := m.IsOnline(context.Background(), otherID)
-		values = append(values, user.Friend{UserID: otherID, Rank: 1, DisplayName: profile.DisplayName, AccentColor: profile.AccentColor, Relationship: status, BalanceSeconds: state.BalanceSeconds, Mode: state.Mode, AnchorAt: state.AnchorAt, AllowFriendRequests: profile.AllowFriendRequests, Visibility: profile.Visibility, Online: status == "friend" && online, LastSeenDays: days})
+		values = append(values, user.Friend{UserID: otherID, Rank: 1, DisplayName: profile.DisplayName, AccentColor: profile.AccentColor, IsDemo: m.byID[otherID].IsDemo, Relationship: status, BalanceSeconds: state.BalanceSeconds, Mode: state.Mode, AnchorAt: state.AnchorAt, AllowFriendRequests: profile.AllowFriendRequests, Visibility: profile.Visibility, Online: status == "friend" && online, LastSeenDays: days})
 	}
 	return values, nil
 }
@@ -340,8 +340,8 @@ func (m *memoryUsers) CanDirectMessage(_ context.Context, senderID, recipientID 
 	if !ok {
 		return false, user.ErrNotFound
 	}
-	sender, ok := m.byID[senderID]
-	if !ok || sender.IsDemo {
+	recipient, ok := m.byID[recipientID]
+	if !ok || recipient.IsDemo {
 		return false, nil
 	}
 	friends, _ := m.AreFriends(context.Background(), senderID, recipientID)
@@ -1911,7 +1911,7 @@ func TestDirectMessagesRespectRecipientVisibilityAndTrackReads(t *testing.T) {
 	}
 }
 
-func TestDemoAccountCannotSendDirectMessages(t *testing.T) {
+func TestUsersCannotMessageDemoAccount(t *testing.T) {
 	users := newMemoryUsers()
 	demo, err := users.Create(context.Background(), "demo@example.com", "Demo", "hash", user.TimeBankInitial{Mode: "idle"})
 	if err != nil {
@@ -1919,48 +1919,44 @@ func TestDemoAccountCannotSendDirectMessages(t *testing.T) {
 	}
 	demo.IsDemo = true
 	users.byID[demo.ID] = demo
-	recipient, err := users.Create(context.Background(), "recipient@example.com", "Recipient", "hash", user.TimeBankInitial{Mode: "idle"})
+	sender, err := users.Create(context.Background(), "sender@example.com", "Sender", "hash", user.TimeBankInitial{Mode: "idle"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	tokens := auth.NewTokenManager("unit-test-secret", time.Hour)
 	demoToken, _ := tokens.Create(demo.ID)
-	recipientToken, _ := tokens.Create(recipient.ID)
+	senderToken, _ := tokens.Create(sender.ID)
 	mux := handler.NewMux(handler.NewAuthHandler(users, tokens, handler.NewAbuseProtection(relaxedAbuseConfig())))
 	demoPath := "/api/dms/" + strconv.FormatInt(demo.ID, 10)
-	recipientPath := "/api/dms/" + strconv.FormatInt(recipient.ID, 10)
+	senderPath := "/api/dms/" + strconv.FormatInt(sender.ID, 10)
 
-	response := requestJSON(t, mux, http.MethodGet, "/api/friends?q=Recipient", nil, demoToken)
-	if response.Code != http.StatusOK || !bytes.Contains(response.Body.Bytes(), []byte(`"can_send_messages":false`)) {
-		t.Fatalf("demo friends status=%d body=%s", response.Code, response.Body.String())
+	response := requestJSON(t, mux, http.MethodGet, "/api/friends?q=Demo", nil, senderToken)
+	if response.Code != http.StatusOK || !bytes.Contains(response.Body.Bytes(), []byte(`"is_demo":true`)) {
+		t.Fatalf("demo friend status=%d body=%s", response.Code, response.Body.String())
 	}
-	response = requestJSON(t, mux, http.MethodGet, "/api/friends?q=Demo", nil, recipientToken)
-	if response.Code != http.StatusOK || !bytes.Contains(response.Body.Bytes(), []byte(`"can_send_messages":true`)) {
-		t.Fatalf("regular friends status=%d body=%s", response.Code, response.Body.String())
-	}
-	response = requestJSON(t, mux, http.MethodGet, recipientPath, nil, demoToken)
+	response = requestJSON(t, mux, http.MethodGet, demoPath, nil, senderToken)
 	if response.Code != http.StatusOK || !bytes.Contains(response.Body.Bytes(), []byte(`"can_message":false`)) {
 		t.Fatalf("demo conversation status=%d body=%s", response.Code, response.Body.String())
 	}
-	response = requestJSON(t, mux, http.MethodPost, recipientPath, map[string]string{"body": "demo message"}, demoToken)
+	response = requestJSON(t, mux, http.MethodPost, demoPath, map[string]string{"body": "message to demo"}, senderToken)
 	if response.Code != http.StatusForbidden || len(users.messages) != 0 {
-		t.Fatalf("demo send status=%d messages=%d body=%s", response.Code, len(users.messages), response.Body.String())
+		t.Fatalf("send to demo status=%d messages=%d body=%s", response.Code, len(users.messages), response.Body.String())
 	}
-	response = requestJSON(t, mux, http.MethodPost, recipientPath+"/typing", map[string]bool{"active": true}, demoToken)
+	response = requestJSON(t, mux, http.MethodPost, demoPath+"/typing", map[string]bool{"active": true}, senderToken)
 	if response.Code != http.StatusForbidden {
-		t.Fatalf("demo typing status=%d body=%s", response.Code, response.Body.String())
+		t.Fatalf("typing to demo status=%d body=%s", response.Code, response.Body.String())
 	}
-	response = requestJSON(t, mux, http.MethodPost, demoPath, map[string]string{"body": "hello demo"}, recipientToken)
+	response = requestJSON(t, mux, http.MethodGet, senderPath, nil, demoToken)
+	if response.Code != http.StatusOK || !bytes.Contains(response.Body.Bytes(), []byte(`"can_message":true`)) {
+		t.Fatalf("demo sender conversation status=%d body=%s", response.Code, response.Body.String())
+	}
+	response = requestJSON(t, mux, http.MethodPost, senderPath, map[string]string{"body": "hello sender"}, demoToken)
 	if response.Code != http.StatusCreated || len(users.messages) != 1 {
-		t.Fatalf("incoming demo message status=%d messages=%d body=%s", response.Code, len(users.messages), response.Body.String())
+		t.Fatalf("demo to regular status=%d messages=%d body=%s", response.Code, len(users.messages), response.Body.String())
 	}
-	response = requestJSON(t, mux, http.MethodGet, recipientPath, nil, demoToken)
-	if response.Code != http.StatusOK || !bytes.Contains(response.Body.Bytes(), []byte("hello demo")) || !bytes.Contains(response.Body.Bytes(), []byte(`"can_message":false`)) {
-		t.Fatalf("demo history status=%d body=%s", response.Code, response.Body.String())
-	}
-	response = requestJSON(t, mux, http.MethodPost, recipientPath+"/read", map[string]int64{"up_to_message_id": 1}, demoToken)
-	if response.Code != http.StatusOK {
-		t.Fatalf("demo read receipt status=%d body=%s", response.Code, response.Body.String())
+	response = requestJSON(t, mux, http.MethodPost, demoPath, map[string]string{"body": "reply to demo"}, senderToken)
+	if response.Code != http.StatusForbidden || len(users.messages) != 1 {
+		t.Fatalf("reply to demo status=%d messages=%d body=%s", response.Code, len(users.messages), response.Body.String())
 	}
 }
 

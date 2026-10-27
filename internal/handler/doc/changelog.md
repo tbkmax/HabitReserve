@@ -2,9 +2,9 @@
 
 ### Fixed
 
-#### 2026-10-26 - Reported demo messaging availability
+#### 2026-10-26 - Blocked messages to demo accounts
 
-- The Friends API reports whether the current account can send messages. Demo conversation history remains readable while its composer and typing start are denied. Handler tests cover these paths.
+- The Friends API retains each person's demo flag. Conversations addressed to demo accounts report `can_message: false`, and sends and active typing are denied. Handler tests cover these paths.
 
 #### Migration and upgrade notes
 

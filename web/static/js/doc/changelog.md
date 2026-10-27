@@ -2,9 +2,9 @@
 
 ### Fixed
 
-#### 2026-10-26 - Hid demo account message actions
+#### 2026-10-26 - Hid Message actions on demo account cards
 
-- Friends replaces Message buttons with View messages actions for demo accounts, preserving read access while the server disables the composer.
+- Friends omits the Message button when the listed person is a demo account. The server also disables the composer for direct links to those conversations. A rendered-card test covers demo and ordinary friends.
 
 #### Migration and upgrade notes
 

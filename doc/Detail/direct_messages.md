@@ -9,13 +9,12 @@ The recipient's profile visibility controls who may send:
 - `friends_only`: accepted friends
 - `private`: nobody
 
-Built-in demo accounts cannot send direct messages or active typing signals to
-any user, regardless of recipient visibility or friendship. Their Friends page
-offers a view-only conversation action with a disabled composer. The API still
-allows them to read existing conversation history and mark incoming messages
-read. The database enforces the
-sender restriction when inserting a message, including requests made outside
-the browser.
+Built-in demo accounts cannot receive new direct messages or active typing
+signals, regardless of their profile visibility or friendship. Other users do
+not see a Message action on demo account cards. The API keeps existing
+conversation history readable, but reports that sending to a demo account is
+unavailable. The database also rejects inserts addressed to demo accounts,
+including requests made outside the browser.
 
 Existing conversation history remains readable if visibility changes, but new
 messages and typing signals are blocked. Messages are limited to 2,000

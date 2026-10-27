@@ -2,9 +2,9 @@
 
 ### Fixed
 
-#### 2026-10-26 - Blocked demo direct-message sends
+#### 2026-10-26 - Blocked messages addressed to demo accounts
 
-- Direct-message permission checks reject demo senders, and the message insert checks the same flag in SQL so direct API calls cannot bypass the restriction. Account reads include the demo flag.
+- Direct-message permission checks reject demo recipients, and the message insert checks the same flag in SQL so direct API calls cannot bypass the restriction. Account reads include the demo flag.
 
 #### Migration and upgrade notes
 

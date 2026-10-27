@@ -4,7 +4,7 @@
 
 #### 2026-10-26 - Refreshed Friends message controls
 
-- The Friends page requests the updated script that offers read-only conversations for demo accounts.
+- The Friends page requests the updated script that removes Message actions from demo account cards.
 
 #### Migration and upgrade notes
 

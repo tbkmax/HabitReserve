@@ -2,7 +2,7 @@
 
 ### 2026-10-26 - Exposed demo status on account records
 
-- `User.IsDemo` carries the stored demo flag so public handlers can report direct-message availability to the current account.
+- `User.IsDemo` carries the stored demo flag on account reads. The social Friend projection retains the demo flag used to hide message actions on demo account cards.
 
 ### Migration and upgrade notes
 
