@@ -25,21 +25,6 @@ The public site's `/download` page links directly to the [HabitReserve Clients G
 - **Run it safely** with PostgreSQL migrations, a private admin service, TLS proxying, rate limits, CSRF protection, backups, and graceful shutdown.
 - **Reuse the foundation** as a production-oriented Go server template.
 
-## Preview
-
-### Web app
-
-<p align="center">
-  <img src="doc/assets/web1.png" alt="HabitReserve web timer dashboard" width="49%">
-  <img src="doc/assets/web2.png" alt="HabitReserve web balance history and analytics" width="49%">
-</p>
-
-### Windows desktop client
-
-<p align="center">
-  <img src="doc/assets/desktop1.png" alt="HabitReserve Windows desktop client with the optional always-on-top timer" width="100%">
-</p>
-
 ## Quick start
 
 For a one-time Oracle Always Free deployment from an existing server release,
