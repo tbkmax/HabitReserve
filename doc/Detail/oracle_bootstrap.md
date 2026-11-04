@@ -229,6 +229,17 @@ Replace `VM_PUBLIC_IP` with the workflow output. In Command Prompt:
 ssh -i "%USERPROFILE%\.ssh\habitreserve_oci" -L 443:127.0.0.1:443 -L 8444:127.0.0.1:8444 ubuntu@VM_PUBLIC_IP
 ```
 
+In PowerShell, use the matching private key explicitly:
+
+```powershell
+ssh -i "$HOME/.ssh/habitreserve_oci" -L 443:127.0.0.1:443 -L 8444:127.0.0.1:8444 ubuntu@VM_PUBLIC_IP
+```
+
+If SSH says `Permission denied (publickey)`, confirm that the public key in
+`habitreserve_oci.pub` is the same key saved as `OCI_SSH_PUBLIC_KEY` when this
+VM was created. Changing that GitHub variable later does not update an existing
+VM's authorized key.
+
 Verify the SSH host identity on first connection, and keep this session open.
 On the VM:
 
@@ -441,7 +452,11 @@ ignored by Git. Do not commit them or share them as ordinary artifacts.
   extracted release configuration. If owner creation succeeded immediately
   before a crash without its marker, inspect the account first; never reset it
   automatically. If core bootstrap completed but HTTPS activation failed, rerun
-  `activate.sh` instead. Never delete `pgdata` to fix bootstrap.
+  `activate.sh` instead. If retrying returns immediately with no output, check
+  its exit code with `echo $?`, then check the lock with
+  `sudo flock -n /opt/habitreserve/bootstrap.lock true; echo $?` (zero means
+  unlocked). Existing VMs retain the script copy installed at launch. Never
+  delete `pgdata` to fix bootstrap.
 - **SSH timeout:** verify your current public IP/32, key, OCI ingress and that
   cloud-init has booted. Runner SSH is unnecessary; GitHub never opens SSH to itself.
 

@@ -216,6 +216,10 @@ password with `docker compose run --rm -e ADMIN_BOOTSTRAP_EMAIL -e ADMIN_BOOTSTR
 revokes that administrator's existing sessions and appends an audit event.
 Open `https://localhost:8444/login`. Trust the local development CA or accept the
 browser's certificate warning as described in the reverse proxy guide.
+If submitting the form produces a `/login?email=...&password=...` URL, the
+login JavaScript did not load. Rotate that administrator password with the
+one-shot `reset-password` command below, then redeploy an admin image that
+serves its Alpine assets. Do not retry the exposed password or share the URL.
 
 Immediate administrator deletion additionally requires the deployment flag
 `ADMIN_ENABLE_PERMANENT_DELETE=true`. Automatic inactivity deletion has a

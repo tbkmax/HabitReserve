@@ -282,6 +282,9 @@ func TestAdminServingBoundary(t *testing.T) {
 	if login.Code != http.StatusOK || !bytes.Contains(login.Body.Bytes(), []byte("Private operations surface")) || !bytes.Contains(login.Body.Bytes(), []byte("HabitReserve")) {
 		t.Fatalf("login page status/body = %d/%q", login.Code, login.Body.String())
 	}
+	if !bytes.Contains(login.Body.Bytes(), []byte(`id="loginForm" method="post" action="/api/session"`)) {
+		t.Fatal("login form must not submit credentials in a URL when JavaScript is unavailable")
+	}
 
 	dashboard := httptest.NewRecorder()
 	mux.ServeHTTP(dashboard, newAdminRequest(http.MethodGet, "/overview", nil))
@@ -289,10 +292,18 @@ func TestAdminServingBoundary(t *testing.T) {
 		t.Fatalf("unauthenticated dashboard = %d, %q", dashboard.Code, dashboard.Header().Get("Location"))
 	}
 
-	allowed := httptest.NewRecorder()
-	mux.ServeHTTP(allowed, newAdminRequest(http.MethodGet, "/admin-static/css/admin.css", nil))
-	if allowed.Code != http.StatusOK {
-		t.Fatalf("allowed asset = %d", allowed.Code)
+	for _, path := range []string{
+		"/admin-static/css/admin.css",
+		"/admin-static/css/alpine-admin.css",
+		"/admin-static/js/alpine-admin.js",
+		"/admin-static/js/vendor/alpine-csp-3.17.4.js",
+		"/admin-static/js/dashboard.js",
+	} {
+		allowed := httptest.NewRecorder()
+		mux.ServeHTTP(allowed, newAdminRequest(http.MethodGet, path, nil))
+		if allowed.Code != http.StatusOK {
+			t.Errorf("allowed asset %s = %d", path, allowed.Code)
+		}
 	}
 	icon := httptest.NewRecorder()
 	mux.ServeHTTP(icon, newAdminRequest(http.MethodGet, "/admin-static/icons/habitreserve.svg", nil))

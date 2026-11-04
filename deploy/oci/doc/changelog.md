@@ -2,6 +2,19 @@
 
 ## Fixed
 
+### 2026-11-03 - Report concurrent bootstrap attempts
+
+- The bootstrap script now explains when another process holds its lock,
+  instead of exiting silently. Existing VMs retain their original cloud-init
+  copy of the script.
+
+### 2026-11-03 - Include the SSH identity in the bootstrap output
+
+- The `next_step` output now names the operator's SSH private key for the
+  PowerShell tunnel command. The guide also gives the PowerShell form and
+  explains that changing `OCI_SSH_PUBLIC_KEY` after VM creation does not
+  change the VM's authorized key.
+
 ### 2026-11-03 - Separated bootstrap IAM and teardown states
 
 - The VM's Vault dynamic group and one-secret policy are now provisioned in a

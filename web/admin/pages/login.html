@@ -27,7 +27,7 @@
           <h2>Sign in</h2>
           <p>Use your separate administrator identity.</p>
         </div>
-        <form id="loginForm" x-data="adminLogin" x-on:submit.prevent="signIn" novalidate>
+        <form id="loginForm" method="post" action="/api/session" x-data="adminLogin" x-on:submit.prevent="signIn" novalidate>
           <label for="email">Email</label>
           <input id="email" name="email" type="email" autocomplete="username" required>
           <label for="password">Password</label>

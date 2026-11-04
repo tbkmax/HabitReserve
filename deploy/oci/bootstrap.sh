@@ -4,7 +4,7 @@ set -Eeuo pipefail
 umask 077
 cd /opt/habitreserve
 exec 9>/opt/habitreserve/bootstrap.lock
-flock -n 9 || exit 1
+flock -n 9 || { echo 'Bootstrap is already running; wait for the other run to finish.' >&2; exit 1; }
 if [[ -f bootstrap.complete ]]; then
   echo 'Bootstrap already completed; refusing to replace the installation.'
   exit 0

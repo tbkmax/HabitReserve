@@ -45,7 +45,14 @@ func (h *Handler) servePage(w http.ResponseWriter, name string) {
 }
 
 func adminStaticServer() http.Handler {
-	allowed := map[string]string{"css/admin.css": "css/admin.css", "js/login.js": "js/login.js", "js/dashboard.js": "js/dashboard.js", "icons/habitreserve.svg": "icons/habitreserve.svg"}
+	allowed := map[string]string{
+		"css/admin.css":                  "css/admin.css",
+		"css/alpine-admin.css":           "css/alpine-admin.css",
+		"js/alpine-admin.js":             "js/alpine-admin.js",
+		"js/dashboard.js":                "js/dashboard.js",
+		"js/vendor/alpine-csp-3.17.4.js": "js/vendor/alpine-csp-3.17.4.js",
+		"icons/habitreserve.svg":         "icons/habitreserve.svg",
+	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		securityHeaders(w)
 		name := strings.TrimPrefix(r.PathValue("name"), "/")
