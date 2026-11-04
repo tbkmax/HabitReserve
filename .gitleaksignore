@@ -5,3 +5,34 @@
 84a23121396b831fa00a1313c1f44d116975904d:internal/config/config_test.go:generic-api-key:9
 6a06149d517576f25cf0e96e893b5d7623593876:.env.example:generic-api-key:17
 96c885ef55e4e6c4c627f217923f4f940af42cfb:.env.example:generic-api-key:18
+
+# OCI examples and PEM-header validation text in existing history.
+0f25df21d63f7e3e9d7e70c3bdffc912029a7af8:.github/workflows/oracle-bootstrap.yml:private-key:90
+cbf9f3db525e94dad33e2fbae743d02ee25521cb:deploy/oci/terraform.tfvars.example:generic-api-key:11
+cbf9f3db525e94dad33e2fbae743d02ee25521cb:deploy/oci/variables.tf:generic-api-key:87
+
+# Repeated password and JWT test placeholders in historical checkpoints.
+88e3c27cbc3823ef24cd7827605f1f5ce60d8478:cmd/admin/main_test.go:generic-api-key:33
+88e3c27cbc3823ef24cd7827605f1f5ce60d8478:cmd/admin/main.go:generic-api-key:236
+88e3c27cbc3823ef24cd7827605f1f5ce60d8478:internal/config/config_test.go:generic-api-key:9
+6446d6e8be6590891224885482c7fb6219bf1989:cmd/admin/main_test.go:generic-api-key:33
+6446d6e8be6590891224885482c7fb6219bf1989:cmd/admin/main.go:generic-api-key:236
+6446d6e8be6590891224885482c7fb6219bf1989:internal/config/config_test.go:generic-api-key:9
+79aa5e5150ed5ae8668a0671e087ac839e9531cb:cmd/admin/main_test.go:generic-api-key:33
+79aa5e5150ed5ae8668a0671e087ac839e9531cb:cmd/admin/main.go:generic-api-key:236
+79aa5e5150ed5ae8668a0671e087ac839e9531cb:internal/config/config_test.go:generic-api-key:9
+010f8d2850a14b6178df66215a3e810acff1b96b:cmd/admin/main_test.go:generic-api-key:33
+010f8d2850a14b6178df66215a3e810acff1b96b:cmd/admin/main.go:generic-api-key:236
+010f8d2850a14b6178df66215a3e810acff1b96b:internal/config/config_test.go:generic-api-key:9
+fb290310b3682b5d87c968adb031869c99485168:cmd/admin/main_test.go:generic-api-key:33
+fb290310b3682b5d87c968adb031869c99485168:cmd/admin/main.go:generic-api-key:236
+fb290310b3682b5d87c968adb031869c99485168:internal/config/config_test.go:generic-api-key:9
+68353787c993a3ef4ef82ad54db5073da0533e6c:cmd/admin/main_test.go:generic-api-key:33
+68353787c993a3ef4ef82ad54db5073da0533e6c:cmd/admin/main.go:generic-api-key:236
+68353787c993a3ef4ef82ad54db5073da0533e6c:internal/config/config_test.go:generic-api-key:9
+58038ca8d8af9e9fcd5a39c84df44270ab076fc9:cmd/admin/main_test.go:generic-api-key:33
+58038ca8d8af9e9fcd5a39c84df44270ab076fc9:cmd/admin/main.go:generic-api-key:236
+58038ca8d8af9e9fcd5a39c84df44270ab076fc9:internal/config/config_test.go:generic-api-key:9
+2a41db8b22c08b09885fbb5571cacda22b39996b:cmd/admin/main_test.go:generic-api-key:33
+2a41db8b22c08b09885fbb5571cacda22b39996b:cmd/admin/main.go:generic-api-key:236
+2a41db8b22c08b09885fbb5571cacda22b39996b:internal/config/config_test.go:generic-api-key:9
