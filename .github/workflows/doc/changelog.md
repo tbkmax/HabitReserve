@@ -2,6 +2,14 @@
 
 ## Changed
 
+### 2026-11-03 - Fixed release bundle guide path
+
+- Archive the tracked `doc/Detail/server_release.md` guide and link to that
+  location in generated release notes. The guide moved under `doc/Detail`, so
+  the old path stopped the workflow after image pushes.
+- Assemble the tracked-file portion of the bundle before pushing images, so a
+  missing archive path fails before publication.
+
 ### 2026-10-21 - Fixed OCI provider credentials on Linux
 
 - Export `TF_VAR_*` provider environment names alongside the lowercase

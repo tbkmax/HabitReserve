@@ -120,6 +120,7 @@ jobs:
           repo="${GITHUB_REPOSITORY,,}"
           tag="$HABITRESERVE_IMAGE_TAG"
           mkdir -p dist bundle
+          git archive --format=tar HEAD docker-compose.yml .env.example deploy scripts/generate_env.py doc/Detail/server_release.md | tar -xf - -C bundle
           printf 'Git commit: %s\nPlatform: linux/amd64\n\n' "$GITHUB_SHA" > dist/image-digests.txt
           : > bundle/release-images.env
           refs=()
@@ -137,7 +138,6 @@ jobs:
             refs+=("$ref")
           done
 
-          git archive --format=tar HEAD docker-compose.yml .env.example deploy scripts/generate_env.py doc/server_release.md | tar -xf - -C bundle
           cp dist/image-digests.txt bundle/image-digests.txt
           tar -czf "dist/habitreserve-deploy-${tag}.tar.gz" -C bundle .
 
@@ -162,7 +162,7 @@ jobs:
           The deployment bundle contains Compose configuration, the six GHCR image
           references, and image digests. The image archive parts can be transferred
           to a Linux host and loaded without access to GHCR. See
-          [server release instructions](https://github.com/$GITHUB_REPOSITORY/blob/$tag/doc/server_release.md).
+          [server release instructions](https://github.com/$GITHUB_REPOSITORY/blob/$tag/doc/Detail/server_release.md).
 
           All included images were scanned. Findings in third-party monitoring
           images are recorded in the scan-report asset; only repository-built

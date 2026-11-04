@@ -1,7 +1,7 @@
 # Server container releases
 
 Pushing a version tag such as `v1.2.3` runs
-[`server-release.yml`](../.github/workflows/server-release.yml). The workflow
+[`server-release.yml`](../../.github/workflows/server-release.yml). The workflow
 tests the Go services and browser JavaScript, validates Compose, builds all six
 repository Docker targets, audits dependencies and Git history, and scans those
 images plus the monitoring images.
@@ -16,8 +16,8 @@ execution error still fails the release. The workflow does not deploy to a serve
 The release includes:
 
 - `habitreserve-deploy-VERSION.tar.gz`: Compose configuration, tracked deploy
-  files, `.env.example`, environment generator, `release-images.env`, and the
-  digest list;
+  files, `.env.example`, environment generator, this release guide,
+  `release-images.env`, and the digest list;
 - `habitreserve-images-VERSION.tar.gz.part-00` and any later numbered parts:
   a compressed `docker save` archive containing all six project images and the
   pinned third-party images used by the default Compose stack;

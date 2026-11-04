@@ -53,7 +53,7 @@ docker compose up --build -d
 
 For a tagged server release, GitHub Actions publishes the six project images
 to GHCR and a checksummed archive of the complete Compose image set for Linux
-transfer. See the [server release and transfer guide](doc/server_release.md).
+transfer. See the [server release and transfer guide](doc/Detail/server_release.md).
 
 Open **https://localhost** and **https://localhost:8444/login**. In local mode, Compose initializes the admin owner on a fresh database before starting the admin service. The generated certificate is development-only, so your browser may ask you to trust it. For cloud deployment, provide a real TLS certificate and key in `TLS_CERTS_DIR` and run `bootstrap-owner` once before starting the admin service; see [production configuration](doc/production_configuration.md) and [reverse proxy setup](doc/reverse_proxy.md). The admin gateway remains bound to host loopback.
 
@@ -116,7 +116,7 @@ remain supported during migration.
 | Architecture and backend boundaries | [Architecture map](doc/project_architecture.html) · [Backend guide](doc/backend.md) |
 | HabitReserve timer and synchronization | [Timer contract](doc/habitreserve_sync.md) |
 | Windows desktop app | [Desktop behavior](doc/habitreserve_desktop.md) · [Build and release](doc/desktop_build_and_release.md) |
-| Configuration and deployment | [Production configuration](doc/production_configuration.md) · [Reverse proxy and TLS](doc/reverse_proxy.md) · [Server releases](doc/server_release.md) |
+| Configuration and deployment | [Production configuration](doc/production_configuration.md) · [Reverse proxy and TLS](doc/reverse_proxy.md) · [Server releases](doc/Detail/server_release.md) |
 | Security | [CSRF](doc/csrf.md) · [Rate limiting](doc/rate_limiting.md) · [Admin operations](doc/admin_operations.md) |
 | Data safety | [Backup and recovery](doc/database_backup_and_recovery.md) · [Account deletion](doc/account_deletion.md) |
 | Reusing the Go foundation | [Server template guide](doc/reuse_as_server_template.md) |
