@@ -2,6 +2,16 @@
 
 ## Fixed
 
+### 2026-11-03 - Separated bootstrap IAM and teardown states
+
+- The VM's Vault dynamic group and one-secret policy are now provisioned in a
+  separate state before VM bootstrap, and can be added after a failed initial
+  cloud-init run. The create-only VM guard remains unchanged.
+- A dedicated state-only teardown configuration removes only the six original
+  VM/network resources after a checked manual dispatch. The boot volume is
+  explicitly deleted afterward because normal bootstrap preserves it.
+
+
 ### 2026-10-21 - Provider authentication and pasted SSH public keys
 
 - Clarified the provider's credential environment names, which differ from the

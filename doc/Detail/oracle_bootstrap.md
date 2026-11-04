@@ -1,9 +1,11 @@
 # Oracle Always Free: one-time bootstrap
 
-Use [Oracle Always Free bootstrap](../.github/workflows/oracle-bootstrap.yml)
-from GitHub Actions. It runs **only manually**, defaults to **plan**, and applies
-only when you choose **bootstrap** and type `BOOTSTRAP`. Local commands below
-only validate or plan. Neither OCI CLI nor GitHub CLI is required anywhere.
+Use [Oracle Always Free bootstrap](../../.github/workflows/oracle-bootstrap.yml)
+from GitHub Actions. It runs **only manually**. The `iam-plan`/`iam-apply`
+operations manage the VM's Vault access in a separate Terraform state;
+`plan`/`bootstrap` manage the six VM/network resources. `iam-apply` requires
+`IAM`, and `bootstrap` requires `BOOTSTRAP`, in the confirmation input. Local
+commands below only validate or plan. Neither OCI CLI nor GitHub CLI is required.
 
 ## What this creates
 
@@ -36,8 +38,8 @@ cannot natively run it. The configuration therefore fixes AMD Micro and never
 falls back to a paid VM. Oracle currently documents two free AMD Micro VMs,
 200 GB combined boot/block storage, and an A1 allowance of 1,500 OCPU-hours /
 9,000 GB-hours monthly (equivalent to 2 OCPUs / 12 GB). These allowances are
-**tenancy-wide**; check remaining quota before bootstrap. Your reported tenancy
-has no existing compute. Terraform enforces the home region and this deployment's
+**tenancy-wide**; check remaining quota before bootstrap. Terraform enforces
+the home region and this deployment's
 footprint, but cannot promise zero billing for other resources in your account.
 See [Oracle's current Always Free limits](https://docs.oracle.com/en-us/iaas/Content/FreeTier/freetier_topic-Always_Free_Resources.htm).
 
@@ -67,12 +69,19 @@ Allow group github-actions-svc-group to manage volume-family in compartment Habi
 Allow group github-actions-svc-group to manage virtual-network-family in compartment HabitReserve-compartment
 Allow group github-actions-svc-group to read buckets in compartment HabitReserve-compartment
 Allow group github-actions-svc-group to manage objects in compartment HabitReserve-compartment where target.bucket.name = 'terraform-state-bucket'
+Allow group github-actions-svc-group to manage dynamic-groups in tenancy
+Allow group github-actions-svc-group to manage policies in compartment HabitReserve-compartment
 ```
 
-If the bucket belongs to a different compartment, adjust the last two
-statements to its actual compartment. A tenancy-level policy is needed for
-the tenancy-scoped statements. This workflow does not create IAM users,
-groups, policies or buckets. It uses Terraform's native
+If the bucket belongs to a different compartment, adjust the two bucket
+statements to its actual compartment. The IAM management grants let the
+dedicated `iam-apply` operation create and later remove its named dynamic
+group and one-secret policy. These credentials can manage other dynamic groups
+and policies within the stated scopes; the workflow plan guards restrict its
+own actions, not the underlying OCI identity.
+A tenancy-level policy is needed for the tenancy-scoped statements. This
+workflow does not create IAM users, ordinary groups, compartments or buckets.
+It uses Terraform's native
 [OCI backend and object locking](https://developer.hashicorp.com/terraform/language/backend/oci),
 so **Customer Secret Keys / S3 access keys are not required**.
 
@@ -93,25 +102,29 @@ never goes to the VM. Container downloads use a separate read-only token:
    `HabitReserve-compartment`. Select plaintext input and put **only the token**
    in the secret. Record the **secret OCID**, not the vault/key OCID. These use
    the documented free Vault allowances; avoid paid vault/key options.
-3. Create a dynamic group, e.g. `habitreserve-bootstrap-instances`, with:
+3. Run `iam-plan` and review the proposed dynamic group
+   `habitreserve-bootstrap-instances`, with this matching rule:
 
 ```text
-ALL {instance.compartment.id = 'ocid1.compartment.oc1..aaaaaaaahwwxgrgfykaxbw7pm6jzsri5zlz5lnfnzehnuu3hed2vyi2hbgaq'}
+instance.compartment.id = 'ocid1.compartment.oc1..aaaaaaaahwwxgrgfykaxbw7pm6jzsri5zlz5lnfnzehnuu3hed2vyi2hbgaq'
 ```
 
-4. Add the following policies, replacing `SECRET_OCID` with that secret's OCID
-   and including the identity domain prefix where needed:
+4. Run `iam-apply` with confirmation `IAM`. It creates that dynamic group and
+   the policy limited to `OCI_GHCR_SECRET_OCID`. The runner's secret-read
+   permission remains a prerequisite:
 
 ```text
 Allow group github-actions-svc-group to read secret-bundles in compartment HabitReserve-compartment where target.secret.id = 'SECRET_OCID'
-Allow dynamic-group habitreserve-bootstrap-instances to read secret-bundles in compartment HabitReserve-compartment where target.secret.id = 'SECRET_OCID'
 ```
 
-The first permits the runner's image preflight, the second permits the VM's
-initial pull through instance principals. The VM receives **no OCI API key**.
-After the instance exists, you may narrow the dynamic group to
-`ALL {instance.id = 'INSTANCE_OCID'}`. Allow time for IAM propagation before
-retrying a failed pull. See [Oracle secret access policies](https://docs.oracle.com/en-us/iaas/Content/Identity/Reference/keypolicyreference.htm).
+The runner policy permits image preflight; the Terraform-managed dynamic-group
+policy permits the VM's initial pull through instance principals. The VM
+receives **no OCI API key**. IAM matching-rule propagation can take about an
+hour. If the VM already exists and cloud-init failed at Vault secret retrieval,
+run `iam-plan`/`iam-apply`, wait for propagation, then run
+`sudo bash /opt/habitreserve/bootstrap.sh` over SSH. Do not rerun the VM
+bootstrap workflow against the existing instance. See
+[Oracle secret access policies](https://docs.oracle.com/en-us/iaas/Content/Identity/Reference/keypolicyreference.htm).
 
 The Python OCI SDK is installed in isolated environments on the runner/VM only;
 the OCI CLI is never installed. For future manual pulls, retrieve the current
@@ -181,15 +194,17 @@ workflow. This bootstrap refuses to perform infrastructure updates.
 Merge/push these files to the default branch so GitHub exposes `workflow_dispatch`.
 Open **Actions → Oracle Always Free bootstrap → Run workflow**.
 
-1. Run `plan` with release tag `v0.0.1`. It verifies the private release
+1. Run `iam-plan`, review the dynamic group and one-secret policy, then run
+   `iam-apply` with confirmation `IAM`. Wait for IAM membership propagation.
+2. Run `plan` with release tag `v0.0.1`. It verifies the private release
    checksums, authenticates to GHCR through Vault, checks AMD64 image manifests,
    discovers the regional Ubuntu image and a Micro-compatible AD, and plans.
-2. Review the log: expect **six resource creates**, one Micro VM, 50 GB balanced
+3. Review the log: expect **six resource creates**, one Micro VM, 50 GB balanced
    boot storage, and only your /32 on TCP 22 in default mode. Data-source reads
    are expected. The existing state bucket and Vault secret are not resources
    created by this plan. Plan locks/unlocks the state bucket but applies no
    compute/network resources.
-3. Run again with `operation=bootstrap`, the same tag and `confirmation=BOOTSTRAP`.
+4. Run again with `operation=bootstrap`, the same tag and `confirmation=BOOTSTRAP`.
    It re-plans and applies that exact saved plan in the same job. It will not
    apply updates, replacements, destruction, unknown resource types, or a
    second instance. A partial network-only failure may be retried.
@@ -199,10 +214,12 @@ ephemeral but normally stays attached for the lifetime of this VM. **Terraform
 success means provisioning succeeded; cloud-init may still be running or may
 fail independently.** Application readiness is checked next over SSH.
 
-There is no `terraform destroy` workflow. The instance has `prevent_destroy`
-and preserves its boot disk on termination; this is protection against an
-accidental replacement, not an independent backup. Do not delete the state or
-change workspaces to bypass the bootstrap guard.
+The ordinary bootstrap configuration has `prevent_destroy` and preserves its
+boot disk on termination. These are protection against an accidental
+replacement, not an independent backup. The separate, manually dispatched
+[Oracle bootstrap teardown](../../.github/workflows/oracle-teardown.yml) uses
+the original state and a deletion-only guard; see the teardown section below.
+Do not delete state or change workspaces to bypass the bootstrap guard.
 
 ## 5. Verify the tunnel-only deployment
 
@@ -271,6 +288,37 @@ renewal with `sudo certbot renew --dry-run`.
 Changing an already-created localhost deployment to a domain is a separate
 maintenance change (hostname/origin, firewall and TLS), not a bootstrap rerun.
 
+## Complete deletion of this bootstrap
+
+The separate [Oracle bootstrap teardown](../../.github/workflows/oracle-teardown.yml)
+is a manually dispatched, destructive workflow. It deletes the VM and its
+PostgreSQL data, the attached 50 GB boot volume, the VCN/subnet/gateway/routes/
+security list, the dynamic group and policy **if created by `iam-apply`**, and
+all versions of the two Terraform state objects and old lock objects. It does
+not delete the pre-existing state bucket, Vault secret/key, compartment,
+operator API user, policies that grant the runner access, GitHub releases or
+repository secrets. A manually created dynamic group or policy is outside its
+Terraform state and must be removed separately.
+
+Before deletion, export any database or other data you need using
+[database backup and recovery](database_backup_and_recovery.md). This workflow
+does not make a backup. Push the new workflow to the default branch and, if
+desired, configure a protected GitHub environment named `oracle-teardown` with
+required reviewers. Open **Actions → Oracle bootstrap teardown → Run workflow**.
+Enter the exact `instance_ocid` reported by the original bootstrap run and
+type `DELETE HABITRESERVE` as confirmation. The workflow compares that OCID
+with Terraform state, checks every planned delete against the six bootstrap
+resource addresses, captures the VM's boot-volume OCID, destroys those
+resources, deletes the preserved boot volume, destroys only IAM resources in
+its separate state, verifies both states are empty, then purges their object
+versions. It never deletes the state bucket or Vault secret.
+
+On success, verify in OCI that the instance is terminated, its boot volume is
+absent, and the `habitreserve` VCN is absent. A terminated instance record can
+remain visible temporarily. If the workflow fails partway through, inspect
+the failing step before rerunning it. A boot volume left by a partial failure
+must be checked in OCI before deleting the remaining state or retrying.
+
 ## Local validation and planning only
 
 From the repository root, with Terraform 1.16.x and Python 3.12+:
@@ -281,11 +329,21 @@ terraform -chdir=deploy/oci fmt -check
 terraform -chdir=deploy/oci validate
 terraform -chdir=deploy/oci test
 python -m unittest discover -s deploy/oci -p 'test_*.py'
+terraform -chdir=deploy/oci/iam init -backend=false -lockfile=readonly
+terraform -chdir=deploy/oci/iam fmt -check
+terraform -chdir=deploy/oci/iam validate
+python -m unittest discover -s deploy/oci/iam -p 'test_*.py'
+terraform -chdir=deploy/oci/teardown init -backend=false -lockfile=readonly
+terraform -chdir=deploy/oci/teardown fmt -check
+terraform -chdir=deploy/oci/teardown validate
 ```
 
 The Terraform tests use a **mock provider and `command=plan` only**. They need
 neither credentials nor a live tenancy. Provider download requires internet.
 The provider lockfile is checked in for consistent Windows/Linux validation.
+The teardown Python tests also require the pinned OCI SDK (`oci==2.186.0`);
+the GitHub workflow installs it before running those tests. Never run a local
+destroy command against this state.
 
 Authentication environment names differ between the OCI state backend and the
 OCI provider. The backend (and our registry helper) uses `OCI_user_ocid`,

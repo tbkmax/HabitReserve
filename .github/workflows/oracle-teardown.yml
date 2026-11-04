@@ -1,0 +1,165 @@
+name: Oracle bootstrap teardown
+
+on:
+  workflow_dispatch:
+    inputs:
+      instance_ocid:
+        description: Instance OCID from the original bootstrap run summary
+        type: string
+        required: true
+      confirmation:
+        description: Type DELETE HABITRESERVE to permanently delete the VM, its database and boot volume, network, and workflow-managed IAM
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: habitreserve-oracle-bootstrap
+  cancel-in-progress: false
+
+jobs:
+  teardown:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    environment: oracle-teardown
+    env:
+      TF_IN_AUTOMATION: 'true'
+      TF_INPUT: 'false'
+      OCI_tenancy_ocid: ${{ secrets.TF_VAR_TENANCY_OCID }}
+      OCI_user_ocid: ${{ secrets.TF_VAR_USER_OCID }}
+      OCI_fingerprint: ${{ secrets.TF_VAR_FINGERPRINT }}
+      OCI_region: ${{ secrets.TF_VAR_REGION }}
+      TF_VAR_user_ocid: ${{ secrets.TF_VAR_USER_OCID }}
+      TF_VAR_fingerprint: ${{ secrets.TF_VAR_FINGERPRINT }}
+      TF_VAR_tenancy_ocid: ${{ secrets.TF_VAR_TENANCY_OCID }}
+      TF_VAR_region: ${{ secrets.TF_VAR_REGION }}
+      TF_VAR_compartment_ocid: ${{ vars.OCI_COMPARTMENT_OCID || secrets.OCI_COMPARTMENT_OCID || 'ocid1.compartment.oc1..aaaaaaaahwwxgrgfykaxbw7pm6jzsri5zlz5lnfnzehnuu3hed2vyi2hbgaq' }}
+      TF_VAR_ghcr_secret_ocid: ${{ vars.OCI_GHCR_SECRET_OCID || secrets.OCI_GHCR_SECRET_OCID }}
+
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Validate confirmation and prepare OCI authentication
+        env:
+          PRIVATE_KEY: ${{ secrets.TF_VAR_PRIVATE_KEY }}
+          INSTANCE_OCID: ${{ inputs.instance_ocid }}
+          CONFIRMATION: ${{ inputs.confirmation }}
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          if [[ "$CONFIRMATION" != 'DELETE HABITRESERVE' || "$INSTANCE_OCID" != ocid1.instance.* ]]; then
+            echo 'Type DELETE HABITRESERVE and supply the original instance OCID.' >&2
+            exit 1
+          fi
+          for name in OCI_tenancy_ocid OCI_user_ocid OCI_fingerprint OCI_region PRIVATE_KEY TF_VAR_compartment_ocid; do
+            if [[ -z "${!name}" ]]; then echo "Missing configuration: $name" >&2; exit 1; fi
+          done
+          umask 077
+          printf '%s\n' "OCI_private_key_path=$RUNNER_TEMP/oci-api-key.pem" "TF_VAR_private_key_path=$RUNNER_TEMP/oci-api-key.pem" >> "$GITHUB_ENV"
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+          key = os.environ['PRIVATE_KEY'].strip().lstrip('\ufeff')
+          key = key.replace('\r\n', '\n').replace('\r', '\n')
+          if '\n' not in key:
+              key = key.replace('\\r\\n', '\n').replace('\\n', '\n')
+          if not key.startswith(('-----BEGIN PRIVATE KEY-----\n', '-----BEGIN RSA PRIVATE KEY-----\n')) or 'ENCRYPTED' in key:
+              raise SystemExit('TF_VAR_PRIVATE_KEY must be the unencrypted OCI API signing-key PEM.')
+          Path(os.environ['RUNNER_TEMP'], 'oci-api-key.pem').write_text(key + '\n', encoding='utf-8')
+          PY
+          openssl rsa -in "$RUNNER_TEMP/oci-api-key.pem" -passin pass: -check -noout >/dev/null 2>&1 || {
+            echo 'TF_VAR_PRIVATE_KEY is not a valid unencrypted RSA private key.' >&2
+            exit 1
+          }
+
+      - name: Set up Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.16.6
+          terraform_wrapper: false
+
+      - name: Initialize the existing bootstrap and IAM states
+        run: |
+          terraform -chdir=deploy/oci/teardown fmt -check
+          terraform -chdir=deploy/oci/teardown init -input=false -lockfile=readonly
+          terraform -chdir=deploy/oci/teardown validate
+          terraform -chdir=deploy/oci/iam init -input=false -lockfile=readonly
+
+      - name: Inspect owned state
+        id: state
+        run: |
+          terraform -chdir=deploy/oci/teardown show -json > "$RUNNER_TEMP/bootstrap-state.json"
+          terraform -chdir=deploy/oci/iam show -json > "$RUNNER_TEMP/iam-state.json"
+          python3 deploy/oci/teardown/state_inventory.py inspect \
+            --bootstrap "$RUNNER_TEMP/bootstrap-state.json" --iam "$RUNNER_TEMP/iam-state.json" \
+            --github-output "$GITHUB_OUTPUT"
+
+      - name: Plan and verify bootstrap deletion
+        if: steps.state.outputs.bootstrap == 'true'
+        env:
+          INSTANCE_OCID: ${{ inputs.instance_ocid }}
+        run: |
+          terraform -chdir=deploy/oci/teardown plan -destroy -input=false -lock-timeout=5m -out=teardown.tfplan
+          terraform -chdir=deploy/oci/teardown show -json teardown.tfplan > "$RUNNER_TEMP/teardown.tfplan.json"
+          python3 deploy/oci/teardown/check_plan.py "$RUNNER_TEMP/teardown.tfplan.json" "$INSTANCE_OCID"
+
+      - name: Set up OCI SDK for boot-volume and state cleanup
+        run: |
+          python3 -m venv "$RUNNER_TEMP/oci-sdk"
+          "$RUNNER_TEMP/oci-sdk/bin/pip" install --disable-pip-version-check 'oci==2.186.0'
+          "$RUNNER_TEMP/oci-sdk/bin/python" -m unittest discover -s deploy/oci/teardown -p 'test_*.py'
+
+      - name: Capture the attached boot volume
+        if: steps.state.outputs.instance == 'true'
+        env:
+          INSTANCE_OCID: ${{ inputs.instance_ocid }}
+        run: |
+          "$RUNNER_TEMP/oci-sdk/bin/python" deploy/oci/teardown/boot_volume.py capture \
+            --record "$RUNNER_TEMP/boot-volume.json" --instance "$INSTANCE_OCID" \
+            --compartment "$TF_VAR_compartment_ocid"
+
+      - name: Apply the checked bootstrap deletion
+        if: steps.state.outputs.bootstrap == 'true'
+        run: terraform -chdir=deploy/oci/teardown apply -input=false -lock-timeout=5m teardown.tfplan
+
+      - name: Delete the preserved boot volume
+        if: steps.state.outputs.instance == 'true'
+        env:
+          INSTANCE_OCID: ${{ inputs.instance_ocid }}
+        run: |
+          "$RUNNER_TEMP/oci-sdk/bin/python" deploy/oci/teardown/boot_volume.py delete \
+            --record "$RUNNER_TEMP/boot-volume.json" --instance "$INSTANCE_OCID" \
+            --compartment "$TF_VAR_compartment_ocid"
+
+      - name: Plan and verify workflow-managed IAM deletion
+        if: steps.state.outputs.iam == 'true'
+        run: |
+          terraform -chdir=deploy/oci/iam plan -destroy -input=false -lock-timeout=5m -out=iam-delete.tfplan
+          terraform -chdir=deploy/oci/iam show -json iam-delete.tfplan > "$RUNNER_TEMP/iam-delete.tfplan.json"
+          python3 deploy/oci/iam/check_destroy_plan.py "$RUNNER_TEMP/iam-delete.tfplan.json"
+
+      - name: Apply the checked IAM deletion
+        if: steps.state.outputs.iam == 'true'
+        run: terraform -chdir=deploy/oci/iam apply -input=false -lock-timeout=5m iam-delete.tfplan
+
+      - name: Verify no Terraform-managed resources remain
+        run: |
+          terraform -chdir=deploy/oci/teardown show -json > "$RUNNER_TEMP/bootstrap-after.json"
+          terraform -chdir=deploy/oci/iam show -json > "$RUNNER_TEMP/iam-after.json"
+          python3 deploy/oci/teardown/state_inventory.py verify \
+            --bootstrap "$RUNNER_TEMP/bootstrap-after.json" --iam "$RUNNER_TEMP/iam-after.json"
+
+      - name: Purge bootstrap state objects and record result
+        run: |
+          "$RUNNER_TEMP/oci-sdk/bin/python" deploy/oci/teardown/state_objects.py
+          echo 'Bootstrap VM, network, boot volume, workflow-managed IAM, and their state-object versions deleted. The pre-existing state bucket and GHCR Vault secret remain.' >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Remove temporary credentials and plans
+        if: always()
+        shell: bash
+        run: |
+          rm -f -- "$RUNNER_TEMP/oci-api-key.pem" "$RUNNER_TEMP/boot-volume.json" "$RUNNER_TEMP/teardown.tfplan.json" "$RUNNER_TEMP/iam-delete.tfplan.json" "$RUNNER_TEMP/bootstrap-state.json" "$RUNNER_TEMP/iam-state.json" "$RUNNER_TEMP/bootstrap-after.json" "$RUNNER_TEMP/iam-after.json" deploy/oci/teardown/teardown.tfplan deploy/oci/iam/iam-delete.tfplan

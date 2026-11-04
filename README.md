@@ -28,9 +28,10 @@ The public site's `/download` page links directly to the [HabitReserve Clients G
 ## Quick start
 
 For a one-time Oracle Always Free deployment from an existing server release,
-see the [Oracle bootstrap guide](doc/oracle_bootstrap.md). It includes manual
+see the [Oracle bootstrap guide](doc/Detail/oracle_bootstrap.md). It includes manual
 GitHub Actions, Terraform validation/planning, private GHCR access through OCI
-Vault, and a tunnel-only first deployment without a public domain.
+Vault, a tunnel-only first deployment without a public domain, automated VM
+Vault access, and a separately confirmed complete teardown workflow.
 
 ### Docker Compose
 

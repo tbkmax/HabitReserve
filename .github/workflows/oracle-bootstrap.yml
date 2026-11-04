@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       operation:
-        description: Plan only, or provision the initial VM
+        description: Plan/apply IAM access, plan infrastructure, or bootstrap the VM
         type: choice
-        options: [plan, bootstrap]
+        options: [iam-plan, iam-apply, plan, bootstrap]
         default: plan
       release_tag:
         description: Existing AMD64 GitHub Release
@@ -14,7 +14,7 @@ on:
         default: v0.0.1
         required: true
       confirmation:
-        description: 'For bootstrap: type BOOTSTRAP after checking free quota (1 AMD Micro, 50 GB) in your home region'
+        description: 'Type IAM for iam-apply, or BOOTSTRAP for bootstrap after checking free quota'
         type: string
         required: false
 
@@ -70,14 +70,24 @@ jobs:
           set -Eeuo pipefail
           umask 077
           printf '%s\n' "OCI_private_key_path=$RUNNER_TEMP/oci-api-key.pem" "TF_VAR_private_key_path=$RUNNER_TEMP/oci-api-key.pem" "DOCKER_CONFIG=$RUNNER_TEMP/habitreserve-registry" >> "$GITHUB_ENV"
-          for name in OCI_tenancy_ocid OCI_user_ocid OCI_fingerprint OCI_region PRIVATE_KEY TF_VAR_ssh_public_key TF_VAR_ssh_allowed_cidr TF_VAR_admin_email; do
+          required=(OCI_tenancy_ocid OCI_user_ocid OCI_fingerprint OCI_region PRIVATE_KEY)
+          if [[ "$OPERATION" == iam-* ]]; then
+            required+=(TF_VAR_ghcr_secret_ocid TF_VAR_compartment_ocid)
+          else
+            required+=(TF_VAR_ssh_public_key TF_VAR_ssh_allowed_cidr TF_VAR_admin_email)
+          fi
+          for name in "${required[@]}"; do
             if [[ -z "${!name}" ]]; then
-              echo "Missing configuration: $name. See doc/oracle_bootstrap.md." >&2
+              echo "Missing configuration: $name. See doc/Detail/oracle_bootstrap.md." >&2
               exit 1
             fi
           done
           if [[ "$OPERATION" == bootstrap && "$CONFIRMATION" != BOOTSTRAP ]]; then
             echo 'Bootstrap requires confirmation BOOTSTRAP and available Always Free quota.' >&2
+            exit 1
+          fi
+          if [[ "$OPERATION" == iam-apply && "$CONFIRMATION" != IAM ]]; then
+            echo 'IAM apply requires confirmation IAM.' >&2
             exit 1
           fi
           python3 - <<'PY'
@@ -107,7 +117,7 @@ jobs:
           terraform_wrapper: false
 
       - name: Authenticate to private GHCR images using OCI Vault
-        if: env.TF_VAR_ghcr_secret_ocid != ''
+        if: (inputs.operation == 'plan' || inputs.operation == 'bootstrap') && env.TF_VAR_ghcr_secret_ocid != ''
         run: |
           install -d -m 0700 "$DOCKER_CONFIG"
           python3 -m venv "$RUNNER_TEMP/oci-sdk"
@@ -116,6 +126,7 @@ jobs:
             --secret-ocid "$TF_VAR_ghcr_secret_ocid" --username "$TF_VAR_ghcr_username"
 
       - name: Verify release and AMD64 images
+        if: inputs.operation == 'plan' || inputs.operation == 'bootstrap'
         env:
           RELEASE_TAG: ${{ inputs.release_tag }}
           GITHUB_TOKEN: ${{ github.token }}
@@ -123,6 +134,7 @@ jobs:
           python3 deploy/oci/prepare_release.py --repository "$GITHUB_REPOSITORY" --tag "$RELEASE_TAG" --check-images
 
       - name: Validate Terraform and bootstrap guards
+        if: inputs.operation == 'plan' || inputs.operation == 'bootstrap'
         run: |
           terraform -chdir=deploy/oci fmt -check
           terraform -chdir=deploy/oci init -input=false -lockfile=readonly
@@ -133,6 +145,7 @@ jobs:
           bash -n deploy/oci/activate.sh
 
       - name: Plan and reject updates or replacements
+        if: inputs.operation == 'plan' || inputs.operation == 'bootstrap'
         run: |
           terraform -chdir=deploy/oci show -json > "$RUNNER_TEMP/bootstrap-state.json"
           python3 deploy/oci/check_plan.py --state "$RUNNER_TEMP/bootstrap-state.json"
@@ -144,14 +157,37 @@ jobs:
         if: inputs.operation == 'bootstrap'
         run: terraform -chdir=deploy/oci apply -input=false -lock-timeout=5m bootstrap.tfplan
 
+      - name: Validate IAM Terraform
+        if: inputs.operation == 'iam-plan' || inputs.operation == 'iam-apply'
+        run: |
+          terraform -chdir=deploy/oci/iam fmt -check
+          terraform -chdir=deploy/oci/iam init -input=false -lockfile=readonly
+          terraform -chdir=deploy/oci/iam validate
+          python3 -m unittest discover -s deploy/oci/iam -p 'test_*.py'
+
+      - name: Plan narrowly scoped VM Vault access
+        if: inputs.operation == 'iam-plan' || inputs.operation == 'iam-apply'
+        run: |
+          terraform -chdir=deploy/oci/iam plan -input=false -lock-timeout=5m -out=iam.tfplan
+          terraform -chdir=deploy/oci/iam show -json iam.tfplan > "$RUNNER_TEMP/iam.tfplan.json"
+          python3 deploy/oci/iam/check_plan.py "$RUNNER_TEMP/iam.tfplan.json" "$TF_VAR_compartment_ocid" "$TF_VAR_ghcr_secret_ocid"
+
+      - name: Apply the checked IAM plan
+        if: inputs.operation == 'iam-apply'
+        run: terraform -chdir=deploy/oci/iam apply -input=false -lock-timeout=5m iam.tfplan
+
       - name: Record next steps
         env:
           OPERATION: ${{ inputs.operation }}
         run: |
-          if [[ "$OPERATION" == bootstrap ]]; then
+          if [[ "$OPERATION" == iam-plan ]]; then
+            echo 'IAM plan checked. Review the group matching rule and one-secret read policy in the log; run iam-apply with confirmation IAM when ready.' >> "$GITHUB_STEP_SUMMARY"
+          elif [[ "$OPERATION" == iam-apply ]]; then
+            echo 'VM Vault access created. Allow IAM membership to propagate, then retry sudo bash /opt/habitreserve/bootstrap.sh on an existing VM, or run plan/bootstrap for a new VM.' >> "$GITHUB_STEP_SUMMARY"
+          elif [[ "$OPERATION" == bootstrap ]]; then
             echo '### Infrastructure created; cloud-init is still preparing the application' >> "$GITHUB_STEP_SUMMARY"
             terraform -chdir=deploy/oci output -no-color >> "$GITHUB_STEP_SUMMARY"
-            echo 'Check sudo cloud-init status --wait over SSH. Follow doc/oracle_bootstrap.md for certificate trust, credentials, and smoke tests. A successful Terraform apply does not prove application readiness.' >> "$GITHUB_STEP_SUMMARY"
+            echo 'Check sudo cloud-init status --wait over SSH. Follow doc/Detail/oracle_bootstrap.md for certificate trust, credentials, and smoke tests. A successful Terraform apply does not prove application readiness.' >> "$GITHUB_STEP_SUMMARY"
           else
             echo 'Plan checked. No compute/network resources applied. Review the plan log; run this workflow with bootstrap and confirmation BOOTSTRAP when ready.' >> "$GITHUB_STEP_SUMMARY"
           fi
@@ -160,5 +196,5 @@ jobs:
         if: always()
         shell: bash
         run: |
-          rm -f -- "$RUNNER_TEMP/oci-api-key.pem" "$RUNNER_TEMP/bootstrap.tfplan.json" "$RUNNER_TEMP/bootstrap-state.json" deploy/oci/bootstrap.tfplan deploy/oci/release.auto.tfvars.json
+          rm -f -- "$RUNNER_TEMP/oci-api-key.pem" "$RUNNER_TEMP/bootstrap.tfplan.json" "$RUNNER_TEMP/bootstrap-state.json" "$RUNNER_TEMP/iam.tfplan.json" deploy/oci/bootstrap.tfplan deploy/oci/iam/iam.tfplan deploy/oci/release.auto.tfvars.json
           rm -rf -- "$RUNNER_TEMP/habitreserve-registry"

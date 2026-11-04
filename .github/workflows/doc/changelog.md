@@ -2,6 +2,17 @@
 
 ## Changed
 
+### 2026-11-03 - Added IAM setup and dedicated Oracle teardown
+
+- The bootstrap workflow now offers `iam-plan` and `iam-apply` for a separately
+  locked dynamic-group and one-secret policy state. It can repair a VM whose
+  cloud-init failed before the first image pull without replanning the VM.
+- Added a separate, manual teardown workflow requiring the original instance
+  OCID and typed confirmation. It guards the delete plan, removes the preserved
+  boot volume and workflow-managed IAM, verifies empty states, and purges only
+  the workflow's state-object versions.
+
+
 ### 2026-11-03 - Fixed release bundle guide path
 
 - Archive the tracked `doc/Detail/server_release.md` guide and link to that
