@@ -1,5 +1,15 @@
 # `web/static/css` changelog
 
+### Changed
+
+#### 2026-11-03 - Styled chart controls and scale
+
+- The Charts page has responsive display controls, a compact visible-range summary, and space for a right-side balance scale.
+
+#### Migration and upgrade notes
+
+No operator action or database migration is required.
+
 ### Fixed
 
 #### 2026-10-26 - Restored activity timer colons

@@ -8,13 +8,13 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="/static/css/navigation.css?v=20261026.1">
-    <link rel="stylesheet" href="/static/css/charts.css?v=20261026.1">
+    <link rel="stylesheet" href="/static/css/charts.css?v=20261103.1">
     <link rel="stylesheet" href="/static/css/account-nav.css?v=20261026.1">
     <link rel="stylesheet" href="/static/css/alpine-motion.css?v=20261026.1">
     <script src="/static/js/alpine-ui.js?v=20261026.1" defer></script>
     <script src="/static/js/vendor/alpine-csp-3.17.4.js" defer></script>
     <script src="/static/js/account-nav.js?v=20261026.1" defer></script>
-    <script src="/static/js/charts.js?v=20261006.1" defer></script>
+    <script src="/static/js/charts.js?v=20261103.1" defer></script>
 </head>
 <body class="app-with-sidebar" x-data="interactionMotion">
     <!-- APP_NAVIGATION -->
@@ -23,7 +23,7 @@
         <header class="charts-header">
             <p class="eyebrow">Analytics</p>
             <h1>Time activity</h1>
-            <p class="charts-intro">A stock-style history of how your time balance changes while you work and play.</p>
+            <p class="charts-intro">Explore how your time balance changes while you work and play.</p>
         </header>
 
         <section class="chart-card" aria-labelledby="balance-history-title">
@@ -34,6 +34,7 @@
                 </div>
                 <div class="live-summary">
                     <span class="current-balance" id="currentBalance">00:00:00</span>
+                    <span class="view-change" id="viewChange">Visible change —</span>
                     <span class="status-pill idle" id="chartStatus">
                         <span class="status-dot" aria-hidden="true"></span>
                         <span id="chartStatusLabel">Ready</span>
@@ -41,13 +42,35 @@
                 </div>
             </div>
 
+            <div class="chart-toolbar" aria-label="Chart settings">
+                <label>View
+                    <select id="chartStyle">
+                        <option value="line">Line</option>
+                        <option value="area">Area</option>
+                    </select>
+                </label>
+                <label>Balance scale
+                    <select id="chartUnit">
+                        <option value="auto">Auto</option>
+                        <option value="seconds">Seconds</option>
+                        <option value="minutes">Minutes</option>
+                        <option value="hours">Hours</option>
+                        <option value="days">Days</option>
+                    </select>
+                </label>
+                <button type="button" id="measureButton" aria-pressed="false" title="Drag between two times to compare the change">Measure</button>
+                <button type="button" id="resetViewButton" title="Return to the selected time range">Reset view</button>
+                <span class="chart-hint">Scroll to zoom · Drag to pan</span>
+            </div>
+
             <div class="chart-stage">
-                <canvas id="balanceChart" role="img" aria-label="HabitReserve balance history in hours over time">
+                <canvas id="balanceChart" role="img" aria-label="HabitReserve balance history over time">
                     Your browser does not support the HabitReserve history chart.
                 </canvas>
                 <div class="chart-tooltip" id="chartTooltip" role="tooltip" hidden></div>
                 <div class="selection-change" id="selectionChange" aria-live="polite" hidden></div>
             </div>
+            <p class="chart-summary" id="chartSummary"></p>
 
             <div class="chart-footer">
                 <div class="chart-legend" aria-label="Chart activity colors">
@@ -57,9 +80,13 @@
                     <span><i class="legend-line baseline" aria-hidden="true"></i>Today start</span>
                 </div>
                 <div class="range-row" aria-label="Chart time range">
+                    <button type="button" data-range="quarterHour" aria-pressed="false">15m</button>
+                    <button type="button" data-range="hour" aria-pressed="false">1h</button>
+                    <button type="button" data-range="sixHours" aria-pressed="false">6h</button>
                     <button type="button" data-range="day" aria-pressed="true">1D</button>
                     <button type="button" data-range="week" aria-pressed="false">1W</button>
                     <button type="button" data-range="month" aria-pressed="false">1M</button>
+                    <button type="button" data-range="year" aria-pressed="false">1Y</button>
                     <button type="button" data-range="all" aria-pressed="false">ALL</button>
                 </div>
             </div>

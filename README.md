@@ -34,7 +34,7 @@ Vault, and a tunnel-only first deployment without a public domain.
 
 ### Docker Compose
 
-You need [Docker](https://docs.docker.com/get-docker/) with Compose, Python 3 for the configuration generator, and [Go 1.26+](https://go.dev/dl/) for the one-time local TLS certificate.
+You need [Docker](https://docs.docker.com/get-docker/) with Compose, Python 3 for the configuration generator, and [Go 1.26.10 or 1.27.3+](https://go.dev/dl/) for the one-time local TLS certificate.
 
 ```bash
 git clone https://github.com/tbkmax/go_server_template.git

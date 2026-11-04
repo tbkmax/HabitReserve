@@ -109,6 +109,15 @@ body {
     font-variant-numeric: tabular-nums;
 }
 
+.view-change {
+    color: var(--mute);
+    font: 400 11px/16px var(--font-mono);
+    font-variant-numeric: tabular-nums;
+}
+
+.view-change.positive { color: var(--accent-breeze); }
+.view-change.negative { color: var(--accent-sunset); }
+
 .status-pill {
     display: inline-flex;
     align-items: center;
@@ -149,12 +158,59 @@ body {
     border-bottom: 1px solid var(--hairline);
 }
 
+.chart-toolbar {
+    display: flex;
+    align-items: end;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-bottom: 18px;
+    color: var(--mute);
+    font: 400 11px/16px var(--font-mono);
+}
+
+.chart-toolbar label {
+    display: grid;
+    gap: 5px;
+}
+
+.chart-toolbar select,
+.chart-toolbar button {
+    min-height: 34px;
+    padding: 6px 10px;
+    color: var(--body);
+    background: var(--canvas);
+    border: 1px solid #3a3d42;
+    border-radius: 5px;
+    font: inherit;
+    cursor: pointer;
+}
+
+.chart-toolbar select:focus-visible,
+.chart-toolbar button:focus-visible {
+    outline: 2px solid var(--accent-breeze);
+    outline-offset: 2px;
+}
+
+.chart-toolbar button[aria-pressed="true"] {
+    color: var(--accent-breeze);
+    border-color: var(--accent-breeze);
+}
+
+.chart-hint { margin-left: auto; padding-bottom: 9px; }
+
+.chart-summary {
+    min-height: 18px;
+    margin-top: 10px;
+    color: var(--mute);
+    font: 400 11px/18px var(--font-mono);
+}
+
 #balanceChart {
     display: block;
     width: 100%;
     height: 100%;
     cursor: crosshair;
-    touch-action: none;
+    touch-action: pan-y;
 }
 
 .chart-tooltip {
@@ -259,6 +315,8 @@ body {
 
 .range-row {
     display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
     gap: 8px;
 }
 
@@ -315,6 +373,8 @@ body {
         align-items: flex-start;
         flex-direction: column;
     }
+
+    .chart-hint { flex-basis: 100%; margin-left: 0; padding-bottom: 0; }
 }
 
 @media (max-width: 420px) {
@@ -329,10 +389,11 @@ body {
 
     .range-row {
         width: 100%;
+        justify-content: flex-start;
     }
 
     .range-row button {
-        flex: 1;
+        flex: 1 0 16%;
         padding-inline: 8px;
     }
 

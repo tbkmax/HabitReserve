@@ -2,6 +2,16 @@
 
 ### Changed
 
+#### 2026-11-03 - Exposed chart display settings
+
+- The Charts page now offers line and area views, balance units from seconds through days, shorter and longer ranges, and visible pan and measure controls. It also presents the visible start, end, and change as text.
+
+#### Migration and upgrade notes
+
+No operator action or database migration is required.
+
+### Changed
+
 #### 2026-10-26 - Refreshed Friends message controls
 
 - The Friends page requests the updated script that removes Message actions from demo account cards.

@@ -2,11 +2,17 @@
     const STORAGE_KEY = 'timeBankGuestData_v1';
     const GUEST_V2_KEY = 'timeBankGuestData_v2';
     const HISTORY_KEY = 'timeBankGuestHistory_v1';
+    const SETTINGS_KEY = 'timeBankChartSettings_v1';
     const HISTORY_LIMIT = 2000;
+    const UNITS = { seconds: 1, minutes: 60, hours: 3600, days: 86400 };
     const RANGE_MS = {
+        quarterHour: 15 * 60 * 1000,
+        hour: 60 * 60 * 1000,
+        sixHours: 6 * 60 * 60 * 1000,
         day: 24 * 60 * 60 * 1000,
         week: 7 * 24 * 60 * 60 * 1000,
         month: 30 * 24 * 60 * 60 * 1000,
+        year: 365 * 24 * 60 * 60 * 1000,
     };
 
     const canvas = document.getElementById('balanceChart');
@@ -14,17 +20,30 @@
     const tooltip = document.getElementById('chartTooltip');
     const selectionChange = document.getElementById('selectionChange');
     const currentBalance = document.getElementById('currentBalance');
+    const viewChange = document.getElementById('viewChange');
     const status = document.getElementById('chartStatus');
     const statusLabel = document.getElementById('chartStatusLabel');
     const rangeButtons = Array.from(document.querySelectorAll('[data-range]'));
+    const unitSelect = document.getElementById('chartUnit');
+    const styleSelect = document.getElementById('chartStyle');
+    const measureButton = document.getElementById('measureButton');
+    const resetViewButton = document.getElementById('resetViewButton');
+    const chartSummary = document.getElementById('chartSummary');
+    const settings = readSettings();
+    unitSelect.value = settings.unit;
+    styleSelect.value = settings.style;
 
     let baseState = readState();
     let history = readHistory();
     let selectedRange = 'day';
-    let hoverIndex = -1;
+    let hoverPoint = null;
     let selectionStart = null;
     let selectionEnd = null;
     let isSelecting = false;
+    let isPanning = false;
+    let panStartX = 0;
+    let panStartWindow = null;
+    let manualWindow = null;
     let lastPlot = null;
     let liveInterval = null;
 	let serverSyncInterval = null;
@@ -32,6 +51,22 @@
 	let signedIn = false;
 	let serverClockOffsetMs = null;
 	const stateChannel = 'BroadcastChannel' in window ? new BroadcastChannel('time-bank-state') : null;
+
+    function readSettings() {
+        try {
+            const value = JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}');
+            return {
+                unit: value.unit === 'auto' || Object.hasOwn(UNITS, value.unit) ? value.unit : 'auto',
+                style: value.style === 'area' ? 'area' : 'line',
+            };
+        } catch (_) {
+            return { unit: 'auto', style: 'line' };
+        }
+    }
+
+    function saveSettings() {
+        try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch (_) {}
+    }
 
     function readState() {
         const fallback = {
@@ -191,17 +226,22 @@
         return `${negative ? '-' : ''}${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}:${String(remainder).padStart(2, '0')}`;
     }
 
-    function formatAxisValue(seconds) {
-        if (Math.abs(seconds) < 0.5) return '0h';
-        const negative = seconds < 0 ? '-' : '';
-        const absolute = Math.abs(seconds);
-        if (absolute >= 3600) {
-            const hours = absolute / 3600;
-            const digits = hours >= 100 ? 0 : hours >= 10 ? 1 : 2;
-            return `${negative}${hours.toLocaleString(undefined, { maximumFractionDigits: digits })}h`;
-        }
-        if (absolute >= 60) return `${negative}${(absolute / 60).toFixed(1)}m`;
-        return `${negative}${Math.round(absolute)}s`;
+    function resolveUnit(points) {
+        if (settings.unit !== 'auto') return settings.unit;
+        const magnitude = Math.max(...points.map(point => Math.abs(point.b)), 0);
+        if (magnitude >= 86400) return 'days';
+        if (magnitude >= 3600) return 'hours';
+        if (magnitude >= 60) return 'minutes';
+        return 'seconds';
+    }
+
+    function formatAxisValue(seconds, unit) {
+        const value = seconds / UNITS[unit];
+        const magnitude = Math.abs(value);
+        const digits = magnitude >= 100 ? 0 : magnitude >= 10 ? 1 : 2;
+        const suffix = { seconds: 's', minutes: 'm', hours: 'h', days: 'd' }[unit];
+        const rounded = Number(value.toFixed(digits));
+        return `${rounded.toLocaleString(undefined, { maximumFractionDigits: digits })}${suffix}`;
     }
 
     function formatTimeTick(timestamp, span) {
@@ -237,7 +277,7 @@
             : current.mode === 'playing' ? 'Playing' : 'Ready';
     }
 
-    function prepareSeries(current, now) {
+    function prepareSeries(current, now, xStart, xEnd) {
         const currentPoint = { t: now, b: current.timeBank, m: current.mode };
         let points = history.slice();
         const last = points[points.length - 1];
@@ -247,26 +287,12 @@
             points.push(currentPoint);
         }
         points.sort((a, b) => a.t - b.t);
-
-        if (selectedRange !== 'all') {
-            const cutoff = now - RANGE_MS[selectedRange];
-            const firstInRange = points.findIndex(point => point.t >= cutoff);
-            if (firstInRange > 0) {
-                const before = points[firstInRange - 1];
-                const after = points[firstInRange];
-                const duration = after.t - before.t;
-                const progress = duration > 0 ? (cutoff - before.t) / duration : 1;
-                const openingPoint = {
-                    t: cutoff,
-                    b: before.b + (after.b - before.b) * progress,
-                    m: before.m,
-                };
-                points = [openingPoint, ...points.slice(firstInRange)];
-            }
-            else if (firstInRange === 0) points = points.slice(0);
-            else points = [currentPoint];
-        }
-        return points;
+        const first = points[0];
+        const lastPoint = points[points.length - 1];
+        const visible = points.filter(point => point.t >= xStart && point.t <= xEnd);
+        if (xStart > first.t && xStart < lastPoint.t) visible.unshift(getValueAtTime(points, xStart));
+        if (xEnd > first.t && xEnd < lastPoint.t) visible.push(getValueAtTime(points, xEnd));
+        return visible.length ? visible : [currentPoint];
     }
 
     function getColors() {
@@ -317,7 +343,13 @@
     function drawChart() {
         const now = Date.now();
         const current = getCurrentState(now);
-        const points = prepareSeries(current, now);
+        const xEnd = manualWindow ? manualWindow.end : now;
+        let xStart = manualWindow ? manualWindow.start : selectedRange === 'all'
+            ? Math.min(history[0]?.t ?? now, now - 15 * 60 * 1000)
+            : now - RANGE_MS[selectedRange];
+        if (xEnd - xStart < 15 * 1000) xStart = xEnd - 15 * 1000;
+        const points = prepareSeries(current, now, xStart, xEnd);
+        const unit = resolveUnit(points);
         const rect = canvas.getBoundingClientRect();
         if (!rect.width || !rect.height) return;
 
@@ -330,9 +362,9 @@
         const colors = getColors();
         const margin = {
             top: 24,
-            right: 18,
+            right: 84,
             bottom: 48,
-            left: rect.width < 520 ? 74 : 92,
+            left: 16,
         };
         const plot = {
             x: margin.left,
@@ -340,12 +372,6 @@
             width: Math.max(10, rect.width - margin.left - margin.right),
             height: Math.max(10, rect.height - margin.top - margin.bottom),
         };
-
-        let xStart = selectedRange === 'all'
-            ? points[0].t
-            : now - RANGE_MS[selectedRange];
-        let xEnd = now;
-        if (xEnd - xStart < 15 * 60 * 1000) xStart = xEnd - 15 * 60 * 1000;
 
         const balances = points.map(point => point.b);
         let yMin = Math.min(...balances);
@@ -382,13 +408,14 @@
             ctx.lineTo(plot.x + plot.width, y);
             ctx.stroke();
             ctx.fillStyle = colors.mute;
-            ctx.textAlign = 'right';
-            ctx.fillText(formatAxisValue(value), plot.x - 10, y);
+            ctx.textAlign = 'left';
+            ctx.fillText(formatAxisValue(value, unit), plot.x + plot.width + 10, y);
         });
 
-        const todayBaseline = getTodayBaseline(points, now);
+        const todayBaseline = getTodayBaseline([...history, { t: now, b: current.timeBank, m: current.mode }], now);
         const baselineY = yScale(todayBaseline);
-        if (baselineY >= plot.y && baselineY <= plot.y + plot.height) {
+        const todayStart = new Date(now).setHours(0, 0, 0, 0);
+        if (xEnd >= todayStart && baselineY >= plot.y && baselineY <= plot.y + plot.height) {
             ctx.strokeStyle = colors.baseline;
             ctx.lineWidth = 2;
             ctx.beginPath();
@@ -398,7 +425,7 @@
             ctx.fillStyle = colors.baseline;
             ctx.textAlign = 'left';
             const labelY = baselineY < plot.y + 20 ? baselineY + 12 : baselineY - 10;
-            ctx.fillText(`TODAY START  ${formatAxisValue(todayBaseline)}`, plot.x + 8, labelY);
+            ctx.fillText(`TODAY START  ${formatAxisValue(todayBaseline, unit)}`, plot.x + 8, labelY);
         }
 
         const xTickCount = rect.width < 520 ? 3 : 4;
@@ -425,6 +452,19 @@
             ctx.strokeStyle = previous.m === 'working'
                 ? colors.working
                 : previous.m === 'playing' ? colors.playing : colors.mute;
+            if (settings.style === 'area') {
+                ctx.save();
+                ctx.globalAlpha = 0.16;
+                ctx.fillStyle = ctx.strokeStyle;
+                ctx.beginPath();
+                ctx.moveTo(xScale(previous.t), yScale(previous.b));
+                ctx.lineTo(xScale(point.t), yScale(point.b));
+                ctx.lineTo(xScale(point.t), plot.y + plot.height);
+                ctx.lineTo(xScale(previous.t), plot.y + plot.height);
+                ctx.closePath();
+                ctx.fill();
+                ctx.restore();
+            }
             ctx.beginPath();
             ctx.moveTo(xScale(previous.t), yScale(previous.b));
             ctx.lineTo(xScale(point.t), yScale(point.b));
@@ -466,8 +506,8 @@
             });
         }
 
-        if (!selectionStart && hoverIndex >= 0 && points[hoverIndex]) {
-            const hovered = points[hoverIndex];
+        if (!selectionStart && hoverPoint) {
+            const hovered = hoverPoint;
             const hoverX = xScale(hovered.t);
             const hoverY = yScale(hovered.b);
             ctx.strokeStyle = colors.body;
@@ -476,6 +516,10 @@
             ctx.moveTo(hoverX, plot.y);
             ctx.lineTo(hoverX, plot.y + plot.height);
             ctx.stroke();
+            ctx.beginPath();
+            ctx.moveTo(plot.x, hoverY);
+            ctx.lineTo(plot.x + plot.width, hoverY);
+            ctx.stroke();
             ctx.fillStyle = colors.ink;
             ctx.beginPath();
             ctx.arc(hoverX, hoverY, 4, 0, Math.PI * 2);
@@ -483,27 +527,27 @@
         }
         ctx.restore();
 
-        ctx.save();
-        ctx.translate(15, plot.y + plot.height / 2);
-        ctx.rotate(-Math.PI / 2);
-        ctx.fillStyle = colors.mute;
-        ctx.textAlign = 'center';
-        ctx.fillText('BALANCE', 0, 0);
-        ctx.restore();
-
         updateStatus(current);
-        canvas.setAttribute('aria-label', `HabitReserve history. Current balance ${formatClock(current.timeBank)}. Status ${statusLabel.textContent}. The purple horizontal line marks today's starting balance.`);
+        const difference = points[points.length - 1].b - points[0].b;
+        viewChange.classList.remove('positive', 'negative');
+        if (difference > 0) viewChange.classList.add('positive');
+        if (difference < 0) viewChange.classList.add('negative');
+        const percentage = calculatePercentage(points[0].b, points[points.length - 1].b);
+        const displayedChange = `${difference > 0 ? '+' : ''}${formatAxisValue(difference, unit)}`;
+        viewChange.textContent = `Visible change ${displayedChange}${percentage === null ? '' : ` (${formatPercentage(percentage)})`}`;
+        chartSummary.textContent = `Visible balance: ${formatAxisValue(points[0].b, unit)} to ${formatAxisValue(points[points.length - 1].b, unit)} · Change ${displayedChange} (${formatClock(difference)}) · Scale ${unit}`;
+        canvas.setAttribute('aria-label', `HabitReserve history. ${chartSummary.textContent}. Current balance ${formatClock(current.timeBank)}. Status ${statusLabel.textContent}.`);
         lastPlot = { points, plot, xScale, yScale, xStart, xEnd };
         updateTooltip();
         updateSelectionChange();
     }
 
     function updateTooltip() {
-        if (selectionStart || !lastPlot || hoverIndex < 0 || !lastPlot.points[hoverIndex]) {
+        if (selectionStart || !lastPlot || !hoverPoint) {
             tooltip.hidden = true;
             return;
         }
-        const point = lastPlot.points[hoverIndex];
+        const point = hoverPoint;
         const x = lastPlot.xScale(point.t);
         const y = lastPlot.yScale(point.b);
         tooltip.innerHTML = `<strong>${formatClock(point.b)}</strong><span>${new Date(point.t).toLocaleString()} · ${point.m === 'idle' ? 'Ready' : point.m}</span>`;
@@ -542,6 +586,7 @@
         const clampedX = Math.max(plot.x, Math.min(plot.x + plot.width, pointerX));
         const progress = (clampedX - plot.x) / plot.width;
         const timestamp = lastPlot.xStart + (lastPlot.xEnd - lastPlot.xStart) * progress;
+        if (timestamp < lastPlot.points[0].t || timestamp > lastPlot.points[lastPlot.points.length - 1].t) return null;
         return getValueAtTime(lastPlot.points, timestamp);
     }
 
@@ -549,10 +594,16 @@
         const point = getSelectionPoint(event);
         if (!point) return;
         event.preventDefault();
-        isSelecting = true;
-        selectionStart = point;
-        selectionEnd = point;
-        hoverIndex = -1;
+        if (measureButton.getAttribute('aria-pressed') === 'true') {
+            isSelecting = true;
+            selectionStart = point;
+            selectionEnd = point;
+        } else {
+            isPanning = true;
+            panStartX = event.clientX;
+            panStartWindow = { start: lastPlot.xStart, end: lastPlot.xEnd };
+        }
+        hoverPoint = null;
         tooltip.hidden = true;
         if (canvas.setPointerCapture) canvas.setPointerCapture(event.pointerId);
         drawChart();
@@ -566,26 +617,28 @@
             drawChart();
             return;
         }
-        const rect = canvas.getBoundingClientRect();
-        const pointerX = event.clientX - rect.left;
-        let closest = 0;
-        let distance = Infinity;
-        lastPlot.points.forEach((point, index) => {
-            const nextDistance = Math.abs(lastPlot.xScale(point.t) - pointerX);
-            if (nextDistance < distance) {
-                distance = nextDistance;
-                closest = index;
-            }
-        });
-        hoverIndex = closest;
+        if (isPanning) {
+            const span = panStartWindow.end - panStartWindow.start;
+            const moved = (event.clientX - panStartX) / lastPlot.plot.width * span;
+            const latestEnd = Date.now();
+            const earliestStart = Math.min(history[0]?.t ?? latestEnd, latestEnd - span);
+            const start = Math.max(earliestStart, Math.min(latestEnd - span, panStartWindow.start - moved));
+            manualWindow = { start, end: start + span };
+            drawChart();
+            return;
+        }
+        hoverPoint = getSelectionPoint(event);
         drawChart();
     });
 
     function finishSelection(event) {
-        if (!isSelecting) return;
-        const point = getSelectionPoint(event);
-        if (point) selectionEnd = point;
+        if (!isSelecting && !isPanning) return;
+        if (isSelecting) {
+            const point = getSelectionPoint(event);
+            if (point) selectionEnd = point;
+        }
         isSelecting = false;
+        isPanning = false;
         if (canvas.releasePointerCapture && canvas.hasPointerCapture && canvas.hasPointerCapture(event.pointerId)) {
             canvas.releasePointerCapture(event.pointerId);
         }
@@ -596,8 +649,8 @@
     canvas.addEventListener('pointercancel', finishSelection);
 
     canvas.addEventListener('pointerleave', () => {
-        if (isSelecting) return;
-        hoverIndex = -1;
+        if (isSelecting || isPanning) return;
+        hoverPoint = null;
         tooltip.hidden = true;
         drawChart();
     });
@@ -605,12 +658,60 @@
     rangeButtons.forEach(button => {
         button.addEventListener('click', () => {
             selectedRange = button.dataset.range;
+            manualWindow = null;
             rangeButtons.forEach(item => item.setAttribute('aria-pressed', String(item === button)));
-            hoverIndex = -1;
+            hoverPoint = null;
             selectionStart = null;
             selectionEnd = null;
             drawChart();
         });
+    });
+
+    canvas.addEventListener('wheel', event => {
+        if (!lastPlot || event.ctrlKey) return;
+        event.preventDefault();
+        const currentSpan = lastPlot.xEnd - lastPlot.xStart;
+        const earliest = history[0]?.t ?? Date.now();
+        const maxSpan = Math.max(30 * RANGE_MS.day, Date.now() - earliest + 15 * 60 * 1000);
+        const nextSpan = Math.max(60 * 1000, Math.min(maxSpan, currentSpan * (event.deltaY < 0 ? 0.8 : 1.25)));
+        const rect = canvas.getBoundingClientRect();
+        const fraction = Math.max(0, Math.min(1, (event.clientX - rect.left - lastPlot.plot.x) / lastPlot.plot.width));
+        const anchor = lastPlot.xStart + fraction * currentSpan;
+        const latestEnd = Date.now();
+        const start = Math.max(Math.min(earliest, latestEnd - nextSpan),
+            Math.min(latestEnd - nextSpan, anchor - fraction * nextSpan));
+        manualWindow = { start, end: start + nextSpan };
+        hoverPoint = null;
+        selectionStart = null;
+        selectionEnd = null;
+        drawChart();
+    }, { passive: false });
+
+    unitSelect.addEventListener('change', () => {
+        settings.unit = unitSelect.value;
+        saveSettings();
+        drawChart();
+    });
+
+    styleSelect.addEventListener('change', () => {
+        settings.style = styleSelect.value;
+        saveSettings();
+        drawChart();
+    });
+
+    measureButton.addEventListener('click', () => {
+        const enabled = measureButton.getAttribute('aria-pressed') !== 'true';
+        measureButton.setAttribute('aria-pressed', String(enabled));
+        selectionStart = null;
+        selectionEnd = null;
+        drawChart();
+    });
+
+    resetViewButton.addEventListener('click', () => {
+        manualWindow = null;
+        selectionStart = null;
+        selectionEnd = null;
+        drawChart();
     });
 
     document.addEventListener('keydown', event => {
@@ -631,7 +732,7 @@
     document.addEventListener('visibilitychange', () => {
         if (document.visibilityState === 'visible') {
             if (!signedIn) baseState = readState();
-            history = readHistory();
+            if (!signedIn) history = readHistory();
             drawChart();
 			syncFromServer();
         }

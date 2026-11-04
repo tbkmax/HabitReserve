@@ -1,5 +1,16 @@
 # `web/static/js` changelog
 
+### Changed
+
+#### 2026-11-03 - Made balance history explorable
+
+- The chart supports minute through year ranges, wheel zoom, drag pan, and an optional drag-to-measure mode. Balance-axis units can be automatic or fixed to seconds, minutes, hours, or days, and users can choose a line or area display. Display preferences stay in local storage; timer state and history remain unchanged.
+- A focused browser-script test covers unit selection, saved preferences, zoom, and measure controls.
+
+#### Migration and upgrade notes
+
+No operator action or database migration is required. Refresh the Charts page to load the updated script.
+
 ### Fixed
 
 #### 2026-10-26 - Hid Message actions on demo account cards
