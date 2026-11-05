@@ -2,6 +2,12 @@
 
 ## Changed
 
+### 2026-11-05 - Reviewed OCI IAM secret-scan false positives
+
+- Added exact Gitleaks history fingerprints for the Terraform secret-OCID
+  validation prefix and a synthetic IAM test fixture. New findings still fail
+  the pull request and server release scans.
+
 ### 2026-11-03 - Added application delivery to the existing Oracle VM
 
 - Application source merges to `main` test and publish public/admin GHCR images

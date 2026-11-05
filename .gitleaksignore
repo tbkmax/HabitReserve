@@ -11,6 +11,10 @@
 cbf9f3db525e94dad33e2fbae743d02ee25521cb:deploy/oci/terraform.tfvars.example:generic-api-key:11
 cbf9f3db525e94dad33e2fbae743d02ee25521cb:deploy/oci/variables.tf:generic-api-key:87
 
+# OCI IAM secret-OCID validation prefix and synthetic test fixture in history.
+03c462eef18b6f243c4175b0209e984c50f175a6:deploy/oci/iam/main.tf:generic-api-key:20
+03c462eef18b6f243c4175b0209e984c50f175a6:deploy/oci/iam/test_check_plan.py:generic-api-key:8
+
 # Repeated password and JWT test placeholders in historical checkpoints.
 88e3c27cbc3823ef24cd7827605f1f5ce60d8478:cmd/admin/main_test.go:generic-api-key:33
 88e3c27cbc3823ef24cd7827605f1f5ce60d8478:cmd/admin/main.go:generic-api-key:236

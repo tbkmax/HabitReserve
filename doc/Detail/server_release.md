@@ -5,6 +5,9 @@ Pushing a version tag such as `v1.2.3` runs
 tests the Go services and browser JavaScript, validates Compose, builds all six
 repository Docker targets, audits dependencies and Git history, and scans those
 images plus the monitoring images.
+The Git history scan uses exact fingerprints in `.gitleaksignore` for reviewed
+documentation and test false positives; investigate any new finding before
+adding an ignore entry.
 It then publishes versioned public, admin, proxy, database, TLS initializer,
 and certificate-generator images to GitHub Container Registry (GHCR), and
 creates a GitHub Release. A failing test, build, or vulnerability gate on a
