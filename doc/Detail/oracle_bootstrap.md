@@ -460,8 +460,9 @@ ignored by Git. Do not commit them or share them as ordinary artifacts.
 - **SSH timeout:** verify your current public IP/32, key, OCI ingress and that
   cloud-init has booted. Runner SSH is unnecessary; GitHub never opens SSH to itself.
 
-This task does not configure off-host database backup, alert delivery or ongoing
-CD. Before storing important data, complete
+This bootstrap does not configure off-host database backup or alert delivery.
+For ongoing application updates on this VM, install
+[Oracle application CD](oracle_cd.md). Before storing important data, complete
 [database backup and recovery](database_backup_and_recovery.md). Both destructive
 execution gates stay false. The state bucket holds infrastructure state, **not**
 database backups. Preserve the runtime secrets separately and test recovery.

@@ -32,6 +32,7 @@ see the [Oracle bootstrap guide](doc/Detail/oracle_bootstrap.md). It includes ma
 GitHub Actions, Terraform validation/planning, private GHCR access through OCI
 Vault, a tunnel-only first deployment without a public domain, automated VM
 Vault access, and a separately confirmed complete teardown workflow.
+For updates to that existing VM, see the [Oracle application CD guide](doc/Detail/oracle_cd.md).
 
 ### Docker Compose
 

@@ -1,0 +1,126 @@
+name: Oracle application CD
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/oracle-cd.yml'
+      - '.dockerignore'
+      - 'Dockerfile'
+      - 'go.mod'
+      - 'go.sum'
+      - 'cmd/**'
+      - 'internal/**'
+      - 'web/**'
+      - 'scripts/**'
+      - 'deploy/container/**'
+  workflow_dispatch:
+    inputs:
+      commit_sha:
+        description: Full 40-character commit SHA already published by this workflow
+        required: true
+        type: string
+      confirmation:
+        description: Type DEPLOY after checking the database backup and migration impact
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: oracle-application-cd
+  cancel-in-progress: false
+
+jobs:
+  candidate:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v7.0.0
+        with:
+          go-version: '1.26.10'
+          cache-dependency-path: go.sum
+      - uses: actions/setup-node@v7.0.0
+        with:
+          node-version: 24
+      - name: Verify application
+        run: |
+          go test ./...
+          go vet ./...
+          go mod verify
+          node --test web/static/js/*.test.js web/admin/static/js/dashboard.test.js
+      - name: Log in to GHCR
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+      - name: Build and publish immutable candidates
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          repo="${GITHUB_REPOSITORY,,}"
+          for component in public admin; do
+            image="ghcr.io/${repo}-${component}:sha-${GITHUB_SHA}"
+            docker build --pull --target "$component" \
+              --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+              --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
+              -t "$image" .
+            docker push "$image"
+            echo "Published $image"
+          done
+
+  promote:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: oracle-production
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check requested production commit
+        shell: bash
+        env:
+          COMMIT_SHA: ${{ inputs.commit_sha }}
+          CONFIRMATION: ${{ inputs.confirmation }}
+        run: |
+          set -Eeuo pipefail
+          [[ "$CONFIRMATION" == DEPLOY ]] || { echo 'Type DEPLOY to confirm.' >&2; exit 1; }
+          [[ "$COMMIT_SHA" =~ ^[a-f0-9]{40}$ ]] || { echo 'Use a full lowercase commit SHA.' >&2; exit 1; }
+          [[ "$GITHUB_REF" == refs/heads/main ]] || { echo 'Dispatch from main.' >&2; exit 1; }
+          git merge-base --is-ancestor "$COMMIT_SHA" HEAD || {
+            echo 'Commit is not on main.' >&2; exit 1;
+          }
+      - name: Log in to GHCR
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+      - name: Verify both candidates and select production
+        shell: bash
+        env:
+          COMMIT_SHA: ${{ inputs.commit_sha }}
+        run: |
+          set -Eeuo pipefail
+          repo="${GITHUB_REPOSITORY,,}"
+          for component in public admin; do
+            image="ghcr.io/${repo}-${component}:sha-${COMMIT_SHA}"
+            docker pull "$image"
+            revision=$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$image")
+            [[ "$revision" == "$COMMIT_SHA" ]] || { echo "Revision mismatch for $component" >&2; exit 1; }
+          done
+          # The admin tag is the pointer. The VM resolves both immutable SHA tags.
+          pointer="ghcr.io/${repo}-admin:production"
+          docker tag "ghcr.io/${repo}-admin:sha-${COMMIT_SHA}" "$pointer"
+          docker push "$pointer"
+          echo "Selected $COMMIT_SHA for production. The VM checks GHCR every 15 minutes."

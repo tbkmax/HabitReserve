@@ -2,6 +2,13 @@
 
 ## Changed
 
+### 2026-11-03 - Added application delivery to the existing Oracle VM
+
+- Application source merges to `main` test and publish public/admin GHCR images
+  tagged by commit; documentation-only merges skip the build.
+- A manual `oracle-production` promotion selects a verified commit for the VM's
+  outbound deployment timer. It never re-runs Terraform or changes the VM.
+
 ### 2026-11-03 - Added IAM setup and dedicated Oracle teardown
 
 - The bootstrap workflow now offers `iam-plan` and `iam-apply` for a separately

@@ -2,6 +2,14 @@
 
 ## Fixed
 
+### 2026-11-03 - Added outbound application deployment on the Oracle VM
+
+- Added a one-time installer for a systemd timer and a root-only deployment
+  script. It reads the GHCR token from OCI Vault, resolves commit images to
+  digests, updates only public/admin containers, checks HTTPS, and restores the
+  previous images on failed health checks.
+- Existing bootstrapped VMs require the explicit one-time install over SSH.
+
 ### 2026-11-03 - Report concurrent bootstrap attempts
 
 - The bootstrap script now explains when another process holds its lock,
