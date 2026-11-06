@@ -93,3 +93,6 @@ Nginx, PostgreSQL, base proxy images, TLS, OCI networking, or bootstrap scripts
 need a separate reviewed maintenance procedure. The `oracle-bootstrap.yml`
 workflow remains one-time provisioning, and `oracle-teardown.yml` remains
 destructive deletion; neither belongs in the normal application update cycle.
+Use [Oracle configure domain](oracle_configure_domain.md) for hostname and HTTPS
+configuration on the existing VM. It updates the hostname read by CD health
+checks and takes the same VM deployment lock.

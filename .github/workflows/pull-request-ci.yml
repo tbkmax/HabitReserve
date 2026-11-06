@@ -61,6 +61,12 @@ jobs:
       - name: Check container scan gate behavior
         run: bash scripts/scan_container_images_test.sh
 
+      - name: Test Oracle deployment maintenance
+        run: |
+          python3 -m venv "$RUNNER_TEMP/oci-tests"
+          "$RUNNER_TEMP/oci-tests/bin/pip" install --disable-pip-version-check 'oci==2.186.0'
+          "$RUNNER_TEMP/oci-tests/bin/python" -m unittest discover -s deploy/oci -p 'test_*.py'
+
       - name: Audit Go dependencies
         run: go run golang.org/x/vuln/cmd/govulncheck@v1.7.0 ./...
 

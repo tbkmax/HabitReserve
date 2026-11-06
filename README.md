@@ -33,6 +33,8 @@ GitHub Actions, Terraform validation/planning, private GHCR access through OCI
 Vault, a tunnel-only first deployment without a public domain, automated VM
 Vault access, and a separately confirmed complete teardown workflow.
 For updates to that existing VM, see the [Oracle application CD guide](doc/Detail/oracle_cd.md).
+To add a domain and HTTPS after bootstrap, use the separate
+[Oracle configure domain workflow](doc/Detail/oracle_configure_domain.md).
 
 ### Docker Compose
 

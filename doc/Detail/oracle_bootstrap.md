@@ -298,6 +298,9 @@ renewal with `sudo certbot renew --dry-run`.
 
 Changing an already-created localhost deployment to a domain is a separate
 maintenance change (hostname/origin, firewall and TLS), not a bootstrap rerun.
+Use the [Oracle configure domain workflow](oracle_configure_domain.md) to perform
+that change on the existing VM. It can also finish activation for a new VM once
+the DNS record is ready.
 
 ## Complete deletion of this bootstrap
 

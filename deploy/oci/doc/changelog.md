@@ -55,6 +55,17 @@
 
 ## Added
 
+### 2026-11-05 - Domain configuration after bootstrap
+
+- Added existing-VM identity/DNS checks, scoped OCI ingress updates with ETags,
+  and a VM maintenance script for hostname settings, certificates, renewal, and
+  HTTPS checks. CD metadata is updated under its deployment lock.
+- Failed activation restores saved configuration and certificates; interrupted
+  attempts retain a recovery marker. The private admin certificate is preserved.
+- Configure SSH environment secrets and DNS as described in the
+  [domain runbook](../../../doc/Detail/oracle_configure_domain.md). Existing VMs
+  can migrate without teardown; backups remain root-only on the VM.
+
 ### 2026-10-20 - Initial Oracle Always Free deployment
 
 - Added this package and its local documentation folder. Terraform provisions

@@ -1,0 +1,135 @@
+name: Oracle configure domain
+
+on:
+  workflow_dispatch:
+    inputs:
+      instance_ocid:
+        description: Existing instance OCID from the bootstrap summary
+        type: string
+        required: true
+      public_host:
+        description: Hostname (no https://); blank uses HABITRESERVE_PUBLIC_HOST. Changing it affects passkeys.
+        type: string
+        required: false
+      confirmation:
+        description: Type CONFIGURE DOMAIN to open web ingress and configure HTTPS on this VM
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+# Serialize with provisioning and teardown. The VM also locks against CD.
+concurrency:
+  group: habitreserve-oracle-bootstrap
+  cancel-in-progress: false
+
+jobs:
+  configure:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    environment: oracle-domain
+    env:
+      DOMAIN_HOST: ${{ inputs.public_host || vars.HABITRESERVE_PUBLIC_HOST || secrets.HABITRESERVE_PUBLIC_HOST }}
+      INSTANCE_OCID: ${{ inputs.instance_ocid }}
+      OCI_COMPARTMENT: ${{ vars.OCI_COMPARTMENT_OCID || secrets.OCI_COMPARTMENT_OCID || 'ocid1.compartment.oc1..aaaaaaaahwwxgrgfykaxbw7pm6jzsri5zlz5lnfnzehnuu3hed2vyi2hbgaq' }}
+      OCI_tenancy_ocid: ${{ secrets.TF_VAR_TENANCY_OCID }}
+      OCI_user_ocid: ${{ secrets.TF_VAR_USER_OCID }}
+      OCI_fingerprint: ${{ secrets.TF_VAR_FINGERPRINT }}
+      OCI_region: ${{ secrets.TF_VAR_REGION }}
+
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Validate request and prepare credentials
+        env:
+          CONFIRMATION: ${{ inputs.confirmation }}
+          API_KEY: ${{ secrets.TF_VAR_PRIVATE_KEY }}
+          SSH_KEY: ${{ secrets.OCI_DOMAIN_SSH_PRIVATE_KEY }}
+          KNOWN_HOSTS: ${{ secrets.OCI_DOMAIN_SSH_KNOWN_HOSTS }}
+        run: |
+          set -Eeuo pipefail
+          export OCI_private_key_path="$RUNNER_TEMP/oci-domain-api.pem"
+          printf 'OCI_private_key_path=%s\n' "$OCI_private_key_path" >> "$GITHUB_ENV"
+          [[ "$GITHUB_REF" == refs/heads/main ]] || { echo 'Dispatch from main.' >&2; exit 1; }
+          [[ "$CONFIRMATION" == 'CONFIGURE DOMAIN' ]] || { echo 'Type CONFIGURE DOMAIN.' >&2; exit 1; }
+          umask 077
+          python3 - <<'PY'
+          import os, pathlib, sys
+          sys.path.insert(0, 'deploy/oci')
+          from domain_network import validate_host
+          validate_host(os.environ['DOMAIN_HOST'])
+          if not os.environ['INSTANCE_OCID'].startswith('ocid1.instance.'):
+              raise SystemExit('Supply the existing instance OCID.')
+          for key in ('OCI_tenancy_ocid', 'OCI_user_ocid', 'OCI_fingerprint', 'OCI_region', 'API_KEY', 'SSH_KEY', 'KNOWN_HOSTS'):
+              if not os.environ.get(key):
+                  raise SystemExit('Missing configuration: ' + key)
+          def normalize(value):
+              value = value.strip().lstrip('\ufeff').replace('\r\n', '\n').replace('\r', '\n')
+              return (value.replace('\\r\\n', '\n').replace('\\n', '\n') if '\n' not in value else value) + '\n'
+          temporary = pathlib.Path(os.environ['RUNNER_TEMP'])
+          pathlib.Path(os.environ['OCI_private_key_path']).write_text(normalize(os.environ['API_KEY']))
+          (temporary / 'domain-ssh-key').write_text(normalize(os.environ['SSH_KEY']))
+          (temporary / 'domain-known-hosts').write_text(normalize(os.environ['KNOWN_HOSTS']))
+          PY
+          openssl rsa -in "$OCI_private_key_path" -passin pass: -check -noout >/dev/null 2>&1
+          ssh-keygen -y -P '' -f "$RUNNER_TEMP/domain-ssh-key" >/dev/null
+          ssh-keygen -F habitreserve-domain-vm -f "$RUNNER_TEMP/domain-known-hosts" >/dev/null
+
+      - name: Set up and test maintenance tools
+        run: |
+          python3 -m venv "$RUNNER_TEMP/domain-sdk"
+          "$RUNNER_TEMP/domain-sdk/bin/pip" install --disable-pip-version-check 'oci==2.186.0'
+          "$RUNNER_TEMP/domain-sdk/bin/python" -m unittest discover -s deploy/oci -p 'test_domain*.py'
+
+      - name: Verify VM identity and DNS and prepare ingress
+        id: network
+        run: |
+          set -Eeuo pipefail
+          export RUNNER_PUBLIC_IP
+          RUNNER_PUBLIC_IP=$(curl -4 --fail --silent --show-error --max-time 30 https://api4.ipify.org)
+          "$RUNNER_TEMP/domain-sdk/bin/python" deploy/oci/domain_network.py prepare --record "$RUNNER_TEMP/domain-network.json"
+
+      - name: Configure the existing VM and test certificate renewal
+        id: configure
+        env:
+          VM_IP: ${{ steps.network.outputs.public_ip }}
+        run: |
+          set -Eeuo pipefail
+          ssh_options=(-i "$RUNNER_TEMP/domain-ssh-key" -o BatchMode=yes -o IdentitiesOnly=yes
+            -o StrictHostKeyChecking=yes -o "UserKnownHostsFile=$RUNNER_TEMP/domain-known-hosts"
+            -o HostKeyAlias=habitreserve-domain-vm -o ConnectTimeout=10
+            -o ServerAliveInterval=15 -o ServerAliveCountMax=4)
+          ready=false
+          for attempt in {1..12}; do
+            if ssh "${ssh_options[@]}" "ubuntu@$VM_IP" 'sudo -n true'; then ready=true; break; fi
+            sleep 5
+          done
+          [[ "$ready" == true ]] || { echo 'SSH is unavailable. Verify the installed key and pinned host key.' >&2; exit 1; }
+          # Host and IP have been validated before use as remote shell arguments.
+          # The script executes directly from stdin; no root-executed staging file is left in /tmp.
+          ssh "${ssh_options[@]}" "ubuntu@$VM_IP" "sudo -n python3 - '$DOMAIN_HOST' '$VM_IP'" < deploy/oci/configure_domain.py
+
+      - name: Verify the public domain from outside Oracle
+        run: |
+          set -Eeuo pipefail
+          result=$(curl --fail --silent --show-error --retry 3 --max-time 30 "https://$DOMAIN_HOST/health")
+          [[ "$result" == OK ]]
+          redirect=$(curl --silent --show-error --max-time 30 -o /dev/null -w '%{http_code} %{redirect_url}' "http://$DOMAIN_HOST/health")
+          [[ "$redirect" == "308 https://$DOMAIN_HOST/health" ]]
+          printf 'Configured https://%s on the existing VM. Certificate renewal dry-run and public HTTPS checks passed. Verify browser login/passkeys and the desktop origin before announcing the new domain.\n' "$DOMAIN_HOST" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Remove temporary runner SSH ingress
+        if: always()
+        run: |
+          if [[ -f "$RUNNER_TEMP/domain-network.json" ]]; then
+            "$RUNNER_TEMP/domain-sdk/bin/python" deploy/oci/domain_network.py cleanup --success --record "$RUNNER_TEMP/domain-network.json"
+          fi
+          # Web ingress remains intentionally open, including after a failed attempt.
+
+      - name: Remove temporary credentials
+        if: always()
+        run: |
+          rm -f -- "$RUNNER_TEMP/oci-domain-api.pem" "$RUNNER_TEMP/domain-ssh-key" "$RUNNER_TEMP/domain-known-hosts"

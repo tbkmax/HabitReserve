@@ -66,6 +66,16 @@
 
 ## Added
 
+### 2026-11-05 - Configure a domain on the existing Oracle VM
+
+- Added a manually dispatched `oracle-domain` environment workflow that validates
+  VM identity and DNS, temporarily permits runner-only SSH, and configures HTTPS
+  with pinned host-key verification. Public ingress stays open for renewal;
+  cleanup removes the temporary SSH rule.
+- Requires dedicated SSH secrets and a DNS-only A record before dispatch; see
+  `doc/Detail/oracle_configure_domain.md`. Bootstrap and application CD remain
+  separate. PR CI now runs the OCI maintenance regression tests.
+
 ### 2026-10-20 - Added a manual Oracle Always Free bootstrap
 
 - Added a plan-first workflow that verifies an existing AMD64 release, checks
